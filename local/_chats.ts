@@ -3,9 +3,10 @@
 // only. For chatting, looking into things, a quick question, a voice call; no status, nothing to accept. Sessions
 // tagged superagent: "chat", listed under the 秘书 row. A helper file: chats.ts is what the page and triggers call.
 //
-// The live-voice add-on can't call a panel function or see a session's tags, so this panel writes its settings:
-// homeSession (the one the sidebar's call goes to: the chat last talked in, or a fresh one after FRESH of quiet) and
-// homeSessions (the recent chats: a call from one's own composer is treated the same way, briefing and transcript).
+// The live-voice add-on can't call a panel function or see a session's tags, so this panel writes its homeSession:
+// the conversation the sidebar's call goes to, the chat last talked in, or a fresh one after FRESH of quiet. Every
+// call is handled alike wherever it goes (the add-on's own voice-calls skill tells any agent how), so that is all the
+// add-on needs to know of the chats.
 
 import { workflow } from "./_config";
 import { DATA } from "./_user";
@@ -14,14 +15,11 @@ import { mains, writeChatSystem } from "./_main";
 const STATE = `${DATA}/chats.json`;
 /** Quiet this long, the sidebar's call starts a new chat rather than carry on the last one. */
 export const FRESH = 6 * 3600_000;
-/** Chats the add-on is told about (homeSessions). */
-const HOMES = 30;
 const ADDON = "live-voice";
 
 type State = {
   /** What was last written to the add-on (or tried: error), so it's only written again when it changes. */
   home?: string;
-  homes?: string;
   error?: string;
   /** Chats that have been spoken in: once is enough, so each sync doesn't read every one again. */
   spoken?: string[];
@@ -90,7 +88,7 @@ export async function freshChat(ctx: Ctx): Promise<string> {
  * schedule (schedules/chats.json: going quiet has no event). Writes the add-on's settings only when they change;
  * without the add-on it does nothing more.
  */
-export async function syncChats(ctx: Ctx): Promise<{ home: string; homes: string[]; wrote: boolean; error?: string }> {
+export async function syncChats(ctx: Ctx): Promise<{ home: string; wrote: boolean; error?: string }> {
   // The rules follow the settings and the user's memory, as the main one's do (read again when its agent restarts)
   await writeChatSystem(ctx);
   const s = load(ctx);
@@ -108,26 +106,24 @@ export async function syncChats(ctx: Ctx): Promise<{ home: string; homes: string
       Object.assign(s, load(ctx), { startingAt: undefined });
     }
   }
-  const homes = [...new Set([home, ...talked.map((c) => c.id)].filter(Boolean))].slice(0, HOMES);
-  const joined = homes.join(",");
-  if (!home || (s.home === home && s.homes === joined)) {
+  if (!home || s.home === home) {
     save(ctx, s);
-    return { home, homes, wrote: false, error: s.error };
+    return { home, wrote: false, error: s.error };
   }
-  const error = await writeAddon(ctx, home, joined, [...mains(ctx), ...all.map((c) => c.id), s.home ?? ""]);
+  const error = await writeAddon(ctx, home, [...mains(ctx), ...all.map((c) => c.id), s.home ?? ""]);
   if (error) ctx.log(`没能更新 ${ADDON} 的设置：${error}`);
-  save(ctx, { ...s, home, homes: joined, error });
-  return { home, homes, wrote: !error, error };
+  save(ctx, { ...s, home, error });
+  return { home, wrote: !error, error };
 }
 
 const failed = (r: { stdout?: string; stderr?: string }) => (r.stderr || r.stdout || "gerdr addon config 失败").trim().slice(0, 300);
 
 /**
- * Writes the add-on's two settings; an error in words, or undefined. Only while its homeSession is unset or one of
+ * Writes the add-on's homeSession; an error in words, or undefined. Only while its homeSession is unset or one of
  * this panel's own conversations (`ours`): another install of this panel (another project's) or the person may have
  * pointed it elsewhere, and two panels each writing their own would take turns overwriting it.
  */
-async function writeAddon(ctx: Ctx, home: string, homes: string, ours: string[]): Promise<string | undefined> {
+async function writeAddon(ctx: Ctx, home: string, ours: string[]): Promise<string | undefined> {
   const run = (args: string[]) =>
     ctx.exec("gerdr", ["addon", "config", ADDON, ...args], { timeout: 20_000 }).catch((e: any) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }) as ExecResult);
   const now = await run([]);
@@ -139,6 +135,6 @@ async function writeAddon(ctx: Ctx, home: string, homes: string, ours: string[])
     return `读不懂 ${ADDON} 的设置`;
   }
   if (cur && !ours.includes(cur)) return `${ADDON} 的默认会话指向 ${cur}，不是这个面板的会话，没改`;
-  const r = await run([`homeSession=${home}`, `homeSessions=${homes}`]);
+  const r = await run([`homeSession=${home}`]);
   return r.code === 0 ? undefined : failed(r);
 }
