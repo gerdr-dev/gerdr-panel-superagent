@@ -87,16 +87,16 @@ function Row({ s, onOp, onSaved }: { s: Item; onOp: (w: "run" | "pause" | "resum
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <Toggle on={!s.paused} onChange={(on) => onOp(on ? "resume" : "pause")} />
           <div className="min-w-0">
-            <h2 className={clsx("flex flex-wrap items-center gap-2 text-[14px] font-medium", s.paused && "text-muted-foreground")}>
-              {s.name || s.id}
+            <h2 className={clsx("text-[14px] leading-5 font-medium", s.paused && "text-muted-foreground")}>{s.name || s.id}</h2>
+            <p className="mt-1 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
               <State s={s} />
-            </h2>
-            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{s.fn ? `跑 ${s.fn}` : `交给面板 agent：${s.prompt}`}</p>
+              <span className="truncate font-mono">{s.fn ? `跑 ${s.fn}` : `交给面板 agent：${s.prompt}`}</span>
+            </p>
           </div>
         </div>
-        <Button variant="outline" className="shrink-0" disabled={s.running} onClick={() => onOp("run")}>
+        <Button variant="outline" className="shrink-0 max-md:size-8 max-md:px-0" title="立即运行" aria-label="立即运行" disabled={s.running} onClick={() => onOp("run")}>
           <Play className="size-3.5" />
-          立即运行
+          <span className="max-md:hidden">立即运行</span>
         </Button>
       </div>
 
@@ -106,13 +106,17 @@ function Row({ s, onOp, onSaved }: { s: Item; onOp: (w: "run" | "pause" | "resum
           <option value="every">每隔</option>
           <option value="at">每天</option>
         </select>
-        <input className="h-8 w-36 rounded-md border bg-background px-2 font-mono text-[13px]" value={val} placeholder={mode === "at" ? "09:00,16:00" : "30s、5m、1h"} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && changed && save()} />
-        {mode === "every" &&
-          ["30s", "1m", "5m", "15m", "1h", "1d"].map((d) => (
-            <button key={d} onClick={() => setVal(d)} className={clsx("rounded-sm px-1.5 text-[12px]", d === val ? "bg-brand/15 text-brand" : "text-muted-foreground hover:bg-accent")}>
-              {d}
-            </button>
-          ))}
+        <input className="h-8 w-36 rounded-md border bg-background px-2 font-mono text-[13px] max-md:w-0 max-md:min-w-0 max-md:flex-1" value={val} placeholder={mode === "at" ? "09:00,16:00" : "30s、5m、1h"} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && changed && save()} />
+        {mode === "every" && (
+          // One group, so on a phone the presets go to the next line together instead of breaking in two.
+          <div className="flex gap-1 max-md:basis-full max-md:pl-5.5">
+            {["30s", "1m", "5m", "15m", "1h", "1d"].map((d) => (
+              <button key={d} onClick={() => setVal(d)} className={clsx("rounded-sm px-1.5 py-0.5 text-[12px] max-md:px-2.5", d === val ? "bg-brand/15 text-brand" : "text-muted-foreground hover:bg-accent")}>
+                {d}
+              </button>
+            ))}
+          </div>
+        )}
         {changed && (
           <Button disabled={busy} onClick={save}>
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : "保存"}
@@ -168,7 +172,7 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
 
 /** What it is doing, in words: running right now, on (waiting for its time), or paused. */
 function State({ s }: { s: Item }) {
-  const pill = "inline-flex items-center gap-1 rounded-full px-2 py-px text-[11px] font-normal";
+  const pill = "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-normal";
   if (s.running)
     return (
       <span className={clsx(pill, "bg-brand/15 text-brand")}>
