@@ -123,7 +123,8 @@ export type Task = {
   /** When the user last typed in its worker's chat that the feed has (Gerdr's personSaid): each one is logged once. */
   heard?: number;
   /** A question the secretary passed on (tasks.message, its words in relay): the worker's reply goes back to its chat. */
-  asked?: { at: number; relay: string };
+  /** back: the secretary's chat conversation that asked (local/chats.ts), where the answer goes; none = its main one. */
+  asked?: { at: number; relay: string; back?: string };
   /**
    * The conversation that dispatched it: the Superagent's main session (_main.ts; a part split off shares its
    * parent's), or, for older tasks, a one-off router since closed (routerClosed). Kept, so every task traces back to

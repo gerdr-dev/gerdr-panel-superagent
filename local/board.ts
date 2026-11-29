@@ -9,6 +9,7 @@ import { draftLines, hold, pendingFor, withdraw } from "./_outbox";
 import { eventCard } from "./_cards";
 import { open } from "./_waits";
 import { secAsk, secCancel } from "./_secask";
+import { isChat } from "./_chats";
 import { GENERAL, MEMORY, nameOf } from "./_memory";
 import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
@@ -233,7 +234,8 @@ const SHOWN = "这一项已经作为卡片显示在这个对话里，内容和�
 
 export function ask_human(input: any, ctx: Ctx) {
   // The secretary has no task: its questions are its own (_secask.ts), counted on the 秘书 button
-  if (isMain(ctx, ctx.caller.session)) return secAsk(input, ctx);
+  // …and its chat conversations (_chats.ts): the same secretary
+  if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secAsk(input, ctx);
   return update(ctx, (s) => {
     const t = mine(s, ctx);
     // What this one replaces goes first: a question changed since is asked anew, not left beside the old one
@@ -334,7 +336,7 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
 }
 
 export function cancel_human(input: { id: string; reason: string }, ctx: Ctx) {
-  if (isMain(ctx, ctx.caller.session)) return secCancel(input, ctx);
+  if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secCancel(input, ctx);
   return update(ctx, (s) => takeBack(s, mine(s, ctx), String(input.id), input.reason));
 }
 

@@ -4,6 +4,7 @@
 // TaskStep, ref sN); the 秘书 button counts the open ones; the user answers on the card or closes one unanswered.
 
 import { state, toMain, updateState, type SecAsk } from "./_main";
+import { isChat } from "./_chats";
 import { noteIgnored } from "./_store";
 import { logDone, NOTE, opens } from "./_letgo";
 import { skillFile } from "./_user";
@@ -39,6 +40,7 @@ export function secAsk(input: any, ctx: Ctx) {
   }
   const kind: SecAsk["kind"] = options.length ? "choice" : input?.handBack?.kind === "none" ? "none" : "value";
   const replaced = (Array.isArray(input?.replaces) ? input.replaces : input?.replaces ? [input.replaces] : []).map(String);
+  const from = isChat(ctx, ctx.caller.session) ? ctx.caller.session : undefined;
   const a = updateState(ctx, (x) => {
     x.asks ??= [];
     for (const id of replaced) {
@@ -52,6 +54,7 @@ export function secAsk(input: any, ctx: Ctx) {
     const a: SecAsk = {
       id: `s${n}`,
       title,
+      session: from,
       steps: input?.steps ? String(input.steps) : undefined,
       kind,
       options: options.length ? options : undefined,
@@ -122,7 +125,7 @@ export function secAsks(ctx: Ctx) {
     const { title, ...st } = secAskState(a) as { title?: string };
     cards[`step:${a.id}`] = st;
   }
-  return { project: ctx.workspace.project, open: all.filter((a) => a.status === "open").map((a) => ({ id: a.id, title: a.title, kind: a.kind, at: a.at })), cards };
+  return { project: ctx.workspace.project, open: all.filter((a) => a.status === "open").map((a) => ({ id: a.id, title: a.title, kind: a.kind, at: a.at, session: a.session })), cards };
 }
 
 /** The user answered on the card: { id, value }. Goes to the secretary as a message of its own, shown whole. */
@@ -140,7 +143,9 @@ export async function answerSec(input: { id: string; value?: string }, ctx: Ctx)
   const waiting = (state(ctx).items ?? []).filter((x) => x.state === "waiting" && x.ask === a.id).map((x) => x.id);
   const then = waiting.length ? `\n在等这个回答的消息：${waiting.join("、")}，照回答用 superagent.decide 给它们决定。` : "";
   const text = (a.kind === "none" ? `[你问的 ${a.id}] 「${a.title}」用户做完了。` : `[你问的 ${a.id}] 「${a.title}」用户的回答：${a.answer}`) + then;
-  await toMain(ctx, [text], "user", undefined, false);
+  // Asked in a chat conversation: answered there, not in the main one
+  if (a.session) await ctx.sessions.send(a.session, text, { show: true });
+  else await toMain(ctx, [text], "user", undefined, false);
   return { ask: a.id, answer: a.answer };
 }
 
@@ -151,7 +156,7 @@ export function closeSec(input: { id: string }, ctx: Ctx) {
     if (a.status !== "open") throw new Error(`「${a.title}」已经不在等你了`);
     const waiting = (x.items ?? []).filter((y) => y.state === "waiting" && y.ask === a.id).map((y) => y.id);
     Object.assign(a, { status: "dropped", closedByUser: true, told: true, doneAt: Date.now() });
-    return { session: x.main, ask: a, waiting };
+    return { session: a.session ?? x.main, ask: a, waiting };
   });
   if (!noteIgnored(ctx, session, ask, waiting)) updateState(ctx, (x) => void (findSec(x.asks, ask.id).told = false));
   return { closed: ask.id };

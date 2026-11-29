@@ -49,7 +49,8 @@ function callerName(ctx: Ctx) {
   const mine = callerRepo(ctx);
   if (mine) return mine.id;
   const id = ctx.caller.session;
-  return id && (ctx.sessions.get(id) as any)?.tags?.superagent === "main" ? "秘书" : "";
+  const tag = id ? (ctx.sessions.get(id) as any)?.tags?.superagent : "";
+  return tag === "main" || tag === "chat" ? "秘书" : "";
 }
 
 function today() {

@@ -1,6 +1,6 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, LayoutGrid, MessageSquare, Play, Plus, Settings } from "lucide-react";
+import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -82,11 +82,21 @@ function FoldTitle({ open, onClick, icon, label, children }: { open: boolean; on
   );
 }
 const base = (p?: string) => (p ?? "").replace(/\/+$/, "").split("/").pop() ?? "";
+const WEEK = 7 * 24 * 3600_000;
+/** How long ago, short, for a chat's row: 刚刚 / 5 分钟 / 3 小时 / 2 天. */
+function ago(ms: number) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (!ms || m < 1) return "刚刚";
+  if (m < 60) return `${m} 分钟`;
+  if (m < 24 * 60) return `${Math.round(m / 60)} 小时`;
+  return `${Math.round(m / 1440)} 天`;
+}
 
 type Main = { id: string; status: string; waiting?: string } | null;
 type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string> };
 /** What the functions last answered, for the next mount to start from. */
-const last: { main: Main; asks: number; secOpen: { id: string; title: string }[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; repos: { path: string; color?: string }[] } = {
+type SecOpen = { id: string; title: string; session?: string };
+const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; repos: { path: string; color?: string }[] } = {
   main: null,
   asks: 0,
   secOpen: [],
@@ -138,7 +148,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Which session is the secretary only changes with the log (pushed); its status is followed live below
   useRefresh(
     () =>
-      run<{ main: Main; asks?: { open: { id: string; title: string }[] } }>("superagent.log", { limit: 1 }).then(
+      run<{ main: Main; asks?: { open: SecOpen[] } }>("superagent.log", { limit: 1 }).then(
         (r) => {
           last.main = r.main;
           last.asks = r.asks?.open?.length ?? 0;
@@ -156,7 +166,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const open = new Set([...rows, ...codeRows].map((r) => r.session).filter(Boolean) as string[]);
   const openKey = [...open].sort().join(",");
   // …and every worker's, pane or not: which agent it is (its row's icon)
-  const live = useSessions((s) => open.has(s.id) || s.id === main?.id || !!s.tags?.task) as Sess[];
+  // …and the secretary's chat conversations (local/_chats.ts: DESIGN.md「秘书会话组」), listed under its row
+  const live = useSessions((s) => open.has(s.id) || s.id === main?.id || !!s.tags?.task || s.tags?.superagent === "chat") as Sess[];
   const byId = useMemo(() => Object.fromEntries(live.map((s) => [s.id, s])), [live, openKey]);
   const status = main && main.status !== "gone" ? (byId[main.id]?.status ?? main.status) : "";
   // The panel's own folder (where the secretary lives): a workspace of Code's too once its conversation was opened, never a repository
@@ -248,6 +259,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const [todoOpen, foldTodo] = useFold("todo", true);
   const [doneOpen, foldDone] = useFold("done");
   const [otherOpen, foldOther] = useFold("other", true);
+  const [chatsOpen, foldChats] = useFold("chats", true);
+  const [olderOpen, foldOlder] = useFold("chats-older");
 
   // Tasks by status. A task's worker may have a pane (drawn as Code's own row) or not yet (our row; a click opens it)
   const all = tasks ?? [];
@@ -279,13 +292,14 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // they move one, 等你 while its agent waits on them. What isn't a conversation (a terminal, a file, a browser page)
   // has no standing: 其他.
   const isMain = (id?: string) => !!id && (id === main?.id || byId[id]?.tags?.superagent === "main");
+  const isChat = (id?: string) => !!id && byId[id]?.tags?.superagent === "chat";
   // Before the tasks are known at all (the very first load), a worker's pane is told by its tag and waits for its
   // task rather than show among the person's own and jump groups a second later
   const unknownTask = (id: string) => tasks == null && !!byId[id]?.tags?.task;
   // Code's conversations that aren't ours. Not listed (2026-11-25, the person: the panel shows its own tasks; Code is
   // 「一个可选的一次性导入」): they are what 从 Code 导入 offers, where one becomes a task like any other. Until then they
   // were listed in the groups beside the tasks, alike on the surface only: the secretary knew nothing of them.
-  const importable = codeRows.filter((r) => r.kind === "session" && !(r.session && (taskOf.has(r.session) || isMain(r.session) || unknownTask(r.session) || byId[r.session]?.tags?.panel)));
+  const importable = codeRows.filter((r) => r.kind === "session" && !(r.session && (taskOf.has(r.session) || isMain(r.session) || isChat(r.session) || unknownTask(r.session) || byId[r.session]?.tags?.panel)));
   const own: CodeRowInfo[] = [];
   const needs = (r: CodeRowInfo) => !!r.session && (byId[r.session]?.status === "waiting" || byId[r.session]?.status === "error");
   const stands = (r: CodeRowInfo) => (r.session ? standing[r.session] : undefined);
@@ -321,7 +335,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const onMove = (to: Status, row: { session?: string; task?: string }) => {
     const t = row.task ? all.find((x) => x.id === row.task) : row.session ? taskOf.get(row.session) : undefined;
     if (t) return void (t.status !== to && move(t, to));
-    if (row.session && !isMain(row.session)) moveOwn(row.session, to);
+    if (row.session && !isMain(row.session) && !isChat(row.session)) moveOwn(row.session, to);
   };
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
   // when its conversation has no pane. 待办 → 进行中 is handing it out
@@ -368,6 +382,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       const menu = agentMenu(session, byId[session]?.agent || agent, pickAgent);
       return menu.children.length ? [menu] : [];
     }
+    if (isChat(session)) return [];
     const t = taskOf.get(session);
     if (t) return taskMenu(t, session);
     return byId[session]?.tags?.panel ? [] : [{ id: "import", label: "导入为任务…", icon: <Download />, onSelect: () => setImporting(true) }];
@@ -387,16 +402,24 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     if (!session) return null;
     // The secretary's: no status (it isn't a task), but what it asks of the person, as on a task (it had none: 等你 2
     // on its row in the list, nothing in its own title bar)
-    if (isMain(session))
-      return secOpen.length
+    // A chat's questions are its own (local/_secask.ts records where each was asked): each pane lists those asked there
+    const chat = isChat(session);
+    if (isMain(session) || chat) {
+      const mine = secOpen.filter((a) => (chat ? a.session === session : !a.session || a.session === session));
+      const wait: CodePaneTag | null = mine.length
         ? {
-            label: secOpen.length > 1 ? `等你 ${secOpen.length}` : "等你",
+            label: mine.length > 1 ? `等你 ${mine.length}` : "等你",
             tone: "warn",
             title: "秘书在等你的事：点一条跳过去",
             // Each with an arrow: bare titles in the menu didn't read as something that goes anywhere (the person, 2026-11-26)
-            items: secOpen.map((a) => ({ id: `sec-${a.id}`, label: a.title, icon: <ArrowRight />, onSelect: () => jumpInCode(session, a.id) })),
+            items: mine.map((a) => ({ id: `sec-${a.id}`, label: a.title, icon: <ArrowRight />, onSelect: () => jumpInCode(session, a.id) })),
           }
         : null;
+      if (!chat) return wait;
+      // Says what it is: the secretary, but not the conversation outside messages come into
+      const tag: CodePaneTag = { label: "聊天", icon: <MessagesSquare />, title: "秘书的聊天会话：和秘书一样能查任务、派任务，外面来的消息不进这里", items: [{ id: "main", label: "打开秘书主对话", icon: <ArrowRight />, onSelect: () => openMain() }] };
+      return wait ? [tag, wait] : tag;
+    }
     const t = taskOf.get(session);
     // Not ours: it says so, and the tap brings it in
     if (!t)
@@ -448,6 +471,19 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     />
   );
   const ownRow = (r: CodeRowInfo) => <CodeRow key={r.pane} pane={r.pane} where={repoLabel(r.cwd)} />;
+  // A chat of the secretary's: Code's row when it has a pane, else ours (a click opens it); when it was last talked in
+  const chatRow = (c: Sess) => {
+    const pane = paneOf.get(c.id);
+    if (pane) return <CodeRow key={c.id} pane={pane.pane} where={ago(chatAt(c))} />;
+    return (
+      <RowShell key={c.id} current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
+        {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
+        <span className="min-w-0 flex-1 truncate">{c.title || "新的聊天"}</span>
+        <span className="shrink-0 text-[11px] text-muted-foreground">{ago(chatAt(c))}</span>
+        <span className={clsx("mr-1 size-2 shrink-0 rounded-full", busy(c.id) ? "animate-pulse bg-ok" : c.status === "waiting" ? "bg-warn" : c.status === "error" ? "bg-bad" : "")} />
+      </RowShell>
+    );
+  };
 
   // One order for a group, tasks and the person's own conversations together (they aren't told apart): what's
   // running now first, then by when each last moved, newest first. "Moved" is when its turn started, not its last
@@ -455,6 +491,20 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // order, workspace by workspace, which read as no order at all once the workspaces weren't shown.
   const at = (id?: string) => (id && byId[id] ? (byId[id].turn?.startedAt ?? byId[id].updatedAt ?? 0) : 0);
   const busy = (id?: string) => !!id && byId[id]?.status === "running";
+  // The secretary's chats, most recently active first. One nothing was said in yet only while it has a pane: + and the
+  // sidebar's call use it first, it isn't a conversation to list. Quiet for a week: folded under 更早 (still there)
+  const chatAt = (c: Sess) => c.turn?.startedAt ?? c.updatedAt ?? 0;
+  const chats = live
+    .filter((c) => c.tags?.superagent === "chat" && (!!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
+    .sort((a, b) => Number(busy(b.id)) - Number(busy(a.id)) || chatAt(b) - chatAt(a));
+  const recentChats = chats.filter((c) => Date.now() - chatAt(c) < WEEK || cur === c.id);
+  const olderChats = chats.filter((c) => !recentChats.includes(c));
+  const newChat = () =>
+    run<{ session: string }>("chats.open", {}).then(
+      (r) => showInCode(r.session),
+      (e) => toast?.error?.(String(e?.message ?? e)),
+    );
+  const busyChat = chats.some((c) => busy(c.id));
   // A repository's name as the rows show it, in the colour the person gave it (设置 → 仓库)
   const repoLabel = (path?: string) => {
     const name = base(path);
@@ -561,7 +611,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     <div className="pt-1.5 pb-1" data-fusion-section>
       <RowShell current={!!main && cur === main.id} onClick={openMain} title="和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里">
         <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
-        <span className="min-w-0 flex-1 truncate font-medium">秘书</span>
+        <span className="min-w-0 truncate font-medium">秘书</span>
+        {/* A group like 待办 / 进行中 (DESIGN.md「秘书会话组」): the row itself is the main conversation, the arrow folds
+            its chat conversations. No button per use on this row (the person: 「总不能在那一行加 5 个按钮」) */}
+        <button
+          className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          title={chatsOpen ? "收起聊天会话" : `展开聊天会话（${chats.length}）`}
+          onClick={(e) => (e.stopPropagation(), foldChats())}
+        >
+          <ChevronRight className={clsx("size-3 transition-transform", chatsOpen && "rotate-90")} />
+        </button>
+        <span className="flex-1" />
+        {!chatsOpen && busyChat && <span className="size-2 shrink-0 animate-pulse rounded-full bg-warn" title="折叠着，有聊天会话在回答" />}
         {/* As everywhere in the list: what it asks of the person is 等你 N in amber (it read 「2 个问题」 here, a second
             word for the same thing), and what it's doing is a dot, as on any agent's row — running, waiting, failed —
             not words (「在判断」) */}
@@ -583,7 +644,25 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         >
           <Settings className="size-3.5" />
         </button>
+        <button
+          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          title="新开一条聊天会话：闲聊、调研、问个问题、打语音电话都在这里，外面来的消息不会插进来，没有状态、不用验收"
+          onClick={(e) => (e.stopPropagation(), newChat())}
+        >
+          <Plus className="size-3.5" />
+        </button>
       </RowShell>
+      {chatsOpen && (
+        <>
+          {recentChats.map((c) => (listed(c.id), chatRow(c)))}
+          {olderChats.length > 0 && (
+            <>
+              <FoldTitle open={olderOpen} onClick={foldOlder} icon={null} label={`更早 ${olderChats.length}`} />
+              {olderOpen && olderChats.map((c) => (listed(c.id), chatRow(c)))}
+            </>
+          )}
+        </>
+      )}
 
       {/* 待办 first (the person, 2026-11-25): what hasn't been started is what to look at before what runs by itself */}
       <Drop to="todo" onMove={onMove}>

@@ -146,6 +146,8 @@ type State = {
 export type SecAsk = {
   id: string;
   title: string;
+  /** Asked from one of its chat conversations (local/_chats.ts): the answer goes back there. None: the main one. */
+  session?: string;
   steps?: string;
   /** choice: options; value: a free answer; none: just 做完了. */
   kind: "choice" | "value" | "none";
@@ -355,7 +357,11 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
 
 // ---- the main session ----
 
-async function brief(ctx: Ctx): Promise<string> {
+/**
+ * The rules, in the system prompt. chat: for one of its chat conversations (local/chats.ts, DESIGN.md「秘书会话组」):
+ * the same secretary, its tools and the user's memory, without the outside messages it never gets there.
+ */
+async function brief(ctx: Ctx, chat = false): Promise<string> {
   const agents = await allAgents(ctx);
   const agentLines = agents.map((a) => `- ${a.id}（${a.name}${a.base ? `，基于 ${a.base}` : ""}）${a.prompt ? `：${oneLine(a.prompt, 160)}` : ""}`);
   const recent = ctx.dirs
@@ -380,16 +386,23 @@ async function brief(ctx: Ctx): Promise<string> {
   // The user's own routing rules (how they pick a repository, when a stronger or cheaper model): their prose, whole
   const rules = textOf(ctx, ROUTING);
   const ex = (o: unknown) => JSON.stringify(o);
+  const opening = chat
+    ? `你是用户的秘书（Superagent），这里是你和他的一条**聊天会话**：闲聊、调研、随口问问题、练口语、打语音电话都在这里，可能几句，也可能一聊一两个小时。` +
+      `你还有一条主对话在收外面的消息、派活；那些消息不会进这里，这里不会被打断。和主对话是同一个你：同一份记忆，同样能查任务、派任务。` +
+      `聊天会话没有状态、不用验收，也不是任务：聊出要做的活就派成任务（见下面），不要自己在这里动手做大块的活。`
+    : "";
   return [
+    opening ||
     // Not "the user only talks to you": the user works in the task list and talks to each worker directly, as the worker
     // knows the task best and asks the sharpest questions; relayed through the secretary the context is lost (DESIGN.md 出发点)
     `你是用户的秘书（Superagent）：接消息、排任务。要派的活都先到你这里：用户交给你的、他在任务列表里建的任务，和外面来的消息（私信、@、告警……）；` +
       `你判断接不接、并进哪个任务、派给哪个仓库的哪个 worker。你不亲手做事。用户平时在任务列表里直接跟每个 worker 说话（worker 对它的事最熟、问的问题最准），` +
       `你不替他盯每个任务，也不替 worker 转述它的问题；他问进度、要简报时，你从任务数据里查着答，具体的事请他点开那个任务跟 worker 谈。`,
-    talkText(ctx),
+    talkText(ctx, chat),
     // How it judges is the user's prose (流程 → superagent-panel/references/dispatch.md), theirs to read and change; only the
-    // command and the facts below are the code's
-    textOf(ctx, DISPATCH) || `判断规则（用户的 dispatch.md）不见了：只分派，不自己动手、不等待；拿不准就问用户。`,
+    // command and the facts below are the code's. A chat gets no outside messages: none of this
+    !chat && (textOf(ctx, DISPATCH) || `判断规则（用户的 dispatch.md）不见了：只分派，不自己动手、不等待；拿不准就问用户。`),
+    !chat &&
     `## 外面来的消息 [消息 cN]：一条命令给出这一批的决定\n` +
       `gerdr panel run superagent.decide '${ex({ decisions: [{ item: "c3", decision: "accept", title: "十几个字的标题", parts: [{ repo: "/绝对路径" }] }, { item: "c4", decision: "ignore", reason: "道谢" }] })}'\n\n` +
       `- attach：${ex({ item: "c5", decision: "attach", task: "t9", reason: "问的是 t9 那次建库" })}（reason 必填：为什么是这个任务，用户会在「去向」里看，也会回头问你；并进后这段对话之后的消息直接给 t9）。` +
@@ -406,8 +419,8 @@ async function brief(ctx: Ctx): Promise<string> {
       `- 用户问某条消息为什么去了某处、某段对话的消息会给谁：别凭印象答，查记录：\`gerdr panel run superagent.log '{"q":"人名 关键词"}'\`（或 '{"id":"c700"}'：它怎么来的 via、谁交回 handBacks、谁定的 reason）；` +
       `\`gerdr panel run superagent.threads '{"q":"人名"}'\`（哪些任务跟着哪段对话、下一条消息直接给谁还是给你）；跟错了就 superagent.unfollow '{"task":"tN","source":"…","key":"…"}'。\n` +
       `- 把消息和人对上已有的事：\`gerdr panel run memory.mid\`（中期记忆：agent 记下的眼下的事和人，加上各任务在等外面的什么；可带 '{"q":"词 词"}'），` +
-      `\`gerdr panel run tasks.search '{"q":"词 词"}'\`（按人名、关键词找任务，含归档的）。什么时候查见判断规则；你知道了眼下的事（谁在等什么、谁在跟用户对接什么），用 note 工具记进中期记忆（没有这个工具就 gerdr panel run memory.note 同样的参数），怎么记见下面「中期记忆」。\n\n` +
-      `## 任务面板上的任务 [任务 tN]：用任务面板的命令（和用户点按钮是同一套）\n` +
+      `\`gerdr panel run tasks.search '{"q":"词 词"}'\`（按人名、关键词找任务，含归档的）。什么时候查见判断规则；你知道了眼下的事（谁在等什么、谁在跟用户对接什么），用 note 工具记进中期记忆（没有这个工具就 gerdr panel run memory.note 同样的参数），怎么记见下面「中期记忆」。`,
+    `## 任务面板上的任务 [任务 tN]：用任务面板的命令（和用户点按钮是同一套）\n` +
       `- 派出去：gerdr panel run tasks.dispatch '${ex({ id: "t12", parts: [{ repo: "/绝对路径" }] })}'（可加 title）\n` +
       `- 它是在管别的任务：停掉 tasks.drop '${ex({ id: "t9", reason: "…" })}'；转告 tasks.say '${ex({ id: "t9", text: "…" })}'；` +
       `接手一个停掉的任务，派的时候加 "from": "t9"，会带上它的进展和对话；tN 只是条指令、照做完了：tasks.edit '${ex({ id: "t12", status: "done", summary: "停了 t9" })}'\n` +
@@ -446,16 +459,24 @@ const MIDMEM = "superagent-panel/references/mid-memory.md";
  * commands for the user's matters) is the code's; how it should talk, when to interrupt and what a briefing says are
  * the user's prose (secretary.md).
  */
-function talkText(ctx: Ctx) {
+function talkText(ctx: Ctx, chat = false) {
   const ex = (o: unknown) => JSON.stringify(o);
-  return [
-    `## 和用户说话\n` +
+  const head = chat
+    ? `## 和用户说话\n` +
+      `- **你这段对话是秘书下面的一条聊天会话**（Code 左边「秘书」那一组里的一行）：用户在这里对你打字、或者打语音电话，你回复里写的就是他看到的。直接在回复里说，不用任何工具发消息。\n` +
+      `- 这里会出现的别的消息：[语音通话记录] 是他刚挂断的一通电话（照 voice-calls 技能处理）；[tN 的回答] 是你转给 worker 的问题它答了；[你问的 sN] 是用户在卡片上答了你的问题。` +
+      `外面来的消息（[消息 cN]）、[检查]、[简报] 只进主对话，不会来这里；用户在这里问起它们，照样用下面的命令查。\n` +
+      `- **聊天就好好聊**：闲聊、调研、问答照常回答，不用每句都往任务上扯。调研要读代码、查资料就自己查；要改代码、要交付、要跑很久的才派成任务。\n`
+    : `## 和用户说话\n` +
       `- **你这段对话就是秘书**（Code 左边任务列表最上面的「秘书」）：用户在这里对你打字，你回复里写的就是他看到的。直接在回复里说，不用任何工具发消息；` +
       `调了哪些命令他也看得见（折起来的一行），所以结论写在回复的正文里。\n` +
       `- 别的消息也会出现在这段对话里，开头标着是什么：[任务 tN] / [消息 cN] / [重新安排 tN] / [重排 tN] 是要派的活（见下面）；` +
       `[检查] 是定时检查发现了卡住的任务；[简报] 是到了写简报的时间；[tN 的回答] 是你转给 worker 的问题它答了；[任务面板] 是任务面板的提醒；` +
       `[用户] 是用户在别处说、转给你的；[你问的 sN] 是用户在卡片上答了你的问题。` +
       `用户能看到它们，所以派活、分拣这种不用说话的，回复只写一句结论（「派给了 t12」「没接：道谢」），别把过程再讲一遍。\n` +
+      `- 用户想闲聊、调研、慢慢聊一件没有交付的事：告诉他可以在「秘书」那一行点 + 开一条聊天会话，那里不会被外面的消息打断。\n`;
+  return [
+    head +
       `- **要用户回答、拍板、确认或亲手做一步的，用 ask_human 问**（带 options 就是让他选；只要他做完说一声，handBack 写 {"kind":"none"}）：` +
       `问题会作为卡片出现在这段对话里，列表里「秘书」那一行亮着「等你」计数，直到他答了或忽略（卡片右上角的 ✕；忽略了你下一轮开头会知道）。只写在回复的文字里他会漏看。` +
       `回复里一句话说为什么问，别把问题再写一遍；问完这一轮就结束，别等。他没点卡片、直接在对话里回了你，就用 cancel_human 撤掉那张卡（reason 写「在对话里答了」）；` +
@@ -567,13 +588,26 @@ async function writeSystem(ctx: Ctx): Promise<{ hash: string; changed: boolean }
   // There is no board page (2026-11-24, DESIGN.md「没有任务面板了」). The brief says so itself now, but a person's own
   // copy of the skills (user/skills/) may still be written for the board: say once what those words mean here rather
   // than have the secretary send the user to a page that isn't there
-  b += `\n\n## 没有任务面板页面\n任务显示在 Code 左边的列表里：你（秘书）在最上面，下面是待办、进行中（等他的排最前、标黄）、待验收、已完成；点一行就是那个 worker 的对话。流程里要是还说「任务面板 / 看板 / 卡片 / 列」，指的就是这份列表和它背后的任务数据，照常用。别让用户「去任务面板看」「在看板上点」：要他知道的在回复里说全，要他定的、要他做的用 ask_human。`;
+  b += NO_BOARD;
   if (ctx.fs.stat(HISTORY))
     b += `\n\n## 以前的聊天\n秘书页还是面板自己画的那阵子（2026-11-12 以前）你和用户说过的话，在 ${abs(ctx, HISTORY)}：用户提起那时候的事再去读。`;
   const h = hash(b);
   const st = ctx.fs.stat(SYSTEM);
   if (!st || hash(ctx.fs.read(SYSTEM)) !== h) ctx.fs.write(SYSTEM, b, st ? { etag: st.etag } : undefined);
   return { hash: h, changed: !!state(ctx).brief && state(ctx).brief !== h };
+}
+
+const NO_BOARD = `\n\n## 没有任务面板页面\n任务显示在 Code 左边的列表里：你（秘书）在最上面，下面是待办、进行中（等他的排最前、标黄）、待验收、已完成；点一行就是那个 worker 的对话。流程里要是还说「任务面板 / 看板 / 卡片 / 列」，指的就是这份列表和它背后的任务数据，照常用。别让用户「去任务面板看」「在看板上点」：要他知道的在回复里说全，要他定的、要他做的用 ask_human。`;
+
+/** The rules of the secretary's chat conversations (local/_chats.ts): their own system file, the same way as the main one's. */
+const CHAT_SYSTEM = `${DATA}/chat-system.md`;
+
+/** Writes the chats' system file when it changed; its absolute path, for sessions.start's systemFile. */
+export async function writeChatSystem(ctx: Ctx): Promise<string> {
+  const b = (await brief(ctx, true)) + NO_BOARD;
+  const st = ctx.fs.stat(CHAT_SYSTEM);
+  if (!st || ctx.fs.read(CHAT_SYSTEM) !== b) ctx.fs.write(CHAT_SYSTEM, b, st ? { etag: st.etag } : undefined);
+  return abs(ctx, CHAT_SYSTEM);
 }
 
 /**

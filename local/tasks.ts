@@ -13,6 +13,7 @@ import { closeSec, isSecAsk, secStatus } from "./_secask";
 import { allAgents, defaultAgent, mentionsIn } from "./_agents";
 import { archived as archivedGroups, archivedCount, archiveOld, latest, revive, unarchive as bringBack } from "./_archive";
 import { isMain, mains, rerouteTask, routeTask, sweep, toMain } from "./_main";
+import { isChat } from "./_chats";
 import { compactCommand } from "./_compact";
 import { liveTasks, said } from "./_clues";
 
@@ -105,7 +106,7 @@ export async function list(input: unknown, ctx: Ctx) {
   for (const t of store.tasks) if (t.status !== "done" && t.status !== "dropped") kids[t.id] = liveHelpers(t, all, t.session ? live[t.session] : null);
   const nudge: { session: string; id: string; out: string[] }[] = [];
   // Answers to questions the secretary passed on (tasks.message): into its chat, where the user asked
-  const answered: { id: string; asked: string; text: string }[] = [];
+  const answered: { id: string; asked: string; text: string; back?: string }[] = [];
   const s = update(ctx, (s) => {
     nudge.length = 0; // update retries this function on a write race: decide afresh each time
     answered.length = 0;
@@ -134,7 +135,7 @@ export async function list(input: unknown, ctx: Ctx) {
       // A question the secretary passed on (tasks.message): whatever it answered in its reply goes to the secretary's
       // chat as written
       if (t.asked?.relay && sess.status === "idle" && sess.updatedAt > t.asked.at + 1000) {
-        if (!cancelled) answered.push({ id: t.id, asked: t.asked.relay, text: String(sess.reply ?? "").trim() });
+        if (!cancelled) answered.push({ id: t.id, asked: t.asked.relay, text: String(sess.reply ?? "").trim(), back: t.asked.back });
         t.asked = undefined;
       }
       if (going(t) && sess.status === "idle" && !settled(t) && !cancelled && !busyBehind(sess) && t.assigned?.state !== "delivered") {
@@ -188,10 +189,13 @@ export async function list(input: unknown, ctx: Ctx) {
   // Here because the board's sync runs every minute with or without the page open; a failure mustn't break the board.
   // Task changes aren't sent to the secretary any more (2026-11-11, the user: the board is where they work, the secretary
   // helps; it looks at tasks when a schedule asks it to, secretary.checkStuck)
-  for (const a of answered)
-    await toMain(ctx, [`[${a.id} 的回答]（用户问的：${a.asked.length > 80 ? a.asked.slice(0, 80) + "…" : a.asked}）\n\n${a.text || "（它这一轮没说话）"}`], "notice", undefined, false).catch((err: any) =>
+  for (const a of answered) {
+    const text = `[${a.id} 的回答]（用户问的：${a.asked.length > 80 ? a.asked.slice(0, 80) + "…" : a.asked}）\n\n${a.text || "（它这一轮没说话）"}`;
+    // Asked from one of the secretary's chats: the answer goes back there, where the user asked
+    await (a.back ? ctx.sessions.send(a.back, text, { show: true }) : toMain(ctx, [text], "notice", undefined, false)).catch((err: any) =>
       ctx.log(`${a.id} 的回答没转给秘书：${err?.message ?? err}`),
     );
+  }
   const board = teams(s, tasks);
   const id = want;
   // project: the key the chat cards carry (ctx.workspace.project), for the page to file the tasks' card states under
@@ -1098,7 +1102,7 @@ export async function message(input: { id: string; to?: string[]; text: string; 
   }
   // Each one's next reply goes back to the secretary's chat, where the user asked (tasks.list sync)
   update(ctx, (s) => {
-    for (const m of targets) find(s, m.id).asked = { at: Date.now(), relay: text };
+    for (const m of targets) find(s, m.id).asked = { at: Date.now(), relay: text, back: isChat(ctx, ctx.caller.session) ? ctx.caller.session : undefined };
   });
   return { sent: targets.map((m) => m.id) };
 }
