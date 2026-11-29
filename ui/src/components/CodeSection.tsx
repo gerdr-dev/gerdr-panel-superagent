@@ -474,7 +474,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A chat of the secretary's: Code's row when it has a pane, else ours (a click opens it); when it was last talked in
   const chatRow = (c: Sess) => {
     const pane = paneOf.get(c.id);
-    if (pane) return <CodeRow key={c.id} pane={pane.pane} where={ago(chatAt(c))} />;
+    // Code's row has its own time at the end: no `where` (the folder is the panel's, the same for every chat)
+    if (pane) return <CodeRow key={c.id} pane={pane.pane} where="" />;
     return (
       <RowShell key={c.id} current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
         {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
