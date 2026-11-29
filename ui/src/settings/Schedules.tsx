@@ -1,4 +1,4 @@
-import { CirclePause, CirclePlay, Clock, Loader2, Play, RotateCw } from "lucide-react";
+import { Clock, Loader2, Play, RotateCw } from "lucide-react";
 import clsx from "clsx";
 import { useState } from "react";
 import { Button } from "../components/Button";
@@ -9,7 +9,9 @@ import { usePoll } from "../lib/visible";
 
 // 定时任务: schedules/<id>.json, what this panel does by itself on time (Gerdr runs them with the App closed too).
 // The list and its runs come from Gerdr's /api/work/schedules; changing when one runs rewrites its file
-// (local/schedules.ts). Run now / pause / resume are Gerdr's, and this machine's only.
+// (local/schedules.ts). Run now / pause / resume are Gerdr's, and this machine's only. Whether one is on is a switch
+// with its state in words beside it: a "暂停" button alone left people unsure whether a schedule was running at all.
+// A schedule can ship off ("paused": true in its file, the daily briefing): the switch turns it on.
 
 type Run = { startedAt: string; ms: number; ok: boolean; error?: string; result?: string; runId?: string };
 type Item = { id: string; fn?: string; prompt?: string; name?: string; every?: string; at?: string; paused?: boolean; running?: boolean; last?: Run; fails?: number; next?: string };
@@ -80,26 +82,22 @@ function Row({ s, onOp, onSaved }: { s: Item; onOp: (w: "run" | "pause" | "resum
   };
   const last = s.last;
   return (
-    <article className="space-y-3 rounded-xl border bg-card p-4 max-md:p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-[14px] font-medium">
-            {s.name || s.id}
-            {s.paused && <span className="rounded-sm bg-muted px-1.5 text-[11px] font-normal text-muted-foreground">已暂停</span>}
-            {s.running && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
-          </h2>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{s.fn ? `跑 ${s.fn}` : `交给面板 agent：${s.prompt}`}</p>
+    <article className={clsx("space-y-3 rounded-xl border p-4 max-md:p-3", s.paused ? "border-dashed bg-muted/30" : "bg-card")}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <Toggle on={!s.paused} onChange={(on) => onOp(on ? "resume" : "pause")} />
+          <div className="min-w-0">
+            <h2 className={clsx("flex flex-wrap items-center gap-2 text-[14px] font-medium", s.paused && "text-muted-foreground")}>
+              {s.name || s.id}
+              <State s={s} />
+            </h2>
+            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{s.fn ? `跑 ${s.fn}` : `交给面板 agent：${s.prompt}`}</p>
+          </div>
         </div>
-        <div className="flex gap-1.5">
-          <Button variant="outline" disabled={s.running} onClick={() => onOp("run")}>
-            <Play className="size-3.5" />
-            立即运行
-          </Button>
-          <Button variant="ghost" onClick={() => onOp(s.paused ? "resume" : "pause")}>
-            {s.paused ? <CirclePlay className="size-3.5" /> : <CirclePause className="size-3.5" />}
-            {s.paused ? "恢复" : "暂停"}
-          </Button>
-        </div>
+        <Button variant="outline" className="shrink-0" disabled={s.running} onClick={() => onOp("run")}>
+          <Play className="size-3.5" />
+          立即运行
+        </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -147,9 +145,43 @@ function Row({ s, onOp, onSaved }: { s: Item; onOp: (w: "run" | "pause" | "resum
           </>
         )}
         <dt className="text-muted-foreground">下次</dt>
-        <dd>{s.paused ? "暂停中" : s.next ? <NextTime at={s.next} /> : "—"}</dd>
+        <dd>{s.paused ? <span className="text-muted-foreground">不会跑，打开左边的开关才按时跑</span> : s.next ? <NextTime at={s.next} /> : "—"}</dd>
       </dl>
     </article>
+  );
+}
+
+/** On / off: resume / pause, this machine's only (Gerdr keeps it outside the panel). */
+function Toggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      title={on ? "开着：到点就跑。点一下暂停" : "已暂停：到点也不跑。点一下打开"}
+      onClick={() => onChange(!on)}
+      className={clsx("relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors", on ? "bg-ok" : "bg-muted-foreground/30")}
+    >
+      <span className={clsx("absolute top-0.5 size-4 rounded-full bg-background shadow transition-[left]", on ? "left-[18px]" : "left-0.5")} />
+    </button>
+  );
+}
+
+/** What it is doing, in words: running right now, on (waiting for its time), or paused. */
+function State({ s }: { s: Item }) {
+  const pill = "inline-flex items-center gap-1 rounded-full px-2 py-px text-[11px] font-normal";
+  if (s.running)
+    return (
+      <span className={clsx(pill, "bg-brand/15 text-brand")}>
+        <Loader2 className="size-3 animate-spin" />
+        正在跑
+      </span>
+    );
+  if (s.paused) return <span className={clsx(pill, "bg-muted text-muted-foreground")}>已暂停</span>;
+  return (
+    <span className={clsx(pill, "bg-ok/15 text-ok")}>
+      <span className="size-1.5 rounded-full bg-ok" />
+      开着
+    </span>
   );
 }
 
