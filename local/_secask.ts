@@ -164,7 +164,7 @@ export async function answerSec(input: { id: string; value?: string }, ctx: Ctx)
   const then = waiting.length ? `\n在等这个回答的消息：${waiting.join("、")}，照回答用 superagent.decide 给它们决定。` : "";
   const text = (a.kind === "none" ? `[你问的 ${a.id}] 「${a.title}」用户做完了。` : `[你问的 ${a.id}] 「${a.title}」用户的回答：${a.answer}`) + then;
   // Asked in a chat conversation: answered there, not in the main one
-  if (a.session) await ctx.sessions.send(a.session, text, { show: true });
+  if (a.session) await ctx.sessions.send(a.session, text, { show: true, now: true } as any);
   else await toMain(ctx, [text], "user", undefined, false);
   return { ask: a.id, answer: a.answer };
 }
@@ -178,7 +178,7 @@ export function closeSec(input: { id: string }, ctx: Ctx) {
     Object.assign(a, { status: "dropped", closedByUser: true, told: true, doneAt: Date.now() });
     return { session: a.session ?? x.main, ask: a, waiting };
   });
-  if (!noteIgnored(ctx, session, ask, waiting)) updateState(ctx, (x) => void (findSec(x.asks, ask.id).told = false));
+  if (!noteIgnored(ctx, session, ask, waiting, true)) updateState(ctx, (x) => void (findSec(x.asks, ask.id).told = false));
   return { closed: ask.id };
 }
 
@@ -274,7 +274,7 @@ export async function settleRelayed(ctx: Ctx, store: Store) {
     const head = `你问的「${c.ask.title}」（${c.ask.id}）`;
     if (c.all) {
       const text = `[任务面板] ${head}撤掉了：它替 worker 问的都处理完了：${c.fresh.map(line).join("；")}。worker 那边已经收到，你不用再问、也不用替他交。`;
-      noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, `[面板] ${c.ask.id} 用户在 worker 那边都答了，撤掉了`);
+      noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, `[面板] ${c.ask.id} 用户在 worker 那边都答了，撤掉了`, true);
       continue;
     }
     const left = c.left.map((r) => r.ref);
@@ -286,7 +286,7 @@ export async function settleRelayed(ctx: Ctx, store: Store) {
     const fold = `[面板] ${c.ask.id} 用户答了一部分，换成只问剩下的`;
     // Asked in one of its chats: re-asked there; the main conversation otherwise. A chat gone since: the main one
     const toMainNow = () => toMain(ctx, [text], "notice", undefined, fold);
-    await (c.session && c.session !== state(ctx).main ? ctx.sessions.send(c.session, text, { fold } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
+    await (c.session && c.session !== state(ctx).main ? ctx.sessions.send(c.session, text, { fold, now: true } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
       ctx.log(`${c.ask.id} 过时了，没能让秘书重新问：${err?.message ?? err}`),
     );
   }

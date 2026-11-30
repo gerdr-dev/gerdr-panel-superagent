@@ -210,7 +210,7 @@ export async function list(input: unknown, ctx: Ctx) {
   for (const a of answered) {
     const text = `[${a.id} 的回答]（用户问的：${a.asked.length > 80 ? a.asked.slice(0, 80) + "…" : a.asked}）\n\n${a.text || "（它这一轮没说话）"}`;
     // Asked from one of the secretary's chats: the answer goes back there, where the user asked
-    await (a.back ? ctx.sessions.send(a.back, text, { show: true }) : toMain(ctx, [text], "notice", undefined, false)).catch((err: any) =>
+    await (a.back ? ctx.sessions.send(a.back, text, { show: true, now: true } as any) : toMain(ctx, [text], "notice", undefined, false)).catch((err: any) =>
       ctx.log(`${a.id} 的回答没转给秘书：${err?.message ?? err}`),
     );
   }
@@ -224,7 +224,7 @@ export async function list(input: unknown, ctx: Ctx) {
     const text = `[${p.id} 的进度]（你在跟「${p.title}」：${p.state}）` + (p.text ? `\n\n${p.text}` : "");
     // The chat that asked may be gone since (closed): the main conversation then, rather than nowhere
     const toMainNow = () => toMain(ctx, [text], "notice", undefined, false);
-    await (p.back ? ctx.sessions.send(p.back, text, { show: true }).catch(toMainNow) : toMainNow()).catch((err: any) =>
+    await (p.back ? ctx.sessions.send(p.back, text, { show: true, now: true } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
       ctx.log(`${p.id} 的进度没转给秘书：${err?.message ?? err}`),
     );
   }

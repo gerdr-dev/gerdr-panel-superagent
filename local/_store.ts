@@ -452,20 +452,23 @@ export function ignoredText(asks: { id: string; title: string }[], waiting: stri
   return `[任务面板] 用户忽略了你问的${asks.map((a) => `「${a.title}」（${a.id}）`).join("、")}：多半已经过时了。别等它，也别原样再问；还需要的话按现在的情况重新 ask_human。${also}`;
 }
 
-/** Leave the notice for the agent's next message (not cut into the turn it is on: DESIGN.md「消息按普通方式发送」). */
-export function noticeAgent(ctx: Ctx, session: string | undefined, key: string, text: string, fold: string): boolean {
-  const note = ctx.sessions.note as ((id: string, key: string, text: string, opts: { fold: string }) => void) | undefined;
+/**
+ * Leave the notice for the agent's next message. `now` (the secretary's): first tried in the turn it is on; a worker's
+ * isn't cut into (DESIGN.md「消息按普通方式发送」).
+ */
+export function noticeAgent(ctx: Ctx, session: string | undefined, key: string, text: string, fold: string, now = false): boolean {
+  const note = ctx.sessions.note as ((id: string, key: string, text: string, opts: { fold: string; now?: boolean }) => void) | undefined;
   if (!session || !note) return false;
   try {
-    note(session, key, text, { fold });
+    note(session, key, text, now ? { fold, now } : { fold });
     return true;
   } catch {
     return false;
   }
 }
 
-export function noteIgnored(ctx: Ctx, session: string | undefined, a: { id: string; title: string }, waiting: string[] = []): boolean {
-  return noticeAgent(ctx, session, `ignored:${a.id}`, ignoredText([a], waiting), `你忽略了「${cutTitle(a.title)}」`);
+export function noteIgnored(ctx: Ctx, session: string | undefined, a: { id: string; title: string }, waiting: string[] = [], now = false): boolean {
+  return noticeAgent(ctx, session, `ignored:${a.id}`, ignoredText([a], waiting), `你忽略了「${cutTitle(a.title)}」`, now);
 }
 
 const cutTitle = (t: string) => ([...t].length > 30 ? [...t].slice(0, 30).join("") + "…" : t);
