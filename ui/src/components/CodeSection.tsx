@@ -424,13 +424,17 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     return byId[session]?.tags?.panel || helperTask(session) ? [] : [{ id: "import", label: "导入为任务…", icon: <Download />, onSelect: () => setImporting(true) }];
   });
   // ⌘W on a task alone on screen: Gerdr closes nothing there (a task isn't closed, it moves), so it asks where the
-  // task goes now (the person, 2026-11-26: done with it, ⌘W, pick 待验收 / 已完成). Not for the secretary or Code's
-  // conversations: they have no status here
+  // task goes now (the person, 2026-11-26: done with it, ⌘W, pick 待验收 / 已完成). On a chat it closes the chat, as
+  // its menus' 关闭这条聊天, and the row next to it comes up (it did nothing: only tasks were handled). Not for the
+  // secretary's main conversation or Code's: there is nothing of theirs to close
   const [closing, setClosing] = useState("");
   useCodeCloseFallback(({ session }) => {
+    if (session && isChat(session)) return closeChat(session, true);
     const t = session ? taskOf.get(session) : undefined;
     if (t && t.status !== "todo") (closeCodeDrawer(), setClosing(t.id));
   });
+  // ⌘ held: the secretary's row numbered as the others (it heads the keys' order, see `order`)
+  const mainNth = useCodeNumber(main?.id);
   // After the pane's title: the task's number and where it stands, in the groups' own icons and colours, and a tap on
   // it moves it. Two tasks side by side had the same title bar, and on a phone (the list in the drawer) an open
   // conversation said nothing of its status. The person's own conversations get it too, without a number
@@ -610,12 +614,17 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     id: "close-chat",
     label: "关闭这条聊天",
     icon: <X />,
-    // Gone from the list at once; the record follows
-    onSelect: () => {
-      setChatIds((cur) => (last.chats = cur.filter((c) => c.id !== session)));
-      void run("chats.close", { session }).catch((e) => toast?.error?.(String(e?.message ?? e)));
-    },
+    onSelect: () => closeChat(session),
   });
+  // Gone from the list at once; the record follows. next: bring up the row after it (before it, if it was the last),
+  // for ⌘W, which closed what was on screen
+  const closeChat = (session: string, next?: boolean) => {
+    const i = order.indexOf(session);
+    const to = next && i >= 0 ? (order[i + 1] ?? order[i - 1]) : undefined;
+    setChatIds((cur) => (last.chats = cur.filter((c) => c.id !== session)));
+    void run("chats.close", { session }).catch((e) => toast?.error?.(String(e?.message ?? e)));
+    if (to) showInCode(to);
+  };
   // A chat's own agent (设置 → 聊天会话, not the secretary's): another one carries the conversation on in its place
   const switchChat = async (session: string, agent: string) => {
     const r = await run<{ session: string }>("chats.switchAgent", { session, agent });
@@ -643,7 +652,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     return color ? <span style={{ color }}>{name}</span> : name;
   };
   // The conversations of the rows, in the order they're drawn (folded groups left out): the keys go by it (useCodeOrder)
-  const order: string[] = [];
+  // The secretary first, as it heads the list: ⇧⌘[ / ⇧⌘] stepped over it and ⌘1–9 didn't count it
+  const order: string[] = main?.id ? [main.id] : [];
   const listed = (id?: string) => void (id && !order.includes(id) && order.push(id));
   const ranked = (ts: Task[], rs: CodeRowInfo[]) =>
     [
@@ -762,7 +772,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const list = (
     <div className="pt-1.5 pb-1" data-fusion-section>
       <RowShell current={!!main && cur === main.id} onClick={openMain} title="和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里">
-        <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
+        {mainNth ? (
+          <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{mainNth}</span>
+        ) : (
+          <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
+        )}
         <span className="min-w-0 truncate font-medium">秘书</span>
         {/* A group like 待办 / 进行中 (DESIGN.md「秘书会话组」): the row itself is the main conversation, the arrow folds
             its chat conversations. No button per use on this row (the person: 「总不能在那一行加 5 个按钮」) */}
