@@ -684,8 +684,25 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const rank = (t: Task) => (t.status === "running" ? (needsPerson(t) ? 0 : 1) : t.status === "review" ? 2 : t.status === "todo" ? 3 : 4);
   const moved = (t: Task) => (t.status === "done" ? (t.doneAt ?? t.updatedAt) : Math.max(at(t.session), t.live?.turnStartedAt ?? 0) || t.updatedAt);
   const going = (t: Task) => busy(t.session) || t.live?.status === "running";
+  // The secretary and its chats first (they head the list too): ⌘K found a chat only while its pane was open, as any
+  // pane, and never the main conversation or one under 更早
+  const askPill = (n: number) => (n > 0 ? { detail: n > 1 ? `等你 ${n}` : "等你", tone: "warn" as const, pill: true } : {});
+  const secretaryItems = [
+    { id: "secretary", label: "秘书", sessionId: main?.id, keywords: "秘书 主对话 secretary", icon: <MessageSquare className="size-4 shrink-0 text-muted-foreground" />, ...askPill(secOpen.filter(mainAsk).length), onSelect: openMain },
+    ...chats.map((c) => ({
+      id: `chat-${c.id}`,
+      label: c.title || "新的聊天",
+      sessionId: c.id,
+      keywords: "聊天 秘书",
+      icon: c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-4 shrink-0" /> : <MessagesSquare className="size-4 shrink-0 text-muted-foreground" />,
+      ...(chatAsks(c.id) ? askPill(chatAsks(c.id)) : { detail: "聊天" }),
+      onSelect: () => showInCode(c.id),
+    })),
+  ];
   useSearchItems(
-    all
+    [
+      ...secretaryItems,
+      ...all
       .filter((t) => t.status !== "dropped" && !(t.status === "running" && untouched(t) && !paneOf.has(t.session!)))
       .sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? Number(going(b)) - Number(going(a)) : 0) || moved(b) - moved(a))
       .map((t) => {
@@ -703,7 +720,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           onSelect: () => (t.session && t.status !== "todo" ? showInCode(t.session) : openDetail(t.id)),
         };
       }),
-    { heading: "任务" },
+    ],
+    { heading: "秘书和任务" },
   );
   // A 待办 from outside clicked in Gerdr's inbox, its card or its notification (local/_inbox.ts: the item's id is the
   // task's): Gerdr brings this panel up and hands us the id, and the task opens as a click on its row would. Before,
