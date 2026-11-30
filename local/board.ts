@@ -2,7 +2,7 @@
 // take an ask back, or talk to the people its task came from. Gerdr serves them to the worker over MCP;
 // ctx.caller.session says which conversation called, so the task is looked up, never taken from the input.
 
-import { activity, find, findAsk, load, newAsk, note, openAsks as open_, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
+import { activity, find, findAsk, load, newAsk, note, openAsks as open_, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
 import { handBack, isMain, placeOf, state as mainState, threadsOf } from "./_main";
 import { workflow } from "./_config";
 import { draftLines, hold, pendingFor, withdraw } from "./_outbox";
@@ -242,10 +242,11 @@ export function ask_human(input: any, ctx: Ctx) {
     const replaced = (Array.isArray(input.replaces) ? input.replaces : input.replaces ? [input.replaces] : []).map(String);
     for (const id of replaced) takeBack(s, t, id, "换成了新的问题");
     input = { ...input, replaces: undefined };
-    const decision = Array.isArray(input.options) && input.options.length > 0;
+    input = { ...input, options: optionTexts(input.options) };
+    const decision = input.options.length > 0;
     // Let it go (decide): the worker's own pick stands and is recorded; nobody is asked
     if (decision && opens(ctx, "decide", t.repo)) return decideAlone(s, t, input, ctx);
-    const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options.map(String), multi: input.multi === true || undefined, label: "你的决定" } } : input;
+    const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options, multi: input.multi === true || undefined, label: "你的决定" } } : input;
     const reviewed = t.status === "review";
     const h = addAsk(s, t, human);
     // Asked right after reporting a result to look at: the result wasn't the end, the choice is. Its feed line stops
@@ -313,7 +314,7 @@ export function ask_human(input: any, ctx: Ctx) {
  */
 function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
   const title = String(input.title || "要定的事");
-  const options: string[] = input.options.map(String);
+  const options: string[] = optionTexts(input.options);
   const pick = String(input.pick ?? "").trim();
   if (!pick)
     return {

@@ -6,6 +6,26 @@ import { sync, type Wait } from "./_waits";
 import { readAll, split, writeChanged } from "./_parts";
 import { byCaller, unarchive } from "./_archive";
 
+/**
+ * ask_human's options as the lines the card shows. The schema says strings, but agents sometimes send objects shaped
+ * like their own AskUserQuestion options ({ label, description }); String() turned those into "[object Object]" on the
+ * card (2026-11-30), so take the label and keep the trade-off after it.
+ */
+export function optionTexts(options: unknown): string[] {
+  if (!Array.isArray(options)) return [];
+  return options
+    .map((o) => {
+      if (o == null) return "";
+      if (typeof o !== "object") return String(o).trim();
+      const r = o as Record<string, unknown>;
+      const label = [r.label, r.title, r.text, r.value, r.name, r.option].find((x) => typeof x === "string" && x.trim());
+      const desc = [r.description, r.desc, r.detail].find((x) => typeof x === "string" && x.trim());
+      if (!label) return desc ? String(desc).trim() : JSON.stringify(o);
+      return desc ? `${String(label).trim()} — ${String(desc).trim()}` : String(label).trim();
+    })
+    .filter(Boolean);
+}
+
 /** An artifact (产物): something a step produced, kept with when it came. */
 export type Link = { label: string; url: string; at?: number };
 /**

@@ -5,7 +5,7 @@
 
 import { state, toMain, updateState, type SecAsk } from "./_main";
 import { isChat } from "./_chats";
-import { noteIgnored } from "./_store";
+import { noteIgnored, optionTexts } from "./_store";
 import { logDone, NOTE, opens } from "./_letgo";
 import { skillFile } from "./_user";
 
@@ -26,7 +26,7 @@ export function secAsk(input: any, ctx: Ctx) {
   if (input?.handBack?.kind === "secret") throw new Error("秘书不收密钥：要密钥的事派给 worker，由它用 ask_human 在任务上问");
   const title = String(input?.title ?? "").trim();
   if (!title) throw new Error("title 是要问的事");
-  const options = Array.isArray(input?.options) ? input.options.map(String).filter(Boolean) : [];
+  const options = optionTexts(input?.options);
   // Let it go (unsure): a decision isn't asked — the secretary picks by the policy's note. A step only the user can do still is
   if (options.length && opens(ctx, "unsure")) {
     const pick = String(input?.pick ?? "").trim();
