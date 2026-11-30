@@ -523,13 +523,16 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         {pane ? (
           <CodeRow pane={pane.pane} where={where} />
         ) : (
+          // The menu's trigger needs an element that takes its props: RowShell doesn't pass them on (TaskRow does the same)
           <RowMenu items={() => codeSessionMenu(h.id)}>
+            <div>
             <RowShell current={cur === h.id} onClick={() => showInCode(h.id)}>
               {h.agent && AgentIcon ? <AgentIcon agent={h.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
               <span className="min-w-0 flex-1 truncate">{h.title || "subagent"}</span>
               <span className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground">{where}</span>
               {StatusDot ? <StatusDot status={dotStatus?.(h as never) ?? h.status} className="mr-1" /> : <span className="mr-1 size-2 shrink-0" />}
             </RowShell>
+            </div>
           </RowMenu>
         )}
       </div>
@@ -559,13 +562,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // for one with no title yet: Code names it after its folder, and every new chat read "superagent"
     if (pane && c.title) return <CodeRow key={c.id} pane={pane.pane} where="" />;
     return (
+      // Wrapped: RowShell doesn't pass the menu trigger's props on, and the row had no right-click menu at all
       <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
+      <div>
       <RowShell current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
         {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
         <span className="min-w-0 flex-1 truncate">{c.title || "新的聊天"}</span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">{ago(chatAt(c))}</span>
+        {/* No time on one nothing was said in: + reuses the empty chat made ahead for the sidebar's call, and a new
+            chat read 3 小时, the age of that spare */}
+        {said(c) && <span className="shrink-0 text-[11px] text-muted-foreground">{ago(chatAt(c))}</span>}
         <span className={clsx("mr-1 size-2 shrink-0 rounded-full", busy(c.id) ? "animate-pulse bg-ok" : c.status === "waiting" ? "bg-warn" : c.status === "error" ? "bg-bad" : "")} />
       </RowShell>
+      </div>
       </RowMenu>
     );
   };
@@ -580,6 +588,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // sidebar's call use it first, it isn't a conversation to list. Quiet for a week: folded under 更早 (still there)
   const chatAt = (c: Sess) => c.turn?.startedAt ?? c.updatedAt ?? 0;
   const spoken = new Set(chatIds.filter((c) => c.spoken).map((c) => c.id));
+  const said = (c: Sess) => spoken.has(c.id) || !!(c as { lastSeq?: number }).lastSeq;
   const chats = live
     .filter((c) => chatSet.has(c.id) && (spoken.has(c.id) || !!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
     .sort((a, b) => Number(busy(b.id)) - Number(busy(a.id)) || chatAt(b) - chatAt(a));
