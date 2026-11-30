@@ -291,8 +291,14 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // the same groups as the tasks and moved the same way, not told apart from them (the person's call): 进行中 until
   // they move one, 等你 while its agent waits on them. What isn't a conversation (a terminal, a file, a browser page)
   // has no standing: 其他.
-  const isMain = (id?: string) => !!id && (id === main?.id || byId[id]?.tags?.superagent === "main");
-  const isChat = (id?: string) => !!id && byId[id]?.tags?.superagent === "chat";
+  // This install's chats only: each project's Superagent tags its chats alike, Gerdr's session list holds them all
+  // (local/_chats.ts `mine`); lb listed default's (2026-11-30)
+  // The key is the main conversation's own tag (Gerdr stamps the panel that started it): the page's address doesn't
+  // carry it while the panel shows in Code. Until the main one is known, none of the tagged ones show
+  const myPanel = (main && byId[main.id]?.tags?.panel) || "";
+  const ownChat = (c?: Sess) => c?.tags?.superagent === "chat" && (!c.tags.panel || (!!myPanel && c.tags.panel === myPanel));
+  const isMain = (id?: string) => !!id && (id === main?.id || (byId[id]?.tags?.superagent === "main" && (!myPanel || byId[id]?.tags?.panel === myPanel)));
+  const isChat = (id?: string) => !!id && ownChat(byId[id]);
   // Before the tasks are known at all (the very first load), a worker's pane is told by its tag and waits for its
   // task rather than show among the person's own and jump groups a second later
   const unknownTask = (id: string) => tasks == null && !!byId[id]?.tags?.task;
@@ -499,7 +505,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // sidebar's call use it first, it isn't a conversation to list. Quiet for a week: folded under 更早 (still there)
   const chatAt = (c: Sess) => c.turn?.startedAt ?? c.updatedAt ?? 0;
   const chats = live
-    .filter((c) => c.tags?.superagent === "chat" && !c.tags?.chatClosed && (!!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
+    .filter((c) => ownChat(c) && !c.tags?.chatClosed && (!!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
     .sort((a, b) => Number(busy(b.id)) - Number(busy(a.id)) || chatAt(b) - chatAt(a));
   const recentChats = chats.filter((c) => Date.now() - chatAt(c) < WEEK || cur === c.id);
   const olderChats = chats.filter((c) => !recentChats.includes(c));

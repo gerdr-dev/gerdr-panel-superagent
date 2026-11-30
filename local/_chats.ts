@@ -42,14 +42,22 @@ function save(ctx: Ctx, s: State) {
   ctx.fs.write(STATE, next);
 }
 
+/**
+ * This panel's own: every install of the panel (one per project: default, lb…) tags its sessions superagent: "chat"
+ * alike, and sessions.list sees them all, so each lists and calls only those carrying its own key (tags.panel, the
+ * key Gerdr stamps on what a panel starts). Without it lb's list showed default's chats (2026-11-30).
+ */
+const mine = (ctx: Ctx, s: { tags?: Record<string, string> } | null | undefined) => !s?.tags?.panel || s.tags.panel === ctx.workspace.project;
+
 export function isChat(ctx: Ctx, id?: string): boolean {
-  return !!id && (ctx.sessions.get(id) as any)?.tags?.superagent === "chat";
+  const s = id ? (ctx.sessions.get(id) as any) : null;
+  return s?.tags?.superagent === "chat" && mine(ctx, s);
 }
 
 /** This computer's chats, most recently active first. */
 export function chats(ctx: Ctx) {
   // A closed one (chats.close) is kept, out of the list and never the sidebar call's
-  return ctx.sessions.list({ tags: { superagent: "chat" } }).filter((s) => !s.id.includes(":") && !s.tags?.chatClosed);
+  return ctx.sessions.list({ tags: { superagent: "chat" } }).filter((s) => !s.id.includes(":") && !s.tags?.chatClosed && mine(ctx, s));
 }
 
 /** Whether anything was said in it yet (a fresh one waits for its first message: + and the call use it first). */
@@ -111,7 +119,10 @@ export async function syncChats(ctx: Ctx): Promise<{ home: string; wrote: boolea
     save(ctx, s);
     return { home, wrote: false, error: s.error };
   }
-  const error = await writeAddon(ctx, home, [...mains(ctx), ...all.map((c) => c.id), s.home ?? ""]);
+  // Ours: this install's main conversations and chats, closed ones too (it may still point at one just closed). Not
+  // what this install last wrote: lb's once recorded default's chat, and would have taken the call over from it
+  const ownChats = ctx.sessions.list({ tags: { superagent: "chat" } }).filter((c) => mine(ctx, c)).map((c) => c.id);
+  const error = await writeAddon(ctx, home, [...mains(ctx), ...ownChats]);
   if (error) ctx.log(`没能更新 ${ADDON} 的设置：${error}`);
   save(ctx, { ...s, home, error });
   return { home, wrote: !error, error };
