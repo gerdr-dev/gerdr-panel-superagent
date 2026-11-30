@@ -17,7 +17,7 @@ export type CodeRowInfo = {
 };
 type Core = {
   CodeView?: (props: { sidebar?: ReactNode; list?: "add" | "replace" }) => ReactNode;
-  CodeRow?: (props: { pane: string; where?: ReactNode; below?: ReactNode }) => ReactNode;
+  CodeRow?: (props: { pane: string; where?: ReactNode; below?: ReactNode; untitled?: string }) => ReactNode;
   useCodeRows?: (of?: "here" | "code") => CodeRowInfo[];
   newCodeTab?: (opts?: { cwd?: string }) => void;
   closeCodeDrawer?: () => void;

@@ -558,9 +558,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A chat of the secretary's: Code's row when it has a pane, else ours (a click opens it); when it was last talked in
   const chatRow = (c: Sess) => {
     const pane = paneOf.get(c.id);
-    // Code's row has its own time at the end: no `where` (the folder is the panel's, the same for every chat). Not
-    // for one with no title yet: Code names it after its folder, and every new chat read "superagent"
-    if (pane && c.title) return <CodeRow key={c.id} pane={pane.pane} where="" />;
+    // Code's row whenever it has a pane, as every other row: its menu, its look when right-clicked, its time. No
+    // `where` (the folder is the panel's, the same for every chat), and 新的聊天 until it has a title (Code's would
+    // read the folder's name, "superagent"). Drawing our own for that case lost the menu and the ring
+    if (pane) return <CodeRow key={c.id} pane={pane.pane} where="" untitled="新的聊天" />;
     return (
       // Wrapped: RowShell doesn't pass the menu trigger's props on, and the row had no right-click menu at all
       <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
