@@ -146,6 +146,13 @@ export type Task = {
   /** back: the secretary's chat conversation that asked (local/chats.ts), where the answer goes; none = its main one. */
   asked?: { at: number; relay: string; back?: string };
   /**
+   * The user told the secretary to follow this task's progress (tasks.follow): every time its worker stops (a turn
+   * ended, it waits on the user, an approval, an error) its own words go to the secretary's conversation that asked
+   * (back: one of its chats; none = the main one). Until tasks.unfollow, or the task is done / dropped.
+   * waitTold: the approval wait (Gerdr's waitingSince) already passed on, so each one is said once.
+   */
+  follow?: { at: number; back?: string; waitTold?: number };
+  /**
    * The conversation that dispatched it: the Superagent's main session (_main.ts; a part split off shares its
    * parent's), or, for older tasks, a one-off router since closed (routerClosed). Kept, so every task traces back to
    * the decision that sent it out.

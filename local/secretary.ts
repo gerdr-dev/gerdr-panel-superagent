@@ -79,7 +79,8 @@ export async function status(input: { since?: number }, ctx: Ctx) {
   const todo: string[] = [];
   const done: string[] = [];
   for (const t of flat) {
-    const head = `${t.id}「${t.title}」`;
+    // Followed for the user (tasks.follow): the secretary is asked "你在跟哪些" and says so from here, not from memory
+    const head = `${t.id}「${t.title}」${t.follow ? "（你在跟它的进度）" : ""}`;
     if (t.status === "dropped") continue;
     if (t.status === "done") {
       if ((t.doneAt ?? t.updatedAt) >= since) done.push(`- ${head} ${when(t.doneAt ?? t.updatedAt)}${t.summary ? `：${cut(t.summary, 200)}` : ""}`);

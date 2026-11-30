@@ -107,11 +107,21 @@ export async function list(input: unknown, ctx: Ctx) {
   const nudge: { session: string; id: string; out: string[] }[] = [];
   // Answers to questions the secretary passed on (tasks.message): into its chat, where the user asked
   const answered: { id: string; asked: string; text: string; back?: string }[] = [];
+  // Progress of the tasks the user had the secretary follow (tasks.follow): into the chat that asked
+  const progress: { id: string; title: string; state: string; text: string; back?: string }[] = [];
   const s = update(ctx, (s) => {
     nudge.length = 0; // update retries this function on a write race: decide afresh each time
     answered.length = 0;
+    progress.length = 0;
     for (const t of s.tasks) {
       const sess = t.session && live[t.session];
+      // Following ends with the task: the user moved it to done / dropped it, they know
+      if (t.follow && (t.status === "done" || t.status === "dropped")) t.follow = undefined;
+      // Stopped on an approval only a person gives (Gerdr's permission prompt): no turn end comes until they answer
+      if (t.follow && sess?.status === "waiting" && sess.waitingSince && t.follow.waitTold !== sess.waitingSince) {
+        t.follow.waitTold = sess.waitingSince;
+        progress.push({ id: t.id, title: t.title, state: `停下来等你批准：${sess.waiting ?? ""}`.trim(), text: "", back: t.follow.back });
+      }
       // What the user typed in its chat (Gerdr's personSaid): the feed shows it, or the lines after it make no sense
       // (t52: "等扶摇审批" with nothing saying the user asked for 扶摇)
       const ps = (sess as any)?.personSaid as { text: string; at: number } | undefined;
@@ -134,10 +144,16 @@ export async function list(input: unknown, ctx: Ctx) {
       t.synced = sess.updatedAt;
       // A question the secretary passed on (tasks.message): whatever it answered in its reply goes to the secretary's
       // chat as written
+      let relayed = false;
       if (t.asked?.relay && sess.status === "idle" && sess.updatedAt > t.asked.at + 1000) {
         if (!cancelled) answered.push({ id: t.id, asked: t.asked.relay, text: String(sess.reply ?? "").trim(), back: t.asked.back });
+        relayed = !cancelled && (t.asked.back ?? "") === (t.follow?.back ?? "");
         t.asked = undefined;
       }
+      // A followed task stopped: what it said, as written, and where it stands now. Not a turn the user stopped
+      // (theirs), nor upkeep (/compact said nothing about the work), nor one already passed on as an answer there
+      if (t.follow && sess.updatedAt > t.follow.at + 1000 && !cancelled && !upkeep(t, sess) && !relayed)
+        progress.push({ id: t.id, title: t.title, state: followState(t, sess), text: String(sess.reply ?? "").trim(), back: t.follow.back });
       if (going(t) && sess.status === "idle" && !settled(t) && !cancelled && !busyBehind(sess) && t.assigned?.state !== "delivered") {
         // Its turn ended and it waits on nothing: what it said last becomes the card's line; the task stays in its
         // column until the user moves it. The one thing it is still reminded of: work it handed to another session
@@ -194,6 +210,14 @@ export async function list(input: unknown, ctx: Ctx) {
     // Asked from one of the secretary's chats: the answer goes back there, where the user asked
     await (a.back ? ctx.sessions.send(a.back, text, { show: true }) : toMain(ctx, [text], "notice", undefined, false)).catch((err: any) =>
       ctx.log(`${a.id} 的回答没转给秘书：${err?.message ?? err}`),
+    );
+  }
+  for (const p of progress) {
+    const text = `[${p.id} 的进度]（你在跟「${p.title}」：${p.state}）` + (p.text ? `\n\n${p.text}` : "");
+    // The chat that asked may be gone since (closed): the main conversation then, rather than nowhere
+    const toMainNow = () => toMain(ctx, [text], "notice", undefined, false);
+    await (p.back ? ctx.sessions.send(p.back, text, { show: true }).catch(toMainNow) : toMainNow()).catch((err: any) =>
+      ctx.log(`${p.id} 的进度没转给秘书：${err?.message ?? err}`),
     );
   }
   const board = teams(s, tasks);
@@ -1105,6 +1129,58 @@ export async function message(input: { id: string; to?: string[]; text: string; 
     for (const m of targets) find(s, m.id).asked = { at: Date.now(), relay: text, back: isChat(ctx, ctx.caller.session) ? ctx.caller.session : undefined };
   });
   return { sent: targets.map((m) => m.id) };
+}
+
+/** Where a followed task stands once its worker stopped, in a few words for the secretary's [tN 的进度] line. */
+function followState(t: Task, sess: any) {
+  if (sess?.status === "error") return `出错了${sess.error ? `：${cutLine(String(sess.error), 120)}` : ""}`;
+  const mine = open(t).filter((w) => w.user);
+  if (mine.length) return `停下来等你：${mine.map((w) => cutLine(w.what, 60)).join("；")}`;
+  if (open(t).length) return `在等：${open(t).map((w) => cutLine(w.what, 60)).join("；")}`;
+  if (busyBehind(sess)) return "后台还有活在跑，跑完它会接着做";
+  if (sess?.stopReason && sess.stopReason !== "end_turn") return `这一轮没正常结束（${sess.stopReason}）`;
+  return "这一轮停了，没在等什么";
+}
+
+/**
+ * The secretary follows a task's progress for the user ("跟一下 t12 的进度"): { id }. From now on each time its worker
+ * stops (a turn ends, it asks the user, waits on an approval, fails), what it said goes to the secretary's
+ * conversation that asked, as [tN 的进度]: right away, the board's sync runs on every session change
+ * (triggers/sessions.json). Until tasks.unfollow, or the user moves the task to done / drops it. A requirement's card
+ * (its members do the work) follows every member with a worker. Returns where each stands now, for the first answer.
+ */
+export function follow(input: { id: string }, ctx: Ctx) {
+  const back = isChat(ctx, ctx.caller.session) ? ctx.caller.session : undefined;
+  return update(ctx, (s) => {
+    const t = find(s, input.id);
+    const targets = (t.session ? [t] : members(s, t).filter((m) => m.session)).filter((m) => m.status !== "done" && m.status !== "dropped");
+    if (!targets.length) throw new Error(t.status === "done" || t.status === "dropped" ? `${t.id} 已经${t.status === "done" ? "完成" : "放弃"}了` : `${t.id} 还没派出去，没有 worker 可跟`);
+    return {
+      following: targets.map((m) => {
+        m.follow = { at: Date.now(), back };
+        const sess = ctx.sessions.get(m.session!) as any;
+        const now = !sess
+          ? "对话不在了"
+          : sess.status === "running" || sess.status === "starting"
+            ? "正在做"
+            : sess.status === "waiting"
+              ? `在等你批准：${sess.waiting ?? ""}`
+              : followState(m, sess);
+        return { id: m.id, title: m.title, now, said: m.summary };
+      }),
+      note: "从现在起它每次停下，原话会作为 [tN 的进度] 发进这段对话。用户说不用跟了就 tasks.unfollow。",
+    };
+  });
+}
+
+/** Stops following (tasks.follow): { id }; a requirement's card stops all its members. */
+export function unfollow(input: { id: string }, ctx: Ctx) {
+  return update(ctx, (s) => {
+    const t = find(s, input.id);
+    const was = (t.session ? [t] : members(s, t)).filter((m) => m.follow);
+    for (const m of was) m.follow = undefined;
+    return { stopped: was.map((m) => m.id) };
+  });
 }
 
 /** Drops a task (not doing it). { id, reason? } */
