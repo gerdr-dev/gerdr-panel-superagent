@@ -68,7 +68,8 @@ export async function wake(ctx: Ctx, id: string, m: Wake): Promise<Task> {
     return x;
   });
   const fold = m.fold === false ? undefined : m.fold || cutLine(m.how, 80);
-  // fold false: shown whole (Gerdr folds a message from code by default)
-  if (t.session) await ctx.sessions.send(t.session, lead ? `${lead}\n\n${m.text}` : m.text, { now: true, attachments: m.files, ...(m.fold === false ? { show: true } : { fold }) } as any);
+  // fold false: shown whole (Gerdr folds a message from code by default). A plain send, not "send now": a busy worker
+  // reads it when its current step ends instead of being cut into (DESIGN.md「消息按普通方式发送」)
+  if (t.session) await ctx.sessions.send(t.session, lead ? `${lead}\n\n${m.text}` : m.text, { attachments: m.files, ...(m.fold === false ? { show: true } : { fold }) } as any);
   return t;
 }

@@ -925,11 +925,11 @@ function workerOf(ctx: Ctx, t: Task, input: { agent?: string; model?: string; ef
 
 async function tell(ctx: Ctx, t: Task, text: string) {
   if (!t.session) throw new Error(`${t.id} 没有在跑的 agent 会话：先派出去（start）`);
-  // Right away even mid-step: a worker running something long in the background still takes the message (DESIGN.md)
+  // A plain send: a busy worker reads it when its current step ends, not cut into (DESIGN.md「消息按普通方式发送」).
   // The user's words passed on: shown whole in the worker's chat (code's messages fold by default). What the user
   // ignored since it last heard goes first
   const lead = update(ctx, (s) => ignoredLead(find(s, t.id)));
-  await ctx.sessions.send(t.session, lead ? `${lead}\n\n${text}` : text, { now: true, show: true } as any);
+  await ctx.sessions.send(t.session, lead ? `${lead}\n\n${text}` : text, { show: true } as any);
 }
 
 /** The user accepts the result: done, and the worker is parked (its context kept, a later send wakes it). */
@@ -1093,7 +1093,7 @@ export async function refreshAsk(input: { id: string }, ctx: Ctx) {
 
 /**
  * The user writes to members of a requirement from its drawer, as in a chat: { id (any task of the card), to: [member
- * ids], text, attachments?: [{ path, name }] }. Each one gets it right away (now, even mid-step) and picks the task up
+ * ids], text, attachments?: [{ path, name }] }. Each one gets it (after its current step, if busy) and picks the task up
  * again if it had ended; the feed has one line for it. Several at once are each told who else got it, so they don't
  * both act on it. With one member, `to` may be left out.
  */

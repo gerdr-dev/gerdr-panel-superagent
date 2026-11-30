@@ -452,12 +452,12 @@ export function ignoredText(asks: { id: string; title: string }[], waiting: stri
   return `[任务面板] 用户忽略了你问的${asks.map((a) => `「${a.title}」（${a.id}）`).join("、")}：多半已经过时了。别等它，也别原样再问；还需要的话按现在的情况重新 ask_human。${also}`;
 }
 
-/** Try to tell the agent in this turn, or leave the notice for its next message. */
+/** Leave the notice for the agent's next message (not cut into the turn it is on: DESIGN.md「消息按普通方式发送」). */
 export function noticeAgent(ctx: Ctx, session: string | undefined, key: string, text: string, fold: string): boolean {
-  const note = ctx.sessions.note as ((id: string, key: string, text: string, opts: { fold: string; now: boolean }) => void) | undefined;
+  const note = ctx.sessions.note as ((id: string, key: string, text: string, opts: { fold: string }) => void) | undefined;
   if (!session || !note) return false;
   try {
-    note(session, key, text, { fold, now: true });
+    note(session, key, text, { fold });
     return true;
   } catch {
     return false;
