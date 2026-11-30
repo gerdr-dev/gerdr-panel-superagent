@@ -52,9 +52,10 @@ const STEP = {
     },
     why: { type: "string", description: "With pick: why this one, in a sentence the user reads later" },
     for: {
-      type: "string",
+      type: "array",
+      items: { type: "string" },
       description:
-        "Secretary only, never a worker: the worker's item this question passes on (a241, or a241#2 for one question of several), when you ask the user something a worker already asks. Once they answer it in the worker's chat (or it's taken back there), yours is taken back by itself.",
+        "Secretary only, never a worker: the workers' items this question passes on (a241, or a241#2 for one question of several), when you ask the user something workers already ask — several when you merge what more than one worker waits on into one question. Once all of them are answered in the workers' chats (or taken back there), yours is taken back by itself; when only some are, you're told which are left, to narrow your question.",
     },
     verify: { type: "string", description: "How you will check it once the user says it's done" },
     minutes: { type: "number", description: "Roughly how long it takes the user" },

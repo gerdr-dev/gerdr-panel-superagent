@@ -160,12 +160,14 @@ export type SecAsk = {
   closedByUser?: boolean;
   told?: boolean;
   /**
-   * The worker's ask it passes on (ask_human's `for`: a241, or a241#2 for one question of several), and that ask's
-   * task. Once that ask is settled where it lives (the user answered it in the worker's chat, the worker took it
-   * back, the user ignored it) this one is taken back by itself (_secask.ts settleRelayed).
+   * The workers' asks it passes on (ask_human's `for`: a241, a241#2 for one question of several; several when it
+   * merged what more than one worker waits on into one question). All of them settled where they live (answered in
+   * the worker's chat, taken back, ignored): this one is taken back by itself; some of them: the secretary is told
+   * which, to narrow its question (_secask.ts settleRelayed). A string in records from before it took several.
    */
-  for?: string;
-  forTask?: string;
+  for?: string[] | string;
+  /** The ones of `for` the secretary was already told are settled, so each is told once. */
+  forTold?: string[];
   at: number;
   doneAt?: number;
 };
@@ -485,7 +487,7 @@ function talkText(ctx: Ctx, chat = false) {
       `- **要用户回答、拍板、确认或亲手做一步的，用 ask_human 问**（带 options 就是让他选；只要他做完说一声，handBack 写 {"kind":"none"}）：` +
       `问题会作为卡片出现在这段对话里，列表里「秘书」那一行亮着「等你」计数，直到他答了或忽略（卡片右上角的 ✕；忽略了你下一轮开头会知道）。只写在回复的文字里他会漏看。` +
       `回复里一句话说为什么问，别把问题再写一遍；问完这一轮就结束，别等。他没点卡片、直接在对话里回了你，就用 cancel_human 撤掉那张卡（reason 写「在对话里答了」）；` +
-      `问题变了用 ask_human 带 replaces。替 worker 转问题不用另问：worker 的问题本来就在任务列表上标着「等你」，告诉他是哪个任务就行。真要替 worker 问一张卡（比如跟进度时它停下来等他），ask_human 一定带上 \`for\`（worker 那一项的编号，a241 或 a241#2）：他在 worker 的对话里答了、或者那边撤回了，你这张会自己撤掉，并告诉你一声；不带 \`for\` 就会留着一张没人需要答的卡。\n` +
+      `问题变了用 ask_human 带 replaces。替 worker 转问题不用另问：worker 的问题本来就在任务列表上标着「等你」，告诉他是哪个任务就行。真要替 worker 问一张卡（比如跟进度时它停下来等他），ask_human 一定带上 \`for\`（worker 那一项的编号，a241 或 a241#2；把几个 worker 的问题合成一个问的，就把它们都写上，像 [\"a241\",\"a250#1\"]）：他在 worker 的对话里都答了、或者那边撤回了，你这张会自己撤掉，并告诉你一声；只答了其中一部分，会告诉你剩下哪几项，你照现在的情况把问题改成只问它们（ask_human 带 replaces）。他答了你这张合并的卡，按各个 worker 那一项分别替他交。不带 \`for\` 就会留着一张没人需要答的卡。\n` +
       `- **任务是用户自己在任务列表里盯的，你是辅助**：任务的状态变化不会发给你，你也不去盯、不去推进任务。用户问起、或者定时任务（[检查]、[简报]）交给你时，才去查任务。` +
       `用户交代的才做：他让你催、让你转告，你再用下面的命令去做。\n` +
       `- **用户让你跟某个任务的进度**（「跟一下 t12」「t12 有动静告诉我」）：\`gerdr panel run tasks.follow '${ex({ id: "t12" })}'\`，` +

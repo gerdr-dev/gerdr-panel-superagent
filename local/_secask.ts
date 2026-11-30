@@ -38,15 +38,21 @@ export function secAsk(input: any, ctx: Ctx) {
     logDone(ctx, { kind: "secretary", text: `${title}：${pick}${input?.why ? `（${String(input.why).trim()}）` : ""}` });
     return { asked: false, note: `记下了：「${title}」你定了「${pick}」。照它接着做；用户回来会在简报里看到。` };
   }
-  // Passing on a worker's ask (for: a241 / a241#2): settled there already, nothing to ask; else linked, so an answer
-  // in the worker's chat takes this one back (settleRelayed)
-  const forRef = String(input?.for ?? "").trim() || undefined;
-  let forTask: string | undefined;
-  if (forRef) {
-    const st = relayedState(loadBoard(ctx).store, forRef);
-    if (!st) throw new Error(`没有 ${forRef} 这一项：for 写 worker 问的那一项的编号（secretary.status 里写着，像 a241 或 a241#2）`);
-    if (st.how) return { asked: false, note: `${forRef}（${st.task}）已经不用问了：用户${st.how}。别再问他这件事。` };
-    forTask = st.task;
+  // Passing on workers' asks (for: a241 / a241#2, several when merged into one question): the ones settled there
+  // already aren't asked again; the rest are linked, so their answers in the workers' chats take this one back
+  const forRefs = refsOf(input?.for);
+  if (forRefs.length) {
+    const store = loadBoard(ctx).store;
+    const missing = forRefs.filter((r) => !relayedState(store, r));
+    if (missing.length) throw new Error(`没有 ${missing.join("、")} 这一项：for 写 worker 问的那一项的编号（secretary.status 里写着，像 a241 或 a241#2）`);
+    const done = forRefs.map((r) => ({ r, st: relayedState(store, r)! })).filter((x) => x.st.how);
+    if (done.length)
+      return {
+        asked: false,
+        note:
+          `没问：${done.map((x) => `${x.r}（${x.st.task}）用户已经${x.st.how}`).join("；")}。` +
+          (done.length < forRefs.length ? `只问还开着的 ${forRefs.filter((r) => !done.some((x) => x.r === r)).join("、")}：改好问题再 ask_human，for 只写它们。` : "别再问他这件事。"),
+      };
   }
   const kind: SecAsk["kind"] = options.length ? "choice" : input?.handBack?.kind === "none" ? "none" : "value";
   const replaced = (Array.isArray(input?.replaces) ? input.replaces : input?.replaces ? [input.replaces] : []).map(String);
@@ -70,7 +76,7 @@ export function secAsk(input: any, ctx: Ctx) {
       options: options.length ? options : undefined,
       multi: options.length && input?.multi === true ? true : undefined,
       label: input?.handBack?.label,
-      ...(forRef ? { for: forRef, forTask } : {}),
+      ...(forRefs.length ? { for: forRefs } : {}),
       status: "open",
       at: Date.now(),
     };
@@ -203,35 +209,57 @@ export function relayedState(store: Store, ref: string): { task: string; how?: s
   return { task: t.id };
 }
 
+/** ask_human's `for` as a list: one id, several, or a comma / space separated string. */
+function refsOf(v: unknown): string[] {
+  const all = (Array.isArray(v) ? v : v == null ? [] : [v]).flatMap((x) => String(x).split(/[,，、\s]+/));
+  return [...new Set(all.map((x) => x.trim()).filter(Boolean))];
+}
+
 /**
- * The secretary's open questions that passed on a worker's ask (SecAsk.for) whose ask is settled where it lives —
- * mostly the user answering it in the worker's own chat — taken back, so the 秘书 row stops counting a question
- * nobody needs answered (2026-11-30, the user: "我在 Worker 中已经答过了，秘书能知道然后撤销掉吗"). Each secretary
- * conversation is told without starting a turn (noticeAgent). Called from the board's sync (tasks.list), which runs
- * on every session change and once a minute; `store`: the board as that sync just wrote it.
+ * The secretary's open questions that pass on workers' asks (SecAsk.for), against where those asks stand — mostly the
+ * user answering in a worker's own chat (2026-11-30, the user: "我在 Worker 中已经答过了，秘书能知道然后撤销掉吗").
+ * All of them settled: taken back, so the 秘书 row stops counting a question nobody needs answered. Some of them (the
+ * secretary merged two workers' questions into one, the user answered one worker): left open — rewording what's left
+ * is the secretary's — and it's told which are settled and which are left, once each. Told without starting a turn
+ * (noticeAgent). Called from the board's sync (tasks.list: every session change and once a minute); `store`: the
+ * board as that sync just wrote it.
  */
 export function settleRelayed(ctx: Ctx, store: Store) {
-  const linked = (state(ctx).asks ?? []).filter((a) => a.status === "open" && a.for);
+  const linked = (state(ctx).asks ?? []).filter((a) => a.status === "open" && refsOf(a.for).length);
   if (!linked.length) return;
-  const settled = new Map<string, string>();
-  for (const a of linked) {
-    const st = relayedState(store, a.for!);
-    const how = st ? st.how : `不用答了（${a.for} 已经不在了）`;
-    if (how) settled.set(a.id, how);
-  }
-  if (!settled.size) return;
-  const closed = updateState(ctx, (x) => {
-    const out: { ask: SecAsk; how: string; session?: string }[] = [];
+  // Each linked ask's refs and how each stands ("" = still open)
+  const how = (ref: string) => {
+    const st = relayedState(store, ref);
+    return { ref, task: st?.task, how: st ? (st.how ?? "") : `不用答了（${ref} 已经不在了）` };
+  };
+  const plan = new Map(linked.map((a) => [a.id, refsOf(a.for).map(how)]));
+  const out = updateState(ctx, (x) => {
+    const out: { ask: SecAsk; all: boolean; fresh: ReturnType<typeof how>[]; left: ReturnType<typeof how>[]; session?: string }[] = [];
     for (const a of x.asks ?? []) {
-      const how = settled.get(a.id);
-      if (!how || a.status !== "open") continue;
-      Object.assign(a, { status: "dropped", reason: `你${how}`, doneAt: Date.now() });
-      out.push({ ask: a, how, session: a.session ?? x.main });
+      const refs = plan.get(a.id);
+      if (!refs || a.status !== "open") continue;
+      const settled = refs.filter((r) => r.how);
+      const left = refs.filter((r) => !r.how);
+      const fresh = settled.filter((r) => !(a.forTold ?? []).includes(r.ref));
+      if (!settled.length) continue;
+      if (!left.length) {
+        Object.assign(a, { status: "dropped", reason: `你${settled.map((r) => r.how).join("；")}`, doneAt: Date.now() });
+        out.push({ ask: a, all: true, fresh: settled, left, session: a.session ?? x.main });
+      } else if (fresh.length) {
+        a.forTold = [...(a.forTold ?? []), ...fresh.map((r) => r.ref)];
+        out.push({ ask: a, all: false, fresh, left, session: a.session ?? x.main });
+      }
     }
     return out;
   });
-  for (const c of closed) {
-    const text = `[任务面板] 你替 ${c.ask.forTask ?? "worker"} 问的「${c.ask.title}」（${c.ask.id}）撤掉了：用户${c.how}。它那边已经收到，你不用再问、也不用替他交。`;
-    noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, `[面板] ${c.ask.id} 用户在 ${c.ask.forTask ?? "worker"} 里答了，撤掉了`);
+  const line = (r: ReturnType<typeof how>) => `${r.ref}（${r.task ?? "?"}）用户${r.how}`;
+  for (const c of out) {
+    const head = `你问的「${c.ask.title}」（${c.ask.id}）`;
+    const text = c.all
+      ? `[任务面板] ${head}撤掉了：它替 worker 问的都处理完了：${c.fresh.map(line).join("；")}。worker 那边已经收到，你不用再问、也不用替他交。`
+      : `[任务面板] ${head}里有一部分用户已经在 worker 那边处理了：${c.fresh.map(line).join("；")}，那边已经收到，别替他交。` +
+        `还开着的是 ${c.left.map((r) => `${r.ref}（${r.task ?? "?"}）`).join("、")}：照现在的情况把问题改成只问它们，ask_human 带 replaces ["${c.ask.id}"] 和 for ${JSON.stringify(c.left.map((r) => r.ref))}；原来的问法对剩下的也照样成立，就留着不用改。`;
+    const fold = c.all ? `[面板] ${c.ask.id} 用户在 worker 那边都答了，撤掉了` : `[面板] ${c.ask.id} 有一部分用户在 worker 那边答了`;
+    noticeAgent(ctx, c.session, `settled:${c.ask.id}:${(c.ask.forTold ?? []).length}:${c.all}`, text, fold);
   }
 }
