@@ -289,7 +289,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const helpersOf = new Map<string, Sess[]>();
   for (const s of live) {
     const w = workerOf(s);
-    if (w) helpersOf.set(w, [...(helpersOf.get(w) ?? []), s]);
+    // One nothing was ever said in isn't work handed out (t216 left two empty ones from trying chats out)
+    if (w && ((s as { lastSeq?: number }).lastSeq || s.status === "running" || s.status === "starting")) helpersOf.set(w, [...(helpersOf.get(w) ?? []), s]);
   }
   for (const list of helpersOf.values()) list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   const helperTask = (id: string) => {
