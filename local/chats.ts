@@ -1,6 +1,6 @@
 // The secretary's chat conversations (_chats.ts, DESIGN.md「秘书会话组」): what the list and the triggers call.
 
-import { chatList, closeChat, freshChat, isChat, syncChats } from "./_chats";
+import { chatList, closeChat, freshChat, isChat, switchChat, syncChats } from "./_chats";
 
 /** The chats this project's secretary has, for the 秘书 group: { chats: [{ id, spoken }] }. */
 export function list(_input: unknown, ctx: Ctx) {
@@ -35,4 +35,14 @@ export async function close(input: { session: string }, ctx: Ctx) {
   // It may have been where the sidebar call went: point it at the next one
   await syncChats(ctx).catch((e) => ctx.log(`chats.sync：${e?.message ?? e}`));
   return { closed: id };
+}
+
+/**
+ * A chat on another agent (its menus' 更换 agent): { session, agent }. The conversation carries on in a new one, in
+ * the old one's place; new chats use that agent from now on. { session: the new one }
+ */
+export async function switchAgent(input: { session: string; agent: string }, ctx: Ctx) {
+  const session = await switchChat(ctx, String(input?.session ?? ""), String(input?.agent ?? ""));
+  await syncChats(ctx).catch((e) => ctx.log(`chats.sync：${e?.message ?? e}`));
+  return { session };
 }

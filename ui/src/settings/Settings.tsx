@@ -115,6 +115,13 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
           </Section>
 
           <Section
+            title="聊天会话"
+            note="秘书下面的聊天会话（点秘书那行的 +，侧栏的实时语音也打到这里）用哪个 agent，和秘书本身分开：秘书可以用一个 agent 派活，聊天用另一个。没单独设过时跟秘书一样。已经开着的聊天不变，要换就在它的菜单里「更换 agent」（接着原来的对话聊）。"
+          >
+            <WhoFields who={s.chat} onChange={(v) => put("chat", v)} />
+          </Section>
+
+          <Section
             title="干活：worker 的默认"
             note="派出去真正改代码的会话。任务上单独指定了 agent / 模型的，以任务为准；任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。"
           >

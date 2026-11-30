@@ -32,6 +32,12 @@ export type Repo = {
 export type Settings = {
   /** The Superagent's main session (routing only). "" = Gerdr's default for that agent. */
   router: Who;
+  /**
+   * The secretary's chat conversations (local/_chats.ts): their own agent, so the secretary can run on one and the
+   * chats on another (the person, 2026-11-30: they were started as router, one choice for both). Never set: the
+   * secretary's, as before; from the first save on it is its own (switching the secretary's agent leaves it).
+   */
+  chat: Who;
   /** Workers' defaults; a task's own agent / model wins, and these models only go with this agent. */
   worker: Who;
   repos: Repo[];
@@ -89,6 +95,7 @@ export const ACK_TEXT = "收到。";
 
 export const DEFAULTS: Settings = {
   router: { agent: "", model: "", effort: "", mode: "" },
+  chat: { agent: "", model: "", effort: "", mode: "" },
   worker: { agent: "", model: "", effort: "", mode: "" },
   repos: [],
   followUps: "worker",
@@ -122,6 +129,7 @@ export function normalize(raw: any): Settings {
   }
   return {
     router: who(r.router, d.router),
+    chat: who(r.chat ?? r.router, d.chat),
     worker: who(r.worker, d.worker),
     repos,
     followUps: oneOf(r.followUps, ["worker", "secretary"] as const, d.followUps),

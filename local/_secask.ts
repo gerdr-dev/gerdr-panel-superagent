@@ -43,6 +43,9 @@ export function secAsk(input: any, ctx: Ctx) {
   const forRefs = refsOf(input?.for);
   if (forRefs.length) {
     const store = loadBoard(ctx).store;
+    // A whole ask that holds several questions (a241 with #1 #2 #3): one ref per open question, so the user answering
+    // one of them in the worker's chat makes this card out of date, not only all of them
+    forRefs.splice(0, forRefs.length, ...new Set(forRefs.flatMap((r) => perQuestion(store, r))));
     const missing = forRefs.filter((r) => !relayedState(store, r));
     if (missing.length) throw new Error(`没有 ${missing.join("、")} 这一项：for 写 worker 问的那一项的编号（secretary.status 里写着，像 a241 或 a241#2）`);
     const done = forRefs.map((r) => ({ r, st: relayedState(store, r)! })).filter((x) => x.st.how);
@@ -207,6 +210,18 @@ export function relayedState(store: Store, ref: string): { task: string; how?: s
   }
   if (a.status === "dropped") return { task: t.id, how: `不用管了（${t.id} 撤回了它${a.dropReason ? `：${a.dropReason}` : ""}）` };
   return { task: t.id };
+}
+
+/** a241 → a241#1, a241#2… for an ask of several questions still open (answered / taken back ones left out); else as is. */
+export function perQuestion(store: Store, ref: string): string[] {
+  if (ref.includes("#")) return [ref];
+  try {
+    const { a } = findAsk(store, ref);
+    const open = (a.questions ?? []).filter((q) => q.answer == null && !q.dropped && !q.skipped);
+    return a.status === "open" && (a.questions ?? []).length > 1 && open.length ? open.map((q) => `${ref}#${q.id}`) : [ref];
+  } catch {
+    return [ref];
+  }
 }
 
 /** ask_human's `for` as a list: one id, several, or a comma / space separated string. */

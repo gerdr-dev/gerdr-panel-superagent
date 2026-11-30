@@ -12,7 +12,8 @@
 // fresh one after FRESH of quiet. Every call is handled alike wherever it goes (the add-on's own voice-calls skill
 // tells any agent how), so that is all the add-on needs to know of the chats.
 
-import { workflow } from "./_config";
+import { diff, FILE, stored, workflow } from "./_config";
+import { normalize } from "../ui/src/lib/settings";
 import { DATA } from "./_user";
 import { writeChatSystem } from "./_main";
 
@@ -107,27 +108,78 @@ function spokenIn(ctx: Ctx, c: Chat): boolean {
   return !!c.spoken;
 }
 
-/**
- * A chat to talk in: one nothing was said in yet if there is one, else a new one, run as the secretary is (设置 →
- * 秘书), titled by Gerdr after its first message. Not muted: the user is in it, a long answer finishing is news.
- */
-export async function freshChat(ctx: Ctx): Promise<string> {
-  const empty = update(ctx, (s) => live(ctx, s).find((x) => !spokenIn(ctx, x.chat))?.chat.id);
-  if (empty) return empty;
-  const r = workflow(ctx).router;
+/** Starts a chat's conversation as 设置 → 聊天会话 says (its own agent, not the secretary's), or carrying `from` on. */
+async function startChat(ctx: Ctx, opts: { agent?: string; from?: string } = {}): Promise<string> {
+  const w = workflow(ctx).chat;
+  // Another agent than the setting's: its own defaults (a claude model means nothing to codex)
+  const same = !opts.agent || opts.agent === w.agent;
   const sess = await ctx.sessions.start({
     cwd: ctx.workspace.dir,
-    agent: r.agent || undefined,
-    model: r.model || undefined,
-    effort: r.effort || undefined,
-    mode: r.mode || undefined,
+    agent: opts.agent || w.agent || undefined,
+    model: (same && w.model) || undefined,
+    effort: (same && w.effort) || undefined,
+    mode: (same && w.mode) || undefined,
     systemFile: await writeChatSystem(ctx),
     // For people reading the session list; which chats are this panel's is chats.json, not this tag
     tags: { superagent: "chat" },
     workspace: "none",
+    ...(opts.from ? { continueFrom: opts.from } : {}),
   } as any);
-  update(ctx, (s) => void s.chats!.push({ id: sess.id, at: Date.now() }));
   return sess.id;
+}
+
+/**
+ * A chat to talk in: one nothing was said in yet if there is one on the agent chats run as now, else a new one,
+ * titled by Gerdr after its first message. Not muted: the user is in it, a long answer finishing is news. An empty one
+ * on another agent (the setting changed since) is closed: nothing is lost, and + would otherwise open the old agent.
+ */
+export async function freshChat(ctx: Ctx): Promise<string> {
+  const want = workflow(ctx).chat.agent;
+  const stale: string[] = [];
+  const empty = update(ctx, (s) => {
+    for (const x of live(ctx, s)) {
+      if (spokenIn(ctx, x.chat)) continue;
+      const agent = ctx.sessions.get(x.chat.id)?.agent;
+      if (!want || !agent || agent === want) return x.chat.id;
+      x.chat.closedAt = Date.now();
+      stale.push(x.chat.id);
+    }
+    return undefined;
+  });
+  for (const id of stale) await ctx.sessions.close(id).catch(() => {});
+  if (empty) return empty;
+  const id = await startChat(ctx);
+  update(ctx, (s) => void s.chats!.push({ id, at: Date.now() }));
+  return id;
+}
+
+/**
+ * Moves a chat to another agent: a new conversation carrying the old one on (Gerdr's continueFrom, as a task's
+ * 更换 agent), listed in its place; the old one is closed (kept as a chat, so a question asked there is still
+ * answered there). New chats follow the pick too (设置 → 聊天会话), the secretary keeps its own.
+ */
+export async function switchChat(ctx: Ctx, id: string, agent: string): Promise<string> {
+  const c = read(ctx).s.chats?.find((x) => x.id === id);
+  if (!c || c.closedAt) throw new Error("不是这个项目秘书开着的聊天会话");
+  const from = ctx.sessions.get(id);
+  if (!from) throw new Error("找不到这条聊天会话");
+  if (!agent || agent === from.agent) throw new Error("请选择另一个 agent");
+  if (from.status === "running" || from.status === "waiting") throw new Error("请先等它这一轮说完，再更换 agent");
+  const cur = workflow(ctx).chat;
+  if (cur.agent !== agent) {
+    const st = stored(ctx);
+    const next = normalize({ ...st.raw, chat: { agent } });
+    ctx.fs.write(FILE, JSON.stringify(diff(next), null, 2) + "\n", st.etag ? { etag: st.etag } : undefined);
+  }
+  const spoken = spokenIn(ctx, c);
+  const next = await startChat(ctx, spoken ? { from: id } : {});
+  update(ctx, (s) => {
+    const old = s.chats!.find((x) => x.id === id);
+    if (old) old.closedAt = Date.now();
+    s.chats!.push({ id: next, at: Date.now(), ...(spoken ? { spoken: true } : {}) });
+  });
+  await ctx.sessions.close(id).catch(() => {});
+  return next;
 }
 
 /** Closes a chat: out of the list and never the sidebar call's; its agent stops, the conversation is kept. */
