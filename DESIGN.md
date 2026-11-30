@@ -626,7 +626,7 @@ t123（PortAI 计费税率，portai 仓库）要在新后台 portai-console 加�
   worker 也不再问「要不要另开任务」。第一版还留着「用户明确让你开时」和建任务的命令，用户看到问「为什么还在说新开 task」。
 - **帮手会话**（同一天）：要自己跑一阵的那种（本地跑给用户看、MR、改几轮），worker 用 `gerdr session new --report-to self` 开，
   自己管它，像子 agent 一样：回报叫醒 worker，worker 回答它；看板照旧把它算成 worker 在等的（`helpers`），任务完成 / 放弃时
-  一起关掉（`helperSessions`）；不进 Code、不占卡。Gerdr 原来只对 `--host` 放行这种帮手，本机一律拒绝（11-05 的教训是没人跟的会话，
+  一起关掉（`helperSessions`）；不占卡（2026-11-30 起列在任务那一行下面，见「Helpers are listed under their task」）。Gerdr 原来只对 `--host` 放行这种帮手，本机一律拒绝（11-05 的教训是没人跟的会话，
   回报给 worker 的有人跟），现在本机也放行，同样要求回报给调用者。
 - **被否掉的做法：面板给 worker 一个开帮手会话的工具**（`start_helper`：在别的仓库开会话、`reportTo` 回 worker、不建卡、随任务关掉）。
   做到一半用户叫停：子 agent 本来就有，不需要单独的工具。
@@ -658,6 +658,18 @@ t123（PortAI 计费税率，portai 仓库）要在新后台 portai-console 加�
 不是所有人的习惯，我们不应该控制或者偏好某一种行为」。默认的流程只列两种做法、不排先后；谁偏好哪种，记在他自己的记忆里（通用那份），
 worker 照记忆做。用户随后补了第三种：「也可以交给秘书呀」——`new_task` 带 `"repo": "secretary"`，那块成为单独的任务，秘书挑工作目录；
 它是列表里多出来的一行，worker 只在用户让它这样做时用。
+
+### Helpers are listed under their task (2026-11-30)
+
+The person, on t317's worker saying "a helper is writing the backend": 「我觉得看不到帮手是一个不好的用户体验」. A helper
+session (`--report-to self`) was in no list (「不进 Code、不占卡」 above), so the only way to see it was to ask the worker
+for its id.
+
+- Each worker's helpers (sessions whose `reportTo` or `parent` is the worker, still in Gerdr's list) are rows indented
+  under the task's row (`CodeSection.tsx` helperRow): agent icon, title, folder (and computer for `--host`), status dot.
+  A click opens it in a pane like any conversation; with a pane it is Code's own row.
+- Still not a task: no status, no moves, not in ⌘1–9's order, not offered by 从 Code 导入. Its pane's tag says
+  「tN 的帮手」 and leads back to the worker (it said 不是任务 → 导入为任务… before). It closes with its task as before.
 
 ### 秘书是辅助，看板是主（2026-11-11）
 

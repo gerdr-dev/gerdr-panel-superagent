@@ -1,7 +1,7 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
 import { WholeWindow } from "../lib/portal";
@@ -93,7 +93,7 @@ function ago(ms: number) {
 }
 
 type Main = { id: string; status: string; waiting?: string } | null;
-type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string> };
+type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
 /** What the functions last answered, for the next mount to start from. */
 type SecOpen = { id: string; title: string; session?: string };
 const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; repos: { path: string; color?: string }[] } = {
@@ -181,7 +181,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const openKey = [...open].sort().join(",");
   // …and every worker's, pane or not: which agent it is (its row's icon)
   // …and the secretary's chat conversations (local/_chats.ts: DESIGN.md「秘书会话组」), listed under its row
-  const live = useSessions((s) => open.has(s.id) || s.id === main?.id || !!s.tags?.task || chatSet.has(s.id)) as Sess[];
+  // …and the helpers its workers started (`gerdr session new --report-to self`): listed under their task's row. They
+  // were in no list at all (DESIGN.md: 「不进 Code、不占卡」), and the person, told only "a helper is working on it",
+  // had nowhere to see or open it (t251, 2026-11-30: 「看不到帮手是一个不好的用户体验」)
+  const workers = new Set((tasks ?? []).filter((t) => t.status !== "dropped").map((t) => t.session).filter(Boolean) as string[]);
+  const workerOf = (s: Sess) => (workers.has(s.id) ? "" : s.reportTo && workers.has(s.reportTo) ? s.reportTo : s.parent && workers.has(s.parent) ? s.parent : "");
+  const live = useSessions((s) => open.has(s.id) || s.id === main?.id || !!s.tags?.task || chatSet.has(s.id) || !!workerOf(s as Sess)) as Sess[];
   const byId = useMemo(() => Object.fromEntries(live.map((s) => [s.id, s])), [live, openKey]);
   const status = main && main.status !== "gone" ? (byId[main.id]?.status ?? main.status) : "";
   // The panel's own folder (where the secretary lives): a workspace of Code's too once its conversation was opened, never a repository
@@ -280,6 +285,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const all = tasks ?? [];
   const taskOf = new Map<string, Task>();
   for (const t of all) if (t.session && t.status !== "dropped") taskOf.set(t.session, t);
+  // Each worker's helpers, oldest first (the order they were handed work); a closed one is gone from Gerdr's list
+  const helpersOf = new Map<string, Sess[]>();
+  for (const s of live) {
+    const w = workerOf(s);
+    if (w) helpersOf.set(w, [...(helpersOf.get(w) ?? []), s]);
+  }
+  for (const list of helpersOf.values()) list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  const helperTask = (id: string) => {
+    const s = byId[id];
+    const w = s && workerOf(s);
+    return w ? taskOf.get(w) : undefined;
+  };
   const paneOf = new Map<string, CodeRowInfo>();
   for (const r of rows) if (r.session && r.kind === "session" && !paneOf.has(r.session)) paneOf.set(r.session, r);
   const byRecent = (a: Task, b: Task) => b.updatedAt - a.updatedAt;
@@ -313,7 +330,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Code's conversations that aren't ours. Not listed (2026-11-25, the person: the panel shows its own tasks; Code is
   // 「一个可选的一次性导入」): they are what 从 Code 导入 offers, where one becomes a task like any other. Until then they
   // were listed in the groups beside the tasks, alike on the surface only: the secretary knew nothing of them.
-  const importable = codeRows.filter((r) => r.kind === "session" && !(r.session && (taskOf.has(r.session) || isMain(r.session) || isChat(r.session) || unknownTask(r.session) || byId[r.session]?.tags?.panel)));
+  const importable = codeRows.filter((r) => r.kind === "session" && !(r.session && (taskOf.has(r.session) || isMain(r.session) || isChat(r.session) || unknownTask(r.session) || byId[r.session]?.tags?.panel || helperTask(r.session))));
   const own: CodeRowInfo[] = [];
   const needs = (r: CodeRowInfo) => !!r.session && (byId[r.session]?.status === "waiting" || byId[r.session]?.status === "error");
   const stands = (r: CodeRowInfo) => (r.session ? standing[r.session] : undefined);
@@ -399,7 +416,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     if (isChat(session)) return chatMenu(session);
     const t = taskOf.get(session);
     if (t) return taskMenu(t, session);
-    return byId[session]?.tags?.panel ? [] : [{ id: "import", label: "导入为任务…", icon: <Download />, onSelect: () => setImporting(true) }];
+    return byId[session]?.tags?.panel || helperTask(session) ? [] : [{ id: "import", label: "导入为任务…", icon: <Download />, onSelect: () => setImporting(true) }];
   });
   // ⌘W on a task alone on screen: Gerdr closes nothing there (a task isn't closed, it moves), so it asks where the
   // task goes now (the person, 2026-11-26: done with it, ⌘W, pick 待验收 / 已完成). Not for the secretary or Code's
@@ -435,6 +452,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       return wait ? [tag, wait] : tag;
     }
     const t = taskOf.get(session);
+    // A worker's helper: whose it is, and the way back to that worker (it read 不是任务 → 导入为任务…)
+    const owner = t ? undefined : helperTask(session);
+    if (owner)
+      return {
+        label: `${owner.id} 的帮手`,
+        icon: <CornerDownRight />,
+        title: `${owner.id}「${owner.title}」的 worker 开的帮手会话：它回报给那个 worker，任务结束时一起关掉`,
+        items: [{ id: "worker", label: `回到 ${owner.id} 的对话`, icon: <ArrowRight />, onSelect: () => showInCode(owner.session!) }],
+      };
     // Not ours: it says so, and the tap brings it in
     if (!t)
       return byId[session]?.tags?.panel
@@ -468,7 +494,42 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // No buttons on the rows for moving a task (there was a ✓ at the end of its line): every status is changed from the
   // menus (the pane's ⋯, the row's right click) or by dragging, one way for all. The exception is 待办: a task not
   // handed out has no conversation, so no pane and no menu, and its ▶ is the only way to start it on a phone
-  const taskRow = (t: Task, action?: React.ReactNode) => (
+  const taskRow = (t: Task, action?: React.ReactNode) => {
+    const helpers = t.session ? helpersOf.get(t.session) : undefined;
+    const row = taskRowOnly(t, action);
+    return helpers?.length ? (
+      <Fragment key={t.id}>
+        {row}
+        {helpers.map((h) => helperRow(h, t))}
+      </Fragment>
+    ) : (
+      row
+    );
+  };
+  // A worker's helper, indented under its task: Code's own row once it has a pane, ours (a click opens it) before.
+  // Not a task: no status of its own, no moves; it closes with its task (helperSessions)
+  const helperRow = (h: Sess, t: Task) => {
+    const pane = paneOf.get(h.id);
+    const where = h.host ? `${h.host.name} · ${base(h.cwd)}` : repoLabel(h.cwd);
+    return (
+      <div key={h.id} className="relative pl-5 max-md:pl-6" title={`${t.id} 的帮手：${h.title || "（还没有标题）"}${h.cwd ? `\n${h.cwd}` : ""}`}>
+        <CornerDownRight className="pointer-events-none absolute top-2 left-2 size-3 text-muted-foreground/60 max-md:top-3.5" />
+        {pane ? (
+          <CodeRow pane={pane.pane} where={where} />
+        ) : (
+          <RowMenu items={() => codeSessionMenu(h.id)}>
+            <RowShell current={cur === h.id} onClick={() => showInCode(h.id)}>
+              {h.agent && AgentIcon ? <AgentIcon agent={h.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
+              <span className="min-w-0 flex-1 truncate">{h.title || "帮手会话"}</span>
+              <span className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground">{where}</span>
+              {StatusDot ? <StatusDot status={dotStatus?.(h as never) ?? h.status} className="mr-1" /> : <span className="mr-1 size-2 shrink-0" />}
+            </RowShell>
+          </RowMenu>
+        )}
+      </div>
+    );
+  };
+  const taskRowOnly = (t: Task, action?: React.ReactNode) => (
     <TaskRow
       key={t.id}
       t={t}
