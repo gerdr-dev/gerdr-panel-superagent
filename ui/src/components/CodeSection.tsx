@@ -495,7 +495,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // menus (the pane's ⋯, the row's right click) or by dragging, one way for all. The exception is 待办: a task not
   // handed out has no conversation, so no pane and no menu, and its ▶ is the only way to start it on a phone
   const taskRow = (t: Task, action?: React.ReactNode) => {
-    const helpers = t.session ? helpersOf.get(t.session) : undefined;
+    // Not under 已完成: Gerdr keeps every session, so a done task's old helpers would pile up there as history
+    const helpers = t.session && (t.status === "running" || t.status === "review") ? helpersOf.get(t.session) : undefined;
     const row = taskRowOnly(t, action);
     return helpers?.length ? (
       <Fragment key={t.id}>
