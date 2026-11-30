@@ -5,7 +5,7 @@
 
 import { state, toMain, updateState, type SecAsk } from "./_main";
 import { isChat } from "./_chats";
-import { noteIgnored, optionTexts } from "./_store";
+import { findAsk, load as loadBoard, noteIgnored, noticeAgent, optionTexts, type Store } from "./_store";
 import { logDone, NOTE, opens } from "./_letgo";
 import { skillFile } from "./_user";
 
@@ -38,6 +38,16 @@ export function secAsk(input: any, ctx: Ctx) {
     logDone(ctx, { kind: "secretary", text: `${title}：${pick}${input?.why ? `（${String(input.why).trim()}）` : ""}` });
     return { asked: false, note: `记下了：「${title}」你定了「${pick}」。照它接着做；用户回来会在简报里看到。` };
   }
+  // Passing on a worker's ask (for: a241 / a241#2): settled there already, nothing to ask; else linked, so an answer
+  // in the worker's chat takes this one back (settleRelayed)
+  const forRef = String(input?.for ?? "").trim() || undefined;
+  let forTask: string | undefined;
+  if (forRef) {
+    const st = relayedState(loadBoard(ctx).store, forRef);
+    if (!st) throw new Error(`没有 ${forRef} 这一项：for 写 worker 问的那一项的编号（secretary.status 里写着，像 a241 或 a241#2）`);
+    if (st.how) return { asked: false, note: `${forRef}（${st.task}）已经不用问了：用户${st.how}。别再问他这件事。` };
+    forTask = st.task;
+  }
   const kind: SecAsk["kind"] = options.length ? "choice" : input?.handBack?.kind === "none" ? "none" : "value";
   const replaced = (Array.isArray(input?.replaces) ? input.replaces : input?.replaces ? [input.replaces] : []).map(String);
   const from = isChat(ctx, ctx.caller.session) ? ctx.caller.session : undefined;
@@ -60,6 +70,7 @@ export function secAsk(input: any, ctx: Ctx) {
       options: options.length ? options : undefined,
       multi: options.length && input?.multi === true ? true : undefined,
       label: input?.handBack?.label,
+      ...(forRef ? { for: forRef, forTask } : {}),
       status: "open",
       at: Date.now(),
     };
@@ -160,4 +171,67 @@ export function closeSec(input: { id: string }, ctx: Ctx) {
   });
   if (!noteIgnored(ctx, session, ask, waiting)) updateState(ctx, (x) => void (findSec(x.asks, ask.id).told = false));
   return { closed: ask.id };
+}
+
+/**
+ * Where a worker's ask the secretary passed on (SecAsk.for) stands: its task, and `how` once it's settled there (in
+ * the user's terms: 「在 t12 里答了：A」). null: no such ask.
+ */
+export function relayedState(store: Store, ref: string): { task: string; how?: string } | null {
+  let found;
+  try {
+    found = findAsk(store, ref);
+  } catch {
+    return null;
+  }
+  const { t, a, q } = found;
+  const where = `在 ${t.id} 里`;
+  if (a.ignored) return { task: t.id, how: `${where}忽略了它` };
+  const qs = a.questions ?? [];
+  if (q) {
+    const one = qs.find((x) => x.id === q);
+    if (one?.answer != null) return { task: t.id, how: `${where}答了：${one.answer}` };
+    if (one?.dropped) return { task: t.id, how: `不用答了（${t.id} 撤回了这个问题）` };
+    if (one?.skipped) return { task: t.id, how: `${where}跳过了它` };
+  }
+  if (a.status === "done") {
+    const answers = qs.filter((x) => x.answer != null).map((x) => x.answer);
+    const said = a.handedBack ?? (answers.length ? answers.join("；") : undefined);
+    return { task: t.id, how: said ? `${where}答了：${said}` : `${where}做完了` };
+  }
+  if (a.status === "dropped") return { task: t.id, how: `不用管了（${t.id} 撤回了它${a.dropReason ? `：${a.dropReason}` : ""}）` };
+  return { task: t.id };
+}
+
+/**
+ * The secretary's open questions that passed on a worker's ask (SecAsk.for) whose ask is settled where it lives —
+ * mostly the user answering it in the worker's own chat — taken back, so the 秘书 row stops counting a question
+ * nobody needs answered (2026-11-30, the user: "我在 Worker 中已经答过了，秘书能知道然后撤销掉吗"). Each secretary
+ * conversation is told without starting a turn (noticeAgent). Called from the board's sync (tasks.list), which runs
+ * on every session change and once a minute; `store`: the board as that sync just wrote it.
+ */
+export function settleRelayed(ctx: Ctx, store: Store) {
+  const linked = (state(ctx).asks ?? []).filter((a) => a.status === "open" && a.for);
+  if (!linked.length) return;
+  const settled = new Map<string, string>();
+  for (const a of linked) {
+    const st = relayedState(store, a.for!);
+    const how = st ? st.how : `不用答了（${a.for} 已经不在了）`;
+    if (how) settled.set(a.id, how);
+  }
+  if (!settled.size) return;
+  const closed = updateState(ctx, (x) => {
+    const out: { ask: SecAsk; how: string; session?: string }[] = [];
+    for (const a of x.asks ?? []) {
+      const how = settled.get(a.id);
+      if (!how || a.status !== "open") continue;
+      Object.assign(a, { status: "dropped", reason: `你${how}`, doneAt: Date.now() });
+      out.push({ ask: a, how, session: a.session ?? x.main });
+    }
+    return out;
+  });
+  for (const c of closed) {
+    const text = `[任务面板] 你替 ${c.ask.forTask ?? "worker"} 问的「${c.ask.title}」（${c.ask.id}）撤掉了：用户${c.how}。它那边已经收到，你不用再问、也不用替他交。`;
+    noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, `[面板] ${c.ask.id} 用户在 ${c.ask.forTask ?? "worker"} 里答了，撤掉了`);
+  }
 }

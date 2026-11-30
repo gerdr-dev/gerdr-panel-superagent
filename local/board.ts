@@ -51,6 +51,11 @@ const STEP = {
         "With options, only when the policy in effect lets you decide (Let it go: the result of an ask_human without it says so, and my_task's letgo): the option you pick yourself. Then nothing is asked: your pick stands, is recorded on the task for the user to see (and overturn) later, and you carry on with it.",
     },
     why: { type: "string", description: "With pick: why this one, in a sentence the user reads later" },
+    for: {
+      type: "string",
+      description:
+        "Secretary only, never a worker: the worker's item this question passes on (a241, or a241#2 for one question of several), when you ask the user something a worker already asks. Once they answer it in the worker's chat (or it's taken back there), yours is taken back by itself.",
+    },
     verify: { type: "string", description: "How you will check it once the user says it's done" },
     minutes: { type: "number", description: "Roughly how long it takes the user" },
     expires: { type: "number", description: "Minutes until what you ask stops working (a sign-in link, a device code)" },

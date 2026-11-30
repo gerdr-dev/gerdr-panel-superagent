@@ -9,7 +9,7 @@ import { activity, blockersDone, going, draftOf, find, findAsk, ignoredLead, loa
 import { open, syncAgents, syncSessions, wakeText } from "./_waits";
 import { cutLine, wake } from "./_wake";
 import { askState, cardStates } from "./_cardstate";
-import { closeSec, isSecAsk, secStatus } from "./_secask";
+import { closeSec, isSecAsk, secStatus, settleRelayed } from "./_secask";
 import { allAgents, defaultAgent, mentionsIn } from "./_agents";
 import { archived as archivedGroups, archivedCount, archiveOld, latest, revive, unarchive as bringBack } from "./_archive";
 import { isMain, mains, rerouteTask, routeTask, sweep, toMain } from "./_main";
@@ -211,6 +211,12 @@ export async function list(input: unknown, ctx: Ctx) {
     await (a.back ? ctx.sessions.send(a.back, text, { show: true }) : toMain(ctx, [text], "notice", undefined, false)).catch((err: any) =>
       ctx.log(`${a.id} 的回答没转给秘书：${err?.message ?? err}`),
     );
+  }
+  // The secretary's questions passing on a worker's ask the user settled in that worker's chat: taken back (_secask.ts)
+  try {
+    settleRelayed(ctx, s);
+  } catch (err: any) {
+    ctx.log(`秘书替 worker 问的问题没能撤回：${err?.message ?? err}`);
   }
   for (const p of progress) {
     const text = `[${p.id} 的进度]（你在跟「${p.title}」：${p.state}）` + (p.text ? `\n\n${p.text}` : "");
