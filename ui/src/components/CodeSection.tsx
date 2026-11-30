@@ -441,7 +441,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // A chat's questions are its own (local/_secask.ts records where each was asked): each pane lists those asked there
     const chat = isChat(session);
     if (isMain(session) || chat) {
-      const mine = secOpen.filter((a) => (chat ? a.session === session : !a.session || a.session === session));
+      const mine = secOpen.filter((a) => (chat ? a.session === session : mainAsk(a)));
       const wait: CodePaneTag | null = mine.length
         ? {
             label: mine.length > 1 ? `等你 ${mine.length}` : "等你",
@@ -561,7 +561,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // Code's row whenever it has a pane, as every other row: its menu, its look when right-clicked, its time. No
     // `where` (the folder is the panel's, the same for every chat), and 新的聊天 until it has a title (Code's would
     // read the folder's name, "superagent"). Drawing our own for that case lost the menu and the ring
-    if (pane) return <CodeRow key={c.id} pane={pane.pane} where="" untitled="新的聊天" />;
+    const n = chatAsks(c.id);
+    const badge = n > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{n > 1 ? `等你 ${n}` : "等你"}</span> : "";
+    if (pane) return <CodeRow key={c.id} pane={pane.pane} where={badge} untitled="新的聊天" />;
     return (
       // Wrapped: RowShell doesn't pass the menu trigger's props on, and the row had no right-click menu at all
       <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
@@ -572,6 +574,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         <span className="min-w-0 flex-1 truncate">{c.title || "新的聊天"}</span>
         {/* No time on one nothing was said in: + reuses the empty chat made ahead for the sidebar's call, and a new
             chat read 3 小时, the age of that spare */}
+        {badge}
         {said(c) && <span className="shrink-0 text-[11px] text-muted-foreground">{ago(chatAt(c))}</span>}
         <span className={clsx("mr-1 size-2 shrink-0 rounded-full", busy(c.id) ? "animate-pulse bg-ok" : c.status === "waiting" ? "bg-warn" : c.status === "error" ? "bg-bad" : "")} />
       </RowShell>
@@ -591,6 +594,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const chatAt = (c: Sess) => c.turn?.startedAt ?? c.updatedAt ?? 0;
   const spoken = new Set(chatIds.filter((c) => c.spoken).map((c) => c.id));
   const said = (c: Sess) => spoken.has(c.id) || !!(c as { lastSeq?: number }).lastSeq;
+  // Where each of the secretary's questions is seen: in the chat it was asked in, else (asked in the main conversation,
+  // or in a chat since closed) in the main one. 秘书's row said 等你 2 for two asked in 练习英语, and its pane had none
+  const mainAsk = (a: SecOpen) => !a.session || !chatSet.has(a.session);
+  const chatAsks = (id: string) => secOpen.filter((a) => a.session === id).length;
   const chats = live
     .filter((c) => chatSet.has(c.id) && (spoken.has(c.id) || !!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
     .sort((a, b) => Number(busy(b.id)) - Number(busy(a.id)) || chatAt(b) - chatAt(a));
@@ -730,6 +737,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     </WholeWindow>
   );
 
+  // 秘书's row: the main conversation's own while its chats are listed under it (each says its own), the group's
+  // all while folded
+  const headAsks = chatsOpen ? secOpen.filter(mainAsk).length : asks;
   const list = (
     <div className="pt-1.5 pb-1" data-fusion-section>
       <RowShell current={!!main && cur === main.id} onClick={openMain} title="和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里">
@@ -749,8 +759,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         {/* As everywhere in the list: what it asks of the person is 等你 N in amber (it read 「2 个问题」 here, a second
             word for the same thing), and what it's doing is a dot, as on any agent's row — running, waiting, failed —
             not words (「在判断」) */}
-        {asks > 0 ? (
-          <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">等你 {asks}</span>
+        {headAsks > 0 ? (
+          <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">等你 {headAsks}</span>
         ) : (
           status &&
           status !== "idle" && (
