@@ -525,7 +525,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         ) : (
           // The menu's trigger needs an element that takes its props: RowShell doesn't pass them on (TaskRow does the same)
           <RowMenu items={() => codeSessionMenu(h.id)}>
-            <div>
+            <div className="rounded-md data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset">
             <RowShell current={cur === h.id} onClick={() => showInCode(h.id)}>
               {h.agent && AgentIcon ? <AgentIcon agent={h.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
               <span className="min-w-0 flex-1 truncate">{h.title || "subagent"}</span>
@@ -564,7 +564,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     return (
       // Wrapped: RowShell doesn't pass the menu trigger's props on, and the row had no right-click menu at all
       <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
-      <div>
+      {/* Lit while its menu is open, as every row is */}
+      <div className="rounded-md data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset">
       <RowShell current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
         {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
         <span className="min-w-0 flex-1 truncate">{c.title || "新的聊天"}</span>
@@ -1153,7 +1154,7 @@ function TaskRow({
         className={clsx(
           "group/task rounded-md [&>div:first-child]:bg-transparent [&>div:first-child]:hover:bg-transparent",
           current ? "bg-accent" : "hover:bg-accent/60",
-          "data-[state=open]:ring-1 data-[state=open]:ring-brand/60",
+          "data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset",
         )}
         title={`${t.id} ${t.title}${t.repo ? `\n${t.repo}` : ""}`}
         // A task not handed out opens in TaskDetail's drawer: a click on another such row switches the drawer to it
