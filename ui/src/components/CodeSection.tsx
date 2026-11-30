@@ -457,9 +457,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     const owner = t ? undefined : helperTask(session);
     if (owner)
       return {
-        label: `${owner.id} 的帮手`,
+        label: `${owner.id} 的 subagent`,
         icon: <CornerDownRight />,
-        title: `${owner.id}「${owner.title}」的 worker 开的帮手会话：它回报给那个 worker，任务结束时一起关掉`,
+        title: `${owner.id}「${owner.title}」的 worker 开的 subagent：它回报给那个 worker，任务结束时一起关掉`,
         items: [{ id: "worker", label: `回到 ${owner.id} 的对话`, icon: <ArrowRight />, onSelect: () => showInCode(owner.session!) }],
       };
     // Not ours: it says so, and the tap brings it in
@@ -514,7 +514,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     const pane = paneOf.get(h.id);
     const where = h.host ? `${h.host.name} · ${base(h.cwd)}` : repoLabel(h.cwd);
     return (
-      <div key={h.id} className="relative pl-5 max-md:pl-6" title={`${t.id} 的帮手：${h.title || "（还没有标题）"}${h.cwd ? `\n${h.cwd}` : ""}`}>
+      <div key={h.id} className="relative pl-5 max-md:pl-6" title={`${t.id} 的 subagent：${h.title || "（还没有标题）"}${h.cwd ? `\n${h.cwd}` : ""}`}>
         <CornerDownRight className="pointer-events-none absolute top-2 left-2 size-3 text-muted-foreground/60 max-md:top-3.5" />
         {pane ? (
           <CodeRow pane={pane.pane} where={where} />
@@ -522,7 +522,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           <RowMenu items={() => codeSessionMenu(h.id)}>
             <RowShell current={cur === h.id} onClick={() => showInCode(h.id)}>
               {h.agent && AgentIcon ? <AgentIcon agent={h.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
-              <span className="min-w-0 flex-1 truncate">{h.title || "帮手会话"}</span>
+              <span className="min-w-0 flex-1 truncate">{h.title || "subagent"}</span>
               <span className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground">{where}</span>
               {StatusDot ? <StatusDot status={dotStatus?.(h as never) ?? h.status} className="mr-1" /> : <span className="mr-1 size-2 shrink-0" />}
             </RowShell>

@@ -1546,7 +1546,7 @@ function subagents(session: any): TreeNode[] {
       .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
       .map((x) => ({
         id: `${session.id}#${x.toolCallId}`,
-        title: x.description || x.subagent || "子 agent",
+        title: x.description || x.subagent || "subagent",
         agent: x.subagent ?? "",
         status: x.status === "running" ? "running" : "idle",
         role: "subagent" as const,

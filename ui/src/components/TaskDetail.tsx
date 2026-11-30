@@ -355,7 +355,7 @@ function liveText(t: Task) {
   if (l.status === "waiting") return `等审批 / 回答 · ${since(l.waitingSince)}`;
   if (l.status === "error") return `出错：${l.error ?? ""}`;
   // Its turn is over but a session it handed work to is still going: waiting on that, not stopped
-  if (t.helpers?.length) return `等它派出的会话 · ${ago(l.updatedAt)}`;
+  if (t.helpers?.length) return `等它的 subagent · ${ago(l.updatedAt)}`;
   // Its turn is over but subagents / background commands it started still run: its own work going on
   const bg = (t.waits ?? []).filter((w) => w.kind === "agent").length;
   if (bg) return `${bg} 个后台任务在跑 · ${ago(l.updatedAt)}`;

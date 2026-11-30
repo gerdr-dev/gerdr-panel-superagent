@@ -669,7 +669,12 @@ for its id.
   under the task's row (`CodeSection.tsx` helperRow): agent icon, title, folder (and computer for `--host`), status dot.
   A click opens it in a pane like any conversation; with a pane it is Code's own row.
 - Still not a task: no status, no moves, not in ⌘1–9's order, not offered by 从 Code 导入. Its pane's tag says
-  「tN 的帮手」 and leads back to the worker (it said 不是任务 → 导入为任务… before). It closes with its task as before.
+  「tN 的 subagent」 and leads back to the worker (it said 不是任务 → 导入为任务… before). It closes with its task as before.
+- **One word: subagent** (same day). The person: 「要不就叫 subagent 就行了，不要太多概念」. task.md had 子 agent and 帮手会话
+  as two kinds of helper; now both are a subagent, started with the agent's own tool for work done within a turn or as
+  a session (`gerdr session new --report-to self`) for work that runs on. The rules for looking after one are one
+  list. Only the session kind has a row of its own: the agent's own tool runs inside the worker's process and shows in
+  its conversation as a tool call.
 
 ### 秘书是辅助，看板是主（2026-11-11）
 

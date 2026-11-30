@@ -242,7 +242,7 @@ export function syncAgents(t: Task, worker: string | undefined, bg: Bg[]) {
   const running = new Map(bg.filter((x) => x.status === "running" && !x.parent).map((x) => [x.toolCallId || x.id, x]));
   endWaits(t, (w) => w.kind === "agent" && (w.session !== worker || !running.has(w.sub!)), "做完了");
   for (const [sub, x] of running) {
-    const who = x.type === "local_agent" ? `子 agent${x.subagent ? `（${x.subagent}）` : ""}` : "后台命令";
+    const who = x.type === "local_agent" ? `subagent${x.subagent ? `（${x.subagent}）` : ""}` : "后台命令";
     const what = `它开的${who}：${x.description || sub}`;
     const w = open(t).find((y) => y.kind === "agent" && y.sub === sub) ?? addWait(t, { kind: "agent", session: worker, sub, what });
     w.what = what;

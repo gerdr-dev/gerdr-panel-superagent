@@ -118,7 +118,7 @@ export const tools = {
   },
   new_task: {
     description:
-      "Only when the user tells you to start a new task / a new agent (\"新建一个 agent 交接给他\", \"另开一个任务做 X\"): a new task on their panel, sent out now with your prompt, its own row in their list; the user then talks to it there. What it is for is only what your prompt says (taking this work over, a side job): this task goes on as it is, the user decides about it. Not for help you need while you carry on yourself: that is a subagent or a helper session (task.md). After it, say in your reply which task it is; don't wait for it.",
+      "Only when the user tells you to start a new task / a new agent (\"新建一个 agent 交接给他\", \"另开一个任务做 X\"): a new task on their panel, sent out now with your prompt, its own row in their list; the user then talks to it there. What it is for is only what your prompt says (taking this work over, a side job): this task goes on as it is, the user decides about it. Not for help you need while you carry on yourself: that is a subagent, your own tool's or one you start as a session (task.md). After it, say in your reply which task it is; don't wait for it.",
     input: {
       type: "object",
       properties: {

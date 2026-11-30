@@ -18,7 +18,7 @@ type Tree = {
   roots: Node[];
 };
 
-const ROLE = { router: "秘书", worker: "worker", helper: "子会话", subagent: "子 agent" };
+const ROLE = { router: "秘书", worker: "worker", helper: "subagent", subagent: "subagent" };
 // The secretary's conversation is one for everything it judges: the name Gerdr gave it from its first turns says
 // nothing about this task. What opening it shows instead
 const ROUTER = "派这个任务时的判断";
