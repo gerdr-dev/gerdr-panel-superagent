@@ -1,6 +1,6 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings } from "lucide-react";
+import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -382,7 +382,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       const menu = agentMenu(session, byId[session]?.agent || agent, pickAgent);
       return menu.children.length ? [menu] : [];
     }
-    if (isChat(session)) return [];
+    if (isChat(session)) return [closeChatItem(session)];
     const t = taskOf.get(session);
     if (t) return taskMenu(t, session);
     return byId[session]?.tags?.panel ? [] : [{ id: "import", label: "导入为任务…", icon: <Download />, onSelect: () => setImporting(true) }];
@@ -474,15 +474,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A chat of the secretary's: Code's row when it has a pane, else ours (a click opens it); when it was last talked in
   const chatRow = (c: Sess) => {
     const pane = paneOf.get(c.id);
-    // Code's row has its own time at the end: no `where` (the folder is the panel's, the same for every chat)
-    if (pane) return <CodeRow key={c.id} pane={pane.pane} where="" />;
+    // Code's row has its own time at the end: no `where` (the folder is the panel's, the same for every chat). Not
+    // for one with no title yet: Code names it after its folder, and every new chat read "superagent"
+    if (pane && c.title) return <CodeRow key={c.id} pane={pane.pane} where="" />;
     return (
-      <RowShell key={c.id} current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
+      <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), closeChatItem(c.id)]}>
+      <RowShell current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
         {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
         <span className="min-w-0 flex-1 truncate">{c.title || "新的聊天"}</span>
         <span className="shrink-0 text-[11px] text-muted-foreground">{ago(chatAt(c))}</span>
         <span className={clsx("mr-1 size-2 shrink-0 rounded-full", busy(c.id) ? "animate-pulse bg-ok" : c.status === "waiting" ? "bg-warn" : c.status === "error" ? "bg-bad" : "")} />
       </RowShell>
+      </RowMenu>
     );
   };
 
@@ -496,10 +499,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // sidebar's call use it first, it isn't a conversation to list. Quiet for a week: folded under 更早 (still there)
   const chatAt = (c: Sess) => c.turn?.startedAt ?? c.updatedAt ?? 0;
   const chats = live
-    .filter((c) => c.tags?.superagent === "chat" && (!!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
+    .filter((c) => c.tags?.superagent === "chat" && !c.tags?.chatClosed && (!!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
     .sort((a, b) => Number(busy(b.id)) - Number(busy(a.id)) || chatAt(b) - chatAt(a));
   const recentChats = chats.filter((c) => Date.now() - chatAt(c) < WEEK || cur === c.id);
   const olderChats = chats.filter((c) => !recentChats.includes(c));
+  // Closing a chat (its menus: the pane's ⋯, the row's right click): it leaves the list and the sidebar call stops going
+  // to it; the conversation is kept (local/chats.ts close). A chat has no status to move it to, so this is its way out
+  const closeChatItem = (session: string): RowMenuItem => ({
+    id: "close-chat",
+    label: "关闭这条聊天",
+    icon: <X />,
+    onSelect: () => void run("chats.close", { session }).catch((e) => toast?.error?.(String(e?.message ?? e))),
+  });
   const newChat = () =>
     run<{ session: string }>("chats.open", {}).then(
       (r) => showInCode(r.session),

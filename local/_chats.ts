@@ -48,7 +48,8 @@ export function isChat(ctx: Ctx, id?: string): boolean {
 
 /** This computer's chats, most recently active first. */
 export function chats(ctx: Ctx) {
-  return ctx.sessions.list({ tags: { superagent: "chat" } }).filter((s) => !s.id.includes(":"));
+  // A closed one (chats.close) is kept, out of the list and never the sidebar call's
+  return ctx.sessions.list({ tags: { superagent: "chat" } }).filter((s) => !s.id.includes(":") && !s.tags?.chatClosed);
 }
 
 /** Whether anything was said in it yet (a fresh one waits for its first message: + and the call use it first). */
