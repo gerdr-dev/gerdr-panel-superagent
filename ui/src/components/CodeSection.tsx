@@ -452,8 +452,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           }
         : null;
       if (!chat) return wait;
-      // Says what it is: the secretary, but not the conversation outside messages come into
-      const tag: CodePaneTag = { label: "聊天", icon: <MessagesSquare />, title: "秘书的聊天会话：和秘书一样能查任务、派任务，外面来的消息不进这里", items: [{ id: "main", label: "打开秘书主对话", icon: <ArrowRight />, onSelect: () => openMain() }] };
+      // Says what it is: the secretary, but not the conversation outside messages come into. Just a label: it had
+      // 打开秘书主对话 in a menu, a second way to what 秘书's row in the list, right beside it, already does
+      const tag: CodePaneTag = { label: "聊天", icon: <MessagesSquare />, title: "秘书的聊天会话：和秘书一样能查任务、派任务，外面来的消息不进这里" };
       return wait ? [tag, wait] : tag;
     }
     const t = taskOf.get(session);
