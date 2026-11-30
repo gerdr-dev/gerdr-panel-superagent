@@ -289,8 +289,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const helpersOf = new Map<string, Sess[]>();
   for (const s of live) {
     const w = workerOf(s);
-    // One nothing was ever said in isn't work handed out (t216 left two empty ones from trying chats out)
-    if (w && ((s as { lastSeq?: number }).lastSeq || s.status === "running" || s.status === "starting")) helpersOf.set(w, [...(helpersOf.get(w) ?? []), s]);
+    // Listed while it works or waits on someone, as Claude Code shows its subagents (the person, 2026-11-30): one that
+    // finished and reported is gone from the list, and comes back when its worker sends it more. Idle ones stayed until
+    // their task ended, and two finished a day before read as still at work. The one on screen stays, so its row
+    // doesn't vanish under the person reading it
+    const working = s.status === "running" || s.status === "starting" || s.status === "waiting";
+    if (w && (working || s.id === cur)) helpersOf.set(w, [...(helpersOf.get(w) ?? []), s]);
   }
   for (const list of helpersOf.values()) list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   const helperTask = (id: string) => {

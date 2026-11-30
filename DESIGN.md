@@ -675,6 +675,10 @@ for its id.
   a session (`gerdr session new --report-to self`) for work that runs on. The rules for looking after one are one
   list. Only the session kind has a row of its own: the agent's own tool runs inside the worker's process and shows in
   its conversation as a tool call.
+- **Listed only while it works** (same day): running, starting or waiting on an approval, as Claude Code shows its
+  own subagents; one that stopped and reported leaves the list and comes back when its worker sends it more. The
+  person, shown two of t203's that had finished the day before still listed: 「和 claude code 一样就行了」. Its
+  session still lives until the task is done or dropped (helperSessions), so the worker can carry it on.
 
 ### 秘书是辅助，看板是主（2026-11-11）
 
