@@ -216,7 +216,7 @@ export async function list(input: unknown, ctx: Ctx) {
   }
   // The secretary's questions passing on a worker's ask the user settled in that worker's chat: taken back (_secask.ts)
   try {
-    settleRelayed(ctx, s);
+    await settleRelayed(ctx, s);
   } catch (err: any) {
     ctx.log(`秘书替 worker 问的问题没能撤回：${err?.message ?? err}`);
   }

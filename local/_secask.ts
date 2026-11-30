@@ -218,13 +218,15 @@ function refsOf(v: unknown): string[] {
 /**
  * The secretary's open questions that pass on workers' asks (SecAsk.for), against where those asks stand — mostly the
  * user answering in a worker's own chat (2026-11-30, the user: "我在 Worker 中已经答过了，秘书能知道然后撤销掉吗").
- * All of them settled: taken back, so the 秘书 row stops counting a question nobody needs answered. Some of them (the
- * secretary merged two workers' questions into one, the user answered one worker): left open — rewording what's left
- * is the secretary's — and it's told which are settled and which are left, once each. Told without starting a turn
- * (noticeAgent). Called from the board's sync (tasks.list: every session change and once a minute); `store`: the
+ * All of them settled: taken back, so the 秘书 row stops counting a question nobody needs answered. Some of them (it merged
+ * several questions into one — three from one worker, or two workers' — and the user answered one of them in a
+ * worker's chat): its question is out of date, so it is woken (a turn of its own) to ask again with only what's left
+ * and replace the old card — the user: "秘书的问题已经过时了，秘书可以再问一次，再撤销掉之前的". The old card stays
+ * until then, so what's left is never off the board. Rewording is the secretary's; each settled one is told once.
+ * Fully settled is only noted (noticeAgent): nothing is left to do, so no turn. Called from the board's sync (tasks.list: every session change and once a minute); `store`: the
  * board as that sync just wrote it.
  */
-export function settleRelayed(ctx: Ctx, store: Store) {
+export async function settleRelayed(ctx: Ctx, store: Store) {
   const linked = (state(ctx).asks ?? []).filter((a) => a.status === "open" && refsOf(a.for).length);
   if (!linked.length) return;
   // Each linked ask's refs and how each stands ("" = still open)
@@ -255,11 +257,22 @@ export function settleRelayed(ctx: Ctx, store: Store) {
   const line = (r: ReturnType<typeof how>) => `${r.ref}（${r.task ?? "?"}）用户${r.how}`;
   for (const c of out) {
     const head = `你问的「${c.ask.title}」（${c.ask.id}）`;
-    const text = c.all
-      ? `[任务面板] ${head}撤掉了：它替 worker 问的都处理完了：${c.fresh.map(line).join("；")}。worker 那边已经收到，你不用再问、也不用替他交。`
-      : `[任务面板] ${head}里有一部分用户已经在 worker 那边处理了：${c.fresh.map(line).join("；")}，那边已经收到，别替他交。` +
-        `还开着的是 ${c.left.map((r) => `${r.ref}（${r.task ?? "?"}）`).join("、")}：照现在的情况把问题改成只问它们，ask_human 带 replaces ["${c.ask.id}"] 和 for ${JSON.stringify(c.left.map((r) => r.ref))}；原来的问法对剩下的也照样成立，就留着不用改。`;
-    const fold = c.all ? `[面板] ${c.ask.id} 用户在 worker 那边都答了，撤掉了` : `[面板] ${c.ask.id} 有一部分用户在 worker 那边答了`;
-    noticeAgent(ctx, c.session, `settled:${c.ask.id}:${(c.ask.forTold ?? []).length}:${c.all}`, text, fold);
+    if (c.all) {
+      const text = `[任务面板] ${head}撤掉了：它替 worker 问的都处理完了：${c.fresh.map(line).join("；")}。worker 那边已经收到，你不用再问、也不用替他交。`;
+      noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, `[面板] ${c.ask.id} 用户在 worker 那边都答了，撤掉了`);
+      continue;
+    }
+    const left = c.left.map((r) => r.ref);
+    const text =
+      `[任务面板] ${head}过时了：用户已经在 worker 那边处理了其中一部分：${c.fresh.map(line).join("；")}（那边已经收到，别替他交）。` +
+      `还开着的是 ${c.left.map((r) => `${r.ref}（${r.task ?? "?"}）`).join("、")}。` +
+      `现在重新问一次，只问还开着的这几项：ask_human 带 replaces ["${c.ask.id}"]（旧卡随之撤掉）和 for ${JSON.stringify(left)}。` +
+      `问题、选项照剩下的几项重写，别留已经答了的。这一轮只做这件事，回复一句「换成只问剩下的了」就结束。`;
+    const fold = `[面板] ${c.ask.id} 用户答了一部分，换成只问剩下的`;
+    // Asked in one of its chats: re-asked there; the main conversation otherwise. A chat gone since: the main one
+    const toMainNow = () => toMain(ctx, [text], "notice", undefined, fold);
+    await (c.session && c.session !== state(ctx).main ? ctx.sessions.send(c.session, text, { fold } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
+      ctx.log(`${c.ask.id} 过时了，没能让秘书重新问：${err?.message ?? err}`),
+    );
   }
 }
