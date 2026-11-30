@@ -396,7 +396,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       const menu = agentMenu(session, byId[session]?.agent || agent, pickAgent);
       return menu.children.length ? [menu] : [];
     }
-    if (isChat(session)) return [closeChatItem(session)];
+    if (isChat(session)) return chatMenu(session);
     const t = taskOf.get(session);
     if (t) return taskMenu(t, session);
     return byId[session]?.tags?.panel ? [] : [{ id: "import", label: "导入为任务…", icon: <Download />, onSelect: () => setImporting(true) }];
@@ -492,7 +492,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // for one with no title yet: Code names it after its folder, and every new chat read "superagent"
     if (pane && c.title) return <CodeRow key={c.id} pane={pane.pane} where="" />;
     return (
-      <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), closeChatItem(c.id)]}>
+      <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
       <RowShell current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || "聊天会话"}>
         {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
         <span className="min-w-0 flex-1 truncate">{c.title || "新的聊天"}</span>
@@ -530,6 +530,16 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       void run("chats.close", { session }).catch((e) => toast?.error?.(String(e?.message ?? e)));
     },
   });
+  // A chat's own agent (设置 → 聊天会话, not the secretary's): another one carries the conversation on in its place
+  const switchChat = async (session: string, agent: string) => {
+    const r = await run<{ session: string }>("chats.switchAgent", { session, agent });
+    setChatIds((list) => (last.chats = [...list.filter((c) => c.id !== session), { id: r.session, spoken: list.find((c) => c.id === session)?.spoken ?? true }]));
+    if (cur === session) showInCode(r.session, session);
+  };
+  const chatMenu = (session: string): RowMenuItem[] => {
+    const menu = agentMenu(session, byId[session]?.agent, (a) => switchChat(session, a));
+    return [...(menu.children.length ? [menu] : []), closeChatItem(session)];
+  };
   const newChat = () =>
     run<{ session: string }>("chats.open", {}).then(
       (r) => {

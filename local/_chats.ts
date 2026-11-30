@@ -166,8 +166,8 @@ export async function switchChat(ctx: Ctx, id: string, agent: string): Promise<s
   if (!agent || agent === from.agent) throw new Error("请选择另一个 agent");
   if (from.status === "running" || from.status === "waiting") throw new Error("请先等它这一轮说完，再更换 agent");
   const cur = workflow(ctx).chat;
-  if (cur.agent !== agent) {
-    const st = stored(ctx);
+  const st = stored(ctx);
+  if (cur.agent !== agent && !st.broken) {
     const next = normalize({ ...st.raw, chat: { agent } });
     ctx.fs.write(FILE, JSON.stringify(diff(next), null, 2) + "\n", st.etag ? { etag: st.etag } : undefined);
   }
