@@ -153,7 +153,9 @@ export async function list(input: unknown, ctx: Ctx) {
       // A followed task stopped: what it said, as written, and where it stands now. Not a turn the user stopped
       // (theirs), nor upkeep (/compact said nothing about the work), nor one already passed on as an answer there
       if (t.follow && sess.updatedAt > t.follow.at + 1000 && !cancelled && !upkeep(t, sess) && !relayed)
-        progress.push({ id: t.id, title: t.title, state: followState(t, sess), text: String(sess.reply ?? "").trim(), back: t.follow.back });
+        // Its conclusion (Gerdr's finalReply: after its last tool call), not the notes it wrote before each one — the
+        // first [t240 的进度] carried a dozen of them. A Gerdr without it: the whole turn
+        progress.push({ id: t.id, title: t.title, state: followState(t, sess), text: String((sess as any).finalReply || sess.reply || "").trim(), back: t.follow.back });
       if (going(t) && sess.status === "idle" && !settled(t) && !cancelled && !busyBehind(sess) && t.assigned?.state !== "delivered") {
         // Its turn ended and it waits on nothing: what it said last becomes the card's line; the task stays in its
         // column until the user moves it. The one thing it is still reminded of: work it handed to another session
