@@ -36,8 +36,6 @@ const STATE = `${DATA}/superagent.json`;
 const SYSTEM = `${DATA}/secretary-system.md`;
 /** The page's own log of the talk from before the secretary's chat was the page (_log.ts), for it to look up. */
 const HISTORY = `${DATA}/secretary-history.md`;
-/** Idle this long, its prompt cache is gone: a compaction then costs no more than the next message would. */
-const COLD = 3600_000;
 /** Items kept in the log. */
 const KEEP = 300;
 
@@ -118,7 +116,7 @@ type State = {
   stuck?: string[];
   mains: string[];
   brief?: string;
-  /** When it was last compacted (secretary.compact): with compactTokens 0, compacted again once something was said since. */
+  /** When it was last compacted (secretary.compact). */
   compactedAt?: number;
   next: number;
   items: Item[];
@@ -656,9 +654,10 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
 
 /**
  * Compacts the secretary's conversation (schedules/compact.json; DESIGN.md「秘书」「一个会话，靠压缩」): only once
- * it has sat idle an hour (its prompt cache is gone, so this costs what its next message would anyway) and its context
- * holds compactTokens or more (设置); compactTokens 0 = by time: whenever this runs and something was said since the
- * last time. What to keep is the user's prose (流程 → compact.md). { force?: true — now, whatever the size and idle time }
+ * it has sat idle compactIdleMinutes (an hour by default: its prompt cache is gone, so this costs what its next message
+ * would anyway) and its context
+ * holds compactPercent% of its window or more (设置; always a share: compacting by time was dropped on 2026-11-30, the
+ * user wants it tied to how full the context is). What to keep is the user's prose (流程 → compact.md). { force?: true — now, whatever the size and idle time }
  */
 export async function compactMain(ctx: Ctx, input?: { force?: boolean }) {
   const s = state(ctx);
@@ -668,12 +667,14 @@ export async function compactMain(ctx: Ctx, input?: { force?: boolean }) {
   const command = compactCommand(ctx, m, COMPACT);
   if (!command) return "秘书使用的引擎暂未接入面板压缩";
   const force = !!input?.force;
-  if (!force && Date.now() - m.updatedAt < COLD) return "一小时内说过话，先不压缩（提示缓存还在）";
-  const limit = workflow(ctx).compactTokens;
-  const used = (m as any).context?.tokens as number | undefined;
+  const { compactPercent: limit, compactIdleMinutes: idle } = workflow(ctx);
+  if (!force && Date.now() - m.updatedAt < idle * 60_000) return `${idle} 分钟内说过话，先不压缩`;
+  const c = (m as any).context as { tokens?: number; window?: number } | undefined;
+  const used = c?.tokens;
+  const pct = used && c?.window ? Math.round((used / c.window) * 100) : undefined;
   if (!force) {
-    if (limit > 0 && !(used && used >= limit)) return `上下文 ${used ?? "?"} token，不到 ${limit}，不压缩`;
-    if (limit === 0 && s.compactedAt && m.updatedAt <= s.compactedAt) return "上次压缩之后没聊过，不压缩";
+    if (pct === undefined) return "拿不到秘书的上下文大小，不压缩";
+    if (pct < limit) return `上下文 ${pct}%（${used}/${c!.window}），不到 ${limit}%，不压缩`;
   }
   await ctx.sessions.send(m.id, command);
   updateState(ctx, (x) => void (x.compactedAt = Date.now()));

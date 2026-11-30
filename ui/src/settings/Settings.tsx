@@ -89,20 +89,27 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
           <Section title="秘书" note="点任务列表最上面的「秘书」跟它说话；没指定工作目录的任务、外面来的消息，也都由它判断接不接、挑工作目录和 agent 再派出去。它只说话和派活、不写代码；它要听懂你、写简报，别用太弱的模型。">
             <WhoFields who={s.router} onChange={(v) => put("router", v)} />
             <Field
-              label="压缩对话"
-              hint={
-                s.compactTokens > 0
-                  ? `对话闲了一小时以上、上下文超过 ${s.compactTokens} token 时，把早先的聊天压缩成摘要（定时任务「压缩秘书的对话」决定多久看一次）`
-                  : "按时间：每次到点（定时任务「压缩秘书的对话」里改时间，比如 04:00），上次压缩之后又聊过就压缩"
-              }
+              label="压缩对话：上下文占比（%）"
+              hint={`对话闲了 ${s.compactIdleMinutes} 分钟以上、上下文到了窗口的 ${s.compactPercent}% 时，把早先的聊天压缩成摘要（定时任务「压缩秘书的对话」决定多久看一次）`}
             >
               <input
                 className={input}
                 type="number"
+                min={1}
+                max={100}
+                step={5}
+                value={s.compactPercent}
+                onChange={(e) => put("compactPercent", Math.min(100, Math.max(1, Math.round(Number(e.target.value) || 1))))}
+              />
+            </Field>
+            <Field label="压缩对话：闲了多久（分钟）" hint="秘书最后一次说话之后过了这么久才压缩：正在聊的不打断，提示缓存也已经凉了">
+              <input
+                className={input}
+                type="number"
                 min={0}
-                step={10000}
-                value={s.compactTokens}
-                onChange={(e) => put("compactTokens", Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                step={5}
+                value={s.compactIdleMinutes}
+                onChange={(e) => put("compactIdleMinutes", Math.max(0, Math.round(Number(e.target.value) || 0)))}
               />
             </Field>
           </Section>

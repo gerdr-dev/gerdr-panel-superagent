@@ -46,10 +46,13 @@ export type Settings = {
   ackText: string;
   /**
    * The secretary's conversation is compacted (schedules/compact.json, hourly by default, once it has sat idle an
-   * hour) when its context holds at least this many tokens. 0 = whenever the schedule runs and something was said
-   * since the last compaction: by time (set the schedule to, say, 04:00). DESIGN.md「秘书」「一个会话，靠压缩」.
+   * hour) when its context holds at least this percent of its window (a share, like workerCompact, not a token count:
+   * the user, 2026-11-30, since windows differ by model). 1–100, required: there is no by-time mode any more (the user,
+   * same day). DESIGN.md「秘书」「一个会话，靠压缩」.
    */
-  compactTokens: number;
+  compactPercent: number;
+  /** ...and only once it has said nothing for this many minutes (60: the prompt cache is cold by then). */
+  compactIdleMinutes: number;
   /**
    * Workers' conversations compacted by tasks.compactWorkers (schedules/worker-compact.json, every 10 minutes): one
    * whose context is at least `percent`% of its window and that has said nothing for `idleMinutes` (its prompt cache
@@ -91,7 +94,8 @@ export const DEFAULTS: Settings = {
   followUps: "worker",
   ack: "dispatch",
   ackText: ACK_TEXT,
-  compactTokens: 80_000,
+  compactPercent: 30,
+  compactIdleMinutes: 60,
   workerCompact: { percent: 60, idleMinutes: 30 },
   archiveDays: 14,
   undoSeconds: 3,
@@ -123,7 +127,9 @@ export function normalize(raw: any): Settings {
     followUps: oneOf(r.followUps, ["worker", "secretary"] as const, d.followUps),
     ack: oneOf(r.ack, ["accept", "dispatch", "never"] as const, d.ack),
     ackText: str(r.ackText, "") || d.ackText,
-    compactTokens: Number.isFinite(Number(r.compactTokens)) && Number(r.compactTokens) >= 0 && r.compactTokens !== "" && r.compactTokens != null ? Math.round(Number(r.compactTokens)) : d.compactTokens,
+    // The old compactTokens (a token count) can't be turned into a share without the window: it falls back to the default
+    compactPercent: Math.min(100, count(r.compactPercent, d.compactPercent)) || d.compactPercent,
+    compactIdleMinutes: count(r.compactIdleMinutes, d.compactIdleMinutes),
     workerCompact: {
       percent: Math.min(100, count(r.workerCompact?.percent, d.workerCompact.percent)),
       idleMinutes: count(r.workerCompact?.idleMinutes, d.workerCompact.idleMinutes),
