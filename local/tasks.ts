@@ -690,7 +690,7 @@ async function startUnblocked(ctx: Ctx) {
 /**
  * The task's artifacts folder (Gerdr's docs/dev/ARTIFACTS.md): where its work leaves what isn't committed — drafts,
  * images, videos, reports, copy to publish — and its records (a PR, a folder made elsewhere, a short text), under
- * ~/Gerdr/<project>/任务/<title>/ where the user finds it in Finder. Created the first time something goes in; the
+ * ~/Gerdr/<project>/Tasks/<title>/ where the user finds it in Finder. Created the first time something goes in; the
  * worker gets it as its artifactsDir, the drawer shows it (文件). null on a Gerdr without ctx.artifacts. { id }
  */
 export function folder(input: { id: string }, ctx: Ctx): { path: string; exists: boolean } | null {
@@ -701,7 +701,7 @@ export function folder(input: { id: string }, ctx: Ctx): { path: string; exists:
   // under a hidden name meanwhile and takes the title when it comes (edit → rename), never a visible 新任务_3.
   // 新会话 is what such tasks were called before 2026-11-27
   const untitled = !!(t as any).blank && !!t.autoTitle && (t.title === BLANK_TITLE || t.title === "新会话");
-  return a.folder({ key: t.id, name: t.title || t.id, under: "任务", untitled });
+  return a.folder({ key: t.id, name: t.title || t.id, under: "Tasks", untitled });
 }
 
 /** Changes fields of a task: { id, ...fields }. */

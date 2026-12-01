@@ -1044,15 +1044,15 @@ agent 复盘也要整条链。所以：
 用户：superagent 要好用得有「产物」的概念 —— 发一篇文章要有一堆稿子、要整理出发布用的素材；照他在用的 Annulo 自媒体模板
 （一条内容一个真文件夹）做。Gerdr 的设计和理由在 Gerdr 仓库的 `docs/dev/ARTIFACTS.md`。
 
-- **每个任务一个文件夹**：`~/Gerdr/<项目>/任务/<标题>/`（`tasks.folder` → `ctx.artifacts.folder({ key: 任务 id, name: 标题,
-  under: "任务" })`）。第一次放东西时才建：开发任务多半直接提交代码，没有产物，也就没有文件夹。
+- **每个任务一个文件夹**：`~/Gerdr/<项目>/Tasks/<标题>/`（`tasks.folder` → `ctx.artifacts.folder({ key: 任务 id, name: 标题,
+  under: "Tasks" })`；2026-12-01 前是 `任务`，用户要英文，旧任务的文件夹按 id 找，留在原处）。第一次放东西时才建：开发任务多半直接提交代码，没有产物，也就没有文件夹。
 - **派 worker 时给它**（`ctx.sessions.start({ artifactsDir })`）：Gerdr 在它的系统提示里写明不进仓库的东西放这里、开的 PR
   等用 `gerdr artifacts` 记一条，沙箱也放行这个目录。所以流程（`references/task.md`）里不用再写一遍。
 - **改标题，文件夹跟着改名**（`tasks.edit` → `ctx.artifacts.rename`，新名字被占了就不动）。用户在访达里改名、挪位置，
   按文件夹 id 还找得到。
 - **抽屉里「对话 / 文件」**：文件是 `@gerdr/core` 的 `ArtifactsFolder`（记录、文件树、预览、Markdown 原地改）。和对话一样
   用 Gerdr 的：看文件、改稿子、视频拖进度条是 Gerdr 的本事，不是面板的样子；没有它的旧 Gerdr 不显示这个切换。
-  2026-11-25 起派出去的任务在 Code 的窗格里打开，没有这个切换了；文件夹照旧在 `~/Gerdr/<项目>/任务/` 下。
+  2026-11-25 起派出去的任务在 Code 的窗格里打开，没有这个切换了；文件夹照旧在 `~/Gerdr/<项目>/Tasks/` 下。
 - 里面怎么放（稿子.md、按平台分目录、草稿放 `草稿/`）是用户的流程，写在 `skills/`，不写进代码。
 - 还没做：用户给任务的附件拷进 `素材/`（现在随第一条消息发给 worker）；任务卡片上显示产物摘要；`links` 并进记录。
 - **「什么算产物」写在 `task.md` 的「产物」一节**（2026-11-17）：t93 被叫「做成产物」，把上线清单（DDL、网关、dataporter
