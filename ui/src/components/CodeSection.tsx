@@ -1,6 +1,6 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { ArrowRight, Ban, Download, Bot, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
+import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -10,7 +10,7 @@ import { AskDialog, NewTaskDialog, TaskDetail } from "./TaskDetail";
 import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
-import { openAsks, type Task, useTasks } from "../lib/tasks";
+import { openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 
@@ -494,10 +494,24 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       items: taskItems(t),
     };
     if (at === "todo") return status;
+    // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
+    // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
+    const groups = waitGroups(t);
+    const out: CodePaneTag | null = groups.length
+      ? {
+          label: groups.length > 1 ? `在等 ${groups.length}` : "在等",
+          short: groups.length > 1 ? `${groups.length}` : "",
+          icon: <Hourglass />,
+          title: "它在等的事：点一条跳到对话里那张卡片",
+          // The time first: a long what is cut at the menu's edge, and when it wakes is what one opens this for
+          items: groups.map((g, i) => ({ id: `out-${i}`, label: `${g.at ? `${hhmm(g.at)} 叫醒 · ` : ""}${g.what}`, icon: <ArrowRight />, onSelect: () => jumpInCode(session, g.ref) })),
+        }
+      : null;
+    const with_ = (tags: CodePaneTag[]) => (out ? [...tags, out] : tags.length === 1 ? tags[0] : tags);
     const things = waitingOn(t);
     const live = byId[session]?.status;
     // Waiting on an approval or stopped on an error: no card to go to, the conversation itself shows it
-    if (!things.length && !needsPerson(t) && !(at === "running" && live === "waiting")) return status;
+    if (!things.length && !needsPerson(t) && !(at === "running" && live === "waiting")) return with_([status]);
     const wait: CodePaneTag = {
       label: things.length > 1 ? `等你 ${things.length}` : "等你",
       tone: "warn",
@@ -506,7 +520,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         ? things.map((x, i) => ({ id: `wait-${i}`, label: x.label, icon: <ArrowRight />, onSelect: () => (x.own ? openAsk(x.own) : jumpInCode(session, x.ref)) }))
         : [{ id: "wait-0", label: (t.live?.status === "error" && t.live.error) || t.live?.waiting || "等你审批", icon: <ArrowRight />, onSelect: () => showInCode(session) }],
     };
-    return [status, wait];
+    return with_([status, wait]);
   });
   // No buttons on the rows for moving a task (there was a ✓ at the end of its line): every status is changed from the
   // menus (the pane's ⋯, the row's right click) or by dragging, one way for all. The exception is 待办: a task not
@@ -1063,6 +1077,28 @@ const needsPerson = (t: Task) => t.column === "you" || heldOut(t).length > 0;
 const waitsOn = (t: Task) => t.status !== "todo" && t.status !== "dropped" && (needsPerson(t) || openAsks(t).length > 0);
 
 /**
+ * What its worker waits on outside (wait_for: a reply, a check, a time, another task), one per wait_for — its waits
+ * share `since` — with the chat card it shows as (local/waits.ts waitCard's ref) and when it wakes by the clock. The
+ * card scrolled away and nothing else said the task was waiting on something (the person, 2026-12-01), unlike 等你.
+ * Waits on the person are 等你; helpers have rows of their own.
+ */
+const OUTSIDE = new Set(["reply", "check", "time", "teammate", "task"]);
+function waitGroups(t: Task): { ref: string; what: string; at?: number }[] {
+  if (t.status !== "running" && t.status !== "review") return [];
+  const by = new Map<number, Wait[]>();
+  for (const w of t.waits ?? []) if (!w.user && OUTSIDE.has(w.kind)) by.set(w.since, [...(by.get(w.since) ?? []), w]);
+  return [...by.values()].map((ws) => ({ ref: `${t.id}:${ws.map((w) => w.id).join(",")}`, what: ws[0].what, at: ws.find((w) => w.kind === "time")?.at }));
+}
+const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+const wakeAt = (at?: number) => (at ? ` · ${hhmm(at)} 叫醒` : "");
+/** The row's line while it waits: the first wait, how many more, and when the clock wakes it. */
+function waitLine(t: Task): string {
+  const gs = waitGroups(t);
+  if (!gs.length) return "";
+  return `在等：${sameStart(gs[0].what, t.title)}${gs.length > 1 ? `（共 ${gs.length} 件）` : ""}${wakeAt(gs[0].at)}`;
+}
+
+/**
  * Each thing in a task that waits on the person, with the card it is in the chat (a tool result's gerdrCard.ref, as
  * the board's drawer jumps to): a question of an ask with several is one each, a reply held to send is one.
  */
@@ -1136,7 +1172,7 @@ function rawLineOf(t: Task): string {
 }
 
 /** A task row's second line: its number, then what it waits on the person for or its worker's newest line. */
-function TaskLine({ t, line, you, busy }: { t: Task; line: string; you: boolean; busy: boolean }) {
+function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean }) {
   // The task's number leads its line: the secretary, the workers, 去向 and the cards all name tasks by it (t202), and
   // with the board gone nothing showed which row that was (the person, 2026-11-25: 「很多地方还在说编号…还是显示出来吧」)
   // While its worker runs the line shimmers like 思考中 (as it did on the board's cards); one waiting on the person
@@ -1153,9 +1189,9 @@ function TaskLine({ t, line, you, busy }: { t: Task; line: string; you: boolean;
   );
   const sweep = busy && !you;
   return (
-    <span className={clsx("block truncate text-[11px]", you ? "text-warn" : "text-muted-foreground", sweep && "relative")}>
+    <span className={clsx("block truncate text-[11px]", you ? "text-warn" : waiting ? "text-brand" : "text-muted-foreground", sweep && "relative")}>
       {/* the id stays muted on an amber line too */}
-      {you ? (
+      {you || waiting ? (
         <>
           <span className="mr-1.5 font-mono text-[10.5px] text-muted-foreground">{t.id}</span>
           {line}
@@ -1240,10 +1276,12 @@ function TaskRow({
 }) {
   const you = waitsOn(t);
   const busy = running;
-  const line = lineOf(t) || (t.status === "todo" ? "还没派出去" : "");
+  // Its turn over and waiting on something outside: that, rather than what it said last (等你 and a running turn first)
+  const wait = you || busy ? "" : waitLine(t);
+  const line = wait || lineOf(t) || (t.status === "todo" ? "还没派出去" : "");
   // ⌘N's number while ⌘ is held, in the icon's place (as Code's rows; CodeRow numbers itself)
   const nth = useCodeNumber(t.session);
-  const text = <TaskLine t={t} line={line} you={you} busy={busy} />;
+  const text = <TaskLine t={t} line={line} you={you} busy={busy} waiting={!!wait} />;
   // Its conversation has a pane: Code's own row with our line inside it (core CodeRow `below`), so the whole of it is
   // one item — hovered, clicked, right-clicked and dragged as one. The line used to be a box of ours under Code's
   // row, patched to look like part of it: the menu and the drag still only took on the title

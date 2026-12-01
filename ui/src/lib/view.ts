@@ -93,7 +93,8 @@ export const useCodeOverview: (sessions: string[]) => void = c.useCodeOverview ?
 export const useCodeNumber: (session?: string) => number | undefined = c.useCodeNumber ?? (() => undefined);
 /** Close a phone's drawer (Code's list), before showing what opens behind it. */
 export const closeCodeDrawer = () => c.closeCodeDrawer?.();
-export type CodePaneTag = { label: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
+/** `short`: what it reads on a phone instead of `label` ("": the icon alone). A Gerdr before 2026-12-01 shows `label`. */
+export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
 /** A tag after a pane's title (a task's number and status, tapped to move it). Without it (an older Gerdr): none. */
 export const useCodePaneTag: (fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null) => void = c.useCodePaneTag ?? (() => {});
 /** Show a conversation in Code scrolled to one of its cards (a question waiting on the person). An older Gerdr: just shows it. */
