@@ -1049,8 +1049,27 @@ function sameStart(text: string, title: string): string {
   return a.slice(b.length).replace(/^[\s:：,，、。.\-—–|/·]+/, "");
 }
 
-/** What the row says under its title: what it waits on the person for, else the newest line of its worker. */
+/** What the row says under its title, as plain text: workers write Markdown (**bold**, `code`, [links](…)) and the
+ * row is one truncated line of plain text, where the markers showed as literal ** and backticks (the person, t304) */
 function lineOf(t: Task): string {
+  return plainLine(rawLineOf(t));
+}
+
+/** One line of Markdown without its markup: emphasis and code markers, link targets, a heading / list / quote lead. */
+function plainLine(s: string): string {
+  return s
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`+([^`]*)`+/g, "$1")
+    .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1$2")
+    // What a cut-off line left unpaired
+    .replace(/\*\*|~~|`/g, "")
+    .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+)/, "")
+    .trim();
+}
+
+/** What the row says under its title: what it waits on the person for, else the newest line of its worker. */
+function rawLineOf(t: Task): string {
   // A reply its worker wrote to someone outside, held for the person to send or not: theirs to act on first (they
   // are waited for outside), and nothing said so in the list — the row looked like any task at work
   const out = heldOut(t);
