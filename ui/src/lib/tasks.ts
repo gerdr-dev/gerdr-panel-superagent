@@ -349,7 +349,7 @@ export function useTasks() {
         }
         return next;
       }), () => {});
-    }, 10_000);
+    }, 20_000); // a preview of what it's writing: 10 s ran tasks.lines ~400 times an hour (2026-12-01)
     return () => clearInterval(timer);
   }, [runningKey, visible]);
 

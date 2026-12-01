@@ -59,7 +59,8 @@ function newer<T>(cur: T | undefined, next: T | undefined, final: (v: T) => bool
 }
 
 /**
- * A card's status: what the board knows, else asked with `ask` now and every `every` ms while on screen (skipped while
+ * A card's status: what the board knows, else asked with `ask` now, on a change to its panel's data and every `every` ms
+ * (at least 2 min) while on screen (skipped while
  * the board is loaded and knows the card). `key` as local/_cardstate.ts cardStates names it; project or key empty:
  * nothing to ask. `final`: a status that can't change any more. → the status, and a function asking again now.
  */
@@ -100,7 +101,10 @@ function useCardStatus<T>(project: string | undefined, key: string | null, ask: 
     // The board answered for it (its poll runs every few seconds while it's loaded): nothing to ask
     const byBoard = () => boardFresh(p, every * 2) && cardState(p, key!) !== undefined;
     if (!byBoard()) void get();
-    const timer = setInterval(() => !byBoard() && get(), every);
+    // A change to the task comes pushed (changed, above): the timer only catches what didn't come through a function.
+    // At `every` it asked tasks.status / waits.status / outbox.status every 20-30 s per card on screen, ~270 runs an
+    // hour on one computer (2026-12-01)
+    const timer = setInterval(() => !byBoard() && get(), Math.max(every, 120_000));
     const off = onCardStates(() => {
       const v = cardState<T>(p, key!);
       if (v !== undefined && alive.current) settle(v);
@@ -358,7 +362,7 @@ type Wait = { state: "waiting" | "ended" | "gone"; body?: string; wakes?: Wake[]
 /**
  * A worker ending its turn to wait on someone / something outside (wait_for, local/waits.ts). Without it the chat just
  * stopped after "I'll wait", and the user couldn't tell whether anything was still going on. While the wait is on: what
- * it waits for and what will wake it, with a pulse; once over, the same card green with how it ended. The board is asked every 20s.
+ * it waits for and what will wake it, with a pulse; once over, the same card green with how it ended. Asked again when the board's data changes.
  */
 function TaskWait({ card }: CardProps) {
   // waits: the task's waits it stands for (local/_waits.ts); cards made before those had ids carry since (+ kind "mr")

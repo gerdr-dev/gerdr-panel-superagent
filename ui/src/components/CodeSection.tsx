@@ -160,8 +160,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         },
         () => {},
       ),
+    // Pushed (usePanelChange): the timer is only for a write that didn't come through a function
     [usePanelChange("user/data/superagent.json")],
-    { poll: 10_000 },
+    { fallback: 300_000, poll: 10_000 },
   );
   // This project's chats of the secretary: the panel's own record (local/_chats.ts, user/data/chats.json), not
   // sessions picked out of Gerdr's list by a tag — that list holds every project's, and lb's showed default's
@@ -173,7 +174,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         () => {},
       ),
     [usePanelChange("user/data/chats.json")],
-    { poll: 30_000 },
+    { fallback: 300_000, poll: 30_000 },
   );
   const chatSet = new Set(chatIds.map((c) => c.id));
   // The conversations in Code's panes, and the secretary: what each is doing now
@@ -210,7 +211,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         () => {},
       ),
     [usePanelChange("user/data/own.json")],
-    { poll: 30_000 },
+    { fallback: 300_000, poll: 30_000 },
   );
   const moveOwn = (session: string, to: Status) => {
     if (to === "todo") return void toast?.error?.("已经开着的对话回不到待办");
