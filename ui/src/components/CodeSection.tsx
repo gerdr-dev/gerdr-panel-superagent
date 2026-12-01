@@ -11,7 +11,7 @@ import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { openAsks, type Task, useTasks } from "../lib/tasks";
-import { CodeRow, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, type CodePaneTag } from "../lib/view";
+import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 
 // Code's whole list, drawn by this panel (lib/view.ts, layout.tsx; core CodeView list="replace"): not Code's
@@ -30,6 +30,12 @@ const { StatusDot, dotStatus } = core as unknown as {
   dotStatus?: (s: { status: string; tasks?: { status: string }[] }) => string | undefined;
 };
 const toast = (core as unknown as { toast?: { error?: (m: string) => unknown } }).toast;
+const useUnread = (core as unknown as { useUnread?: (id: string | undefined) => boolean }).useUnread;
+
+/** A row's green dot for a group's title: one per conversation, as the unread set is read one id at a time. */
+function UnreadDot({ id }: { id: string }) {
+  return useUnread?.(id) ? <span className="size-2 rounded-full bg-ok" /> : null;
+}
 
 /** A folded group of rows, open or not, per device. */
 function useFold(name: string, init = false): [boolean, () => void] {
@@ -487,11 +493,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       title: "这个任务在哪个状态：点一下移到别的",
       items: taskItems(t),
     };
-    if (at !== "running") return status;
+    if (at === "todo") return status;
     const things = waitingOn(t);
     const live = byId[session]?.status;
     // Waiting on an approval or stopped on an error: no card to go to, the conversation itself shows it
-    if (!things.length && !needsPerson(t) && live !== "waiting") return status;
+    if (!things.length && !needsPerson(t) && !(at === "running" && live === "waiting")) return status;
     const wait: CodePaneTag = {
       label: things.length > 1 ? `等你 ${things.length}` : "等你",
       tone: "warn",
@@ -526,8 +532,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     return (
       <div key={h.id} className="relative pl-5 max-md:pl-6" title={`${t.id} 的 subagent：${h.title || "（还没有标题）"}${h.cwd ? `\n${h.cwd}` : ""}`}>
         <CornerDownRight className="pointer-events-none absolute top-2 left-2 size-3 text-muted-foreground/60 max-md:top-3.5" />
-        {pane ? (
-          <CodeRow pane={pane.pane} where={where} />
+        {pane || rowLoose ? (
+          <CodeRow pane={pane?.pane} session={h.id} where={where} current={cur === h.id} />
         ) : (
           // The menu's trigger needs an element that takes its props: RowShell doesn't pass them on (TaskRow does the same)
           <RowMenu items={() => codeSessionMenu(h.id)}>
@@ -569,7 +575,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // read the folder's name, "superagent"). Drawing our own for that case lost the menu and the ring
     const n = chatAsks(c.id);
     const badge = n > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{n > 1 ? `等你 ${n}` : "等你"}</span> : "";
-    if (pane) return <CodeRow key={c.id} pane={pane.pane} where={badge} untitled="新的聊天" />;
+    if (pane || rowLoose) return <CodeRow key={c.id} pane={pane?.pane} session={c.id} where={badge} untitled="新的聊天" current={cur === c.id} />;
     return (
       // Wrapped: RowShell doesn't pass the menu trigger's props on, and the row had no right-click menu at all
       <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
@@ -662,17 +668,38 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       ...rs.map((r) => ({ id: r.session, run: busy(r.session), at: at(r.session), el: () => ownRow(r) })),
     ].sort((a, b) => Number(b.run) - Number(a.run) || b.at - a.at);
   const sorted = (ts: Task[], rs: CodeRowInfo[]) => ranked(ts, rs).map((x) => (listed(x.id), x.el()));
-  // A folded group's title says when some of its rows' agents are working (the person, 2026-11-26): a task moved to
-  // 待验收 / 已完成 and spoken to again runs out of sight, and nothing said so. Just the dot a running row has (amber,
-  // pulsing): a count in words read as noise (the person, same day)
+  // A group's title carries the dot its rows have (the person, 2026-11-26: a task moved to 待验收 / 已完成 and spoken
+  // to again runs out of sight). Only while folded: open, the rows show their own (the person, 2026-12-01). Amber
+  // pulsing while one is working, else green while one is unread ("内部有黄点、绿点，分组上就需要有", same day).
+  // Just the dot: a count in words read as noise (2026-11-26)
   const busyHint = (open: boolean, ts: Task[], rs: CodeRowInfo[]) => {
-    const n = open ? 0 : ranked(ts, rs).filter((x) => x.run).length;
+    if (open) return null;
+    const n = ranked(ts, rs).filter((x) => x.run).length;
     // In a size-5 box like the + beside 进行中, so the dot sits in the rows' dot column instead of the title's edge
-    return n > 0 ? (
-      <span className="flex size-5 shrink-0 items-center justify-center" title={`折叠着，里面有 ${n} 个在干活`}>
-        <span className="size-2 animate-pulse rounded-full bg-warn" />
+    if (n > 0)
+      return (
+        <span className="flex size-5 shrink-0 items-center justify-center" title={`里面有 ${n} 个在干活`}>
+          <span className="size-2 animate-pulse rounded-full bg-warn" />
+        </span>
+      );
+    // Only rows that draw the green dot: Code's (a pane). A task whose conversation was closed is a row of ours with
+    // no unread dot, and an old finished one still unread lit 已完成 with nothing inside showing why (2026-12-01)
+    const ids = [...new Set([...ts.map((t) => t.session), ...rs.map((r) => r.session)].filter((id): id is string => !!id && (rowLoose || paneOf.has(id))))];
+    // Each conversation draws its own green dot or nothing; only the first one drawn shows. Empty, the box collapses
+    return ids.length > 0 && useUnread ? (
+      <span className="flex shrink-0 items-center justify-center has-[span]:size-5 [&>span~span]:hidden" title="里面有未读的">
+        {ids.map((id) => (
+          <UnreadDot key={id} id={id} />
+        ))}
       </span>
     ) : null;
+  };
+
+  // A folded 待验收 / 已完成 says how many of its tasks wait on the person, as 进行中's title does (its 等你 rows stay
+  // shown when folded, these don't: they are sorted by time, not put first)
+  const youHint = (open: boolean, ts: Task[]) => {
+    const n = open ? 0 : ts.filter(waitsOn).length;
+    return n > 0 ? <span className="rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">等你 {n}</span> : null;
   };
 
   // A task not handed out has no conversation to open: its row opens the board's card for it (TaskDetail), over the
@@ -717,7 +744,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       .filter((t) => t.status !== "dropped" && !(t.status === "running" && untouched(t) && !paneOf.has(t.session!)))
       .sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? Number(going(b)) - Number(going(a)) : 0) || moved(b) - moved(a))
       .map((t) => {
-        const you = t.status === "running" && needsPerson(t);
+        const you = waitsOn(t);
         const agent = (t.session && byId[t.session]?.agent) || t.agent;
         return {
           id: t.id,
@@ -887,12 +914,14 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       <>
         <Drop to="review" onMove={onMove}>
           <FoldTitle open={reviewOpen} onClick={foldReview} icon={STATUS_ICON.review} label={`待验收 ${review.length + reviewOwn.length}`}>
+            {youHint(reviewOpen, review)}
             {busyHint(reviewOpen, review, reviewOwn)}
           </FoldTitle>
           {reviewOpen && sorted(review, reviewOwn)}
         </Drop>
         <Drop to="done" onMove={onMove}>
           <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={`已完成 ${done.length + doneOwn.length}`}>
+            {youHint(doneOpen, done)}
             {busyHint(doneOpen, done, doneOwn)}
           </FoldTitle>
           {doneOpen && sorted(done, doneOwn)}
@@ -900,7 +929,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       </>
       {other.length > 0 && (
         <>
-          <FoldTitle open={otherOpen} onClick={foldOther} icon={<LayoutGrid className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={`其他 ${other.length}`} />
+          <FoldTitle open={otherOpen} onClick={foldOther} icon={<LayoutGrid className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={`其他 ${other.length}`}>
+            {busyHint(otherOpen, [], other)}
+          </FoldTitle>
           {otherOpen && other.map((r) => (listed(r.session), ownRow(r)))}
         </>
       )}
@@ -1024,6 +1055,12 @@ function RowButton({ title, onClick, children }: { title: string; onClick: () =>
 const heldOut = (t: Task) => (t.outbox ?? []).filter((o) => o.state === "pending");
 /** The task waits on the person: its worker asked or stopped on them (tasks.list `column`), or holds a reply for them to send. */
 const needsPerson = (t: Task) => t.column === "you" || heldOut(t).length > 0;
+/**
+ * The row says 等你 (amber, first): in any status a worker has, not only 进行中. A task the person moved to 待验收 /
+ * 已完成 can still ask them something or hold a reply to send, and its row said nothing (the person, 2026-12-01:
+ * "待验收，似乎连 等你都不显示了"). The backend's column is the status there, so its asks are read here.
+ */
+const waitsOn = (t: Task) => t.status !== "todo" && t.status !== "dropped" && (needsPerson(t) || openAsks(t).length > 0);
 
 /**
  * Each thing in a task that waits on the person, with the card it is in the chat (a tool result's gerdrCard.ref, as
@@ -1076,7 +1113,7 @@ function rawLineOf(t: Task): string {
   // Who it is for, alone: `where` is "slack-me · 私聊 · 青阳 (Yang Jing)", and the source and kind of chat say nothing
   // the person acts on. No 等你 in front either: 待发 already says it's theirs to do
   if (out.length) return `待发给 ${out[0].where.split(" · ").pop()}${out.length > 1 ? ` 等 ${out.length} 条` : ""}`;
-  if (t.column === "you") {
+  if (t.column === "you" || openAsks(t).length) {
     // What waits on the person, counted as they would: an ask with several questions is that many things to
     // answer, not one (a card), and a step to do isn't a question. The worker's own title for the card isn't used
     // for the count: it said 「3 个问题要你定」 for one card while a second card asked for a step — four things, which
@@ -1146,7 +1183,7 @@ function TaskLine({ t, line, you, busy }: { t: Task; line: string; you: boolean;
  * (待验收…) at the line's end, since here they're all in one list.
  */
 function PaletteTask({ t, agent, session, where }: { t: Task; agent?: string; session?: Sess; where: React.ReactNode }) {
-  const you = needsPerson(t) && t.status === "running";
+  const you = waitsOn(t);
   const busy = session ? session.status === "running" : t.live?.status === "running";
   const line = lineOf(t) || (t.status === "todo" ? "还没派出去" : "");
   const group = you ? "" : LABEL[t.status as Status];
@@ -1201,7 +1238,7 @@ function TaskRow({
   menu: () => RowMenuItem[];
   onDetail: () => void;
 }) {
-  const you = needsPerson(t) && t.status === "running";
+  const you = waitsOn(t);
   const busy = running;
   const line = lineOf(t) || (t.status === "todo" ? "还没派出去" : "");
   // ⌘N's number while ⌘ is held, in the icon's place (as Code's rows; CodeRow numbers itself)
@@ -1210,9 +1247,37 @@ function TaskRow({
   // Its conversation has a pane: Code's own row with our line inside it (core CodeRow `below`), so the whole of it is
   // one item — hovered, clicked, right-clicked and dragged as one. The line used to be a box of ours under Code's
   // row, patched to look like part of it: the menu and the drag still only took on the title
-  if (pane) return <CodeRow pane={pane.pane} where={where} below={text} />;
+  // Code's row whether or not its conversation has a pane, and for a task with none yet (待办) too: one row for all,
+  // with Code's status and unread dots. Ours (below, for a Gerdr whose CodeRow takes a pane only) had neither, so a
+  // group lit green for a row that showed nothing (2026-12-01). group/task: the ▶ shows on hover
+  if (pane || rowLoose)
+    return (
+      <div className="group/task">
+        <CodeRow
+          pane={pane?.pane}
+          session={t.session}
+          where={where}
+          below={
+            action ? (
+              <span className="flex items-center gap-1">
+                <span className="min-w-0 flex-1">{text}</span>
+                {action}
+              </span>
+            ) : (
+              text
+            )
+          }
+          current={current}
+          label={t.title}
+          icon={agent && AgentIcon ? <AgentIcon agent={agent} className="size-3.5 shrink-0 max-md:size-4" /> : <span className="size-2 rounded-full bg-muted-foreground/40" />}
+          onPick={t.session ? undefined : onDetail}
+          menu={t.session ? undefined : menu}
+          drag={pane ? undefined : { type: TASK_MIME, data: t.id }}
+        />
+      </div>
+    );
   return (
-    // No pane (not handed out, or its conversation isn't open): a row of ours, the line included in the one block
+    // No pane (not handed out, or its conversation isn't open), in a Gerdr before CodeRow took those: a row of ours, the line included in the one block
     <RowMenu items={menu}>
       <div
         className={clsx(

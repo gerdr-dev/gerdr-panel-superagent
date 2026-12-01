@@ -17,7 +17,8 @@ export type CodeRowInfo = {
 };
 type Core = {
   CodeView?: (props: { sidebar?: ReactNode; list?: "add" | "replace" }) => ReactNode;
-  CodeRow?: (props: { pane: string; where?: ReactNode; below?: ReactNode; untitled?: string }) => ReactNode;
+  CodeRow?: (props: CodeRowProps) => ReactNode;
+  codeRowLoose?: boolean;
   useCodeRows?: (of?: "here" | "code") => CodeRowInfo[];
   newCodeTab?: (opts?: { cwd?: string }) => void;
   closeCodeDrawer?: () => void;
@@ -39,8 +40,27 @@ type Core = {
 const c = core as unknown as Core;
 
 export const CodeView = c.CodeView;
-/** Code's own row for a pane: the rows here look and behave as in Code (its menu, dragging, unread). */
+/**
+ * Code's own row, for every row of ours that is a conversation or a task: by its pane, by its conversation (`session`,
+ * pane or not) or, with no conversation, `label` / `icon` / `onPick` / `menu` / `drag`. One row for all of them, so
+ * they look and behave alike (status dot, unread, menu, ⌘ number); ours drawn beside Code's had none of the dots.
+ */
+export type CodeRowProps = {
+  pane?: string;
+  session?: string;
+  where?: ReactNode;
+  below?: ReactNode;
+  untitled?: string;
+  current?: boolean;
+  label?: string;
+  icon?: ReactNode;
+  onPick?: () => void;
+  menu?: () => CodeMenuItem[];
+  drag?: { type: string; data: string };
+};
 export const CodeRow = c.CodeRow!;
+/** CodeRow takes `session` and rows with no conversation. A Gerdr before 2026-12-01 takes a pane only: our own rows stand in for the rest. */
+export const rowLoose = !!c.codeRowLoose;
 /** "code": Code mode's panes rather than this panel's own (a Gerdr before 2026-11-26 has one layout and ignores it). */
 export const useCodeRows: (of?: "here" | "code") => CodeRowInfo[] = c.useCodeRows!;
 /** A place Code's rows can be dropped on (a group of ours). Without it (an older Gerdr): nothing lands, the buttons still move. */
