@@ -141,11 +141,6 @@ export const tools = {
       required: ["prompt"],
     },
   },
-  ready_for_review: {
-    description:
-      "You think the task can be accepted: the work is done, you wait on nothing (no wait_for open, no MR still to merge) and ask the user nothing. Call it as the very last thing of your turn, after your reply: it puts a card in this chat with buttons that move the task (移到待验收 / 已完成 / 进行中). It moves nothing by itself — only the user changes a task's status — and isn't needed when there is nothing to accept (you answered a question, you're still working).",
-    input: { type: "object", properties: { summary: { type: "string", description: "What can be accepted, in one line the user reads on the card (修好了 helora 获取租户配置为空，已在 US staging 日志上确认)" } } },
-  },
   my_task: {
     description: "Your task as the task panel sees it: the brief you were first given (brief), status, summary, artifacts, what you asked the user for (open or done, with what was handed back).",
     input: { type: "object", properties: {} },
@@ -501,20 +496,6 @@ function briefOf(t: Task) {
   if (!Object.keys(b).length) return undefined;
   b.note = "派活时的原话；之后在对话里改过的，以后来的为准。";
   return b;
-}
-
-/**
- * The worker thinks its task can be accepted (ready_for_review): a card in its chat whose buttons move the task
- * (ui/src/cards.tsx TaskReady → tasks.setStatus). Only the user moves tasks (DESIGN.md「状态只由用户改」); this just
- * puts the move where they are reading, at the moment the worker says it's done (the user, 2026-12-02).
- */
-export function ready_for_review(input: { summary?: string } | null, ctx: Ctx) {
-  const t = mine(load(ctx).store, ctx);
-  const summary = input?.summary?.trim();
-  return {
-    note: "卡片已经放在对话里，用户点了才会移动任务；这一轮到此结束，别再写长段。",
-    gerdrCard: { type: "task-ready", ref: `${t.id}:ready:${Date.now()}`, project: ctx.workspace.project, task: t.id, title: summary || undefined },
-  };
 }
 
 export async function new_task(input: { prompt: string; title?: string; repo?: string; agent?: string; model?: string; effort?: string }, ctx: Ctx) {
