@@ -637,21 +637,44 @@ export async function send_message(
 function outsideTarget(ctx: Ctx, t: Task, c: string, name?: string, via?: string) {
   const since = Date.now() - 30 * 86_400_000;
   const keys = conversationKeys(ctx, c, since);
-  for (const key of keys) {
-    const came = ctx.events.list({ key, since, limit: 50 }).filter((x) => x.reply && (!via || x.source === via));
-    const e = came[came.length - 1];
-    if (!e) continue;
+  const found = (e: GerdrEvent) => {
     const ce = compact(e);
     const where = placeOf({ ...ce, who: name || ce.who });
     const followed = threadsOf(t).some((x) => x.source === e.source && x.key === e.key);
     return { id: e.id, source: e.source, kind: e.kind, key: e.key, actor: e.actor, title: e.title, url: e.url, reply: e.reply, who: name || ce.who, where, followed, conversation: c };
+  };
+  for (const key of keys) {
+    const came = ctx.events.list({ key, since, limit: 50 }).filter((x) => x.reply && (!via || x.source === via));
+    const e = came[came.length - 1];
+    if (e) return found(e);
   }
-  const recent = ctx.events.list({ since, limit: 500 }).filter((x) => x.reply?.kind);
+  const recent = ctx.events.list({ since, limit: 1000 }).filter((x) => x.reply?.kind && (!via || x.source === via));
+  // A page link the worker has (a Meegle work item's): the newest message that came with that link answers there
+  // (a Meegle reply is a comment on the work item), whatever source it is
+  const web = /^https?:\/\//.test(c) ? c.replace(/[?#].*$/, "").replace(/\/$/, "") : "";
+  if (web) {
+    const hit = recent.filter((x) => x.url && x.url.replace(/[?#].*$/, "").replace(/\/$/, "") === web).pop();
+    if (hit) return found(hit);
+  }
   const kinds = new Map<string, string>();
-  for (const x of recent) kinds.set(x.source, x.reply!.kind);
+  for (const x of recent) {
+    // A link goes only to a source whose messages link to the same site: a work item's page must not reach the chat add-on
+    if (web && (!x.url || new URL(x.url).host !== new URL(web).host)) continue;
+    kinds.set(x.source, x.reply!.kind);
+  }
   if (via && !kinds.has(via)) throw new Error(`via「${via}」最近没有能回话的消息进来，发不了：能用的有 ${[...kinds.keys()].join("、") || "（没有）"}`);
-  const sources = via ? [via] : [...kinds.keys()];
-  if (!sources.length) throw new Error("没有能发消息的聊天插件（最近 30 天没有带回复地址的消息进来）：这条发不了，在回复里写给用户");
+  // Several sources can answer (a chat and a work-item tracker): only those keying their conversations the way `to`
+  // is written. An id like D09…/U0… (capitals and digits) is a chat's; a tracker keys space/123. Told by the shape,
+  // so the panel still names no source; via settles what this can't
+  const like = (k?: string) => /^[A-Z0-9]+$/.test((k ?? "").split("/")[0]);
+  const shaped = web ? [] : [...kinds.keys()].filter((src) => recent.some((x) => x.source === src && x.key && like(x.key) === like(c)));
+  const sources = via ? [via] : shaped.length ? shaped : [...kinds.keys()];
+  if (!sources.length)
+    throw new Error(
+      web
+        ? `没找到「${c}」：最近 30 天没有从这个网站来、能回话的消息。换成它对应的对话（私信 id、消息链接），或者在回复里写给用户`
+        : "没有能发消息的聊天插件（最近 30 天没有带回复地址的消息进来）：这条发不了，在回复里写给用户",
+    );
   if (sources.length > 1) throw new Error(`有几个聊天插件都能发（${sources.join("、")}），用 via 说走哪个`);
   const source = sources[0];
   // Keyed as the add-on keys that conversation when it can be told from `to` (a DM / channel id, a thread), so the
