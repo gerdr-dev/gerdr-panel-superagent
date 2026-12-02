@@ -1,9 +1,10 @@
 // What a worker says to the people in a chat its task follows (board.ts reply_message), when 设置 → 回话 is "review":
 // the words wait as a card in the worker's chat (ui/src/cards.tsx "task-outgoing") and on the task's card, and the user
-// sends them or lets them go. Unlike ask_human nothing waits on it: the worker carries on, and never hears which the
-// user chose (2026-11-16, the user: "无论点击是否，ai 都不用知道"). DESIGN.md「回话先过目」.
+// sends them or lets them go. Unlike ask_human nothing waits on it: the worker carries on without a turn of its own for
+// the user's choice, but hears it with its next message (sessions.note): not told, it went on saying "the draft still
+// waits for you" after the user had sent it (t461, 2026-12-02). DESIGN.md「回话先过目」.
 
-import { find, load, note, update } from "./_store";
+import { find, load, note, noticeAgent, update, type Outgoing, type Task } from "./_store";
 import { outgoingState } from "./_cardstate";
 
 function split(ref: string): [string, string] {
@@ -25,7 +26,7 @@ export function status(input: { ref: string }, ctx: Ctx) {
 
 /**
  * The user sends it: { ref, text? } (text: their own wording instead). Sent through the message's own reply address,
- * the same way for every source. The worker isn't told.
+ * the same way for every source. The worker hears it with its next message.
  */
 export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   const [task, id] = split(input?.ref);
@@ -38,20 +39,22 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
   ev.reply(o.to as any, text);
-  return update(ctx, (s) => {
+  const r = update(ctx, (s) => {
     const x = find(s, task);
     const y = x.outbox!.find((z) => z.id === id)!;
     Object.assign(y, { state: "sent", doneAt: Date.now(), ...(text !== o.text ? { text, edited: true } : {}) });
     note(x, `发给了 ${y.where}：${text}`);
     x.updatedAt = Date.now();
-    return { ref: input.ref, state: y.state };
+    return { t: x, o: y };
   });
+  tellWorker(ctx, r.t, r.o);
+  return { ref: input.ref, state: r.o.state };
 }
 
-/** The user lets it go: { ref }. Nothing is sent, nobody is told. */
+/** The user lets it go: { ref }. Nothing is sent; the worker hears it with its next message. */
 export function skip(input: { ref: string }, ctx: Ctx) {
   const [task, id] = split(input?.ref);
-  return update(ctx, (s) => {
+  const r = update(ctx, (s) => {
     const x = find(s, task);
     const y = x.outbox?.find((z) => z.id === id);
     if (!y) throw new Error(`${input.ref} 不在了`);
@@ -59,6 +62,22 @@ export function skip(input: { ref: string }, ctx: Ctx) {
     Object.assign(y, { state: "skipped", doneAt: Date.now() });
     note(x, `没发给 ${y.where}：${y.text}`);
     x.updatedAt = Date.now();
-    return { ref: input.ref, state: y.state };
+    return { t: x, o: y };
   });
+  tellWorker(ctx, r.t, r.o);
+  return { ref: input.ref, state: r.o.state };
+}
+
+/**
+ * Leaves the user's choice on a draft for its worker's next message, without starting a turn (the user's words:
+ * nothing should wait on it). `now`: a worker mid-turn hears it in that turn when its agent can take it.
+ */
+function tellWorker(ctx: Ctx, t: Task, o: Outgoing) {
+  if (!t.session || t.status === "dropped" || t.status === "done") return;
+  const sent = o.state === "sent";
+  const text = sent
+    ? `你写的待发送消息 ${o.id}（回给 ${o.where}），用户已经发出去了${o.edited ? "，发之前改过，实际发的是" : "，原样发的"}：\n${o.text}\n别再说它在等用户过目；对方的回话会照常转给你。`
+    : `你写的待发送消息 ${o.id}（回给 ${o.where}），用户选了不发，没有发出去：\n${o.text}`;
+  const fold = sent ? `你把 ${o.id} 发给了 ${o.where}` : `你没发 ${o.id}`;
+  noticeAgent(ctx, t.session, `outbox:${t.id}~${o.id}`, text, fold, true);
 }
