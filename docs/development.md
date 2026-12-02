@@ -7,6 +7,10 @@
 在单独的克隆里改（这个仓库），提交、推送；装了它的项目用 `gerdr panel update` 更新，你在 `user/` 里的数据和设置不受影响。
 不要在装好的面板目录里直接改代码：那是用的，不是改的。
 
+从 GitHub 装的这个面板跟着 Gerdr 更新：Gerdr 每个新版本第一次启动时，自动从 GitHub 拉一次这个仓库的 main（和 `gerdr panel update` 一样，用户的改动叠在上面）。
+所以推到 main 的东西，下一个 Gerdr 版本就会到所有人手里。用到只有新版 Gerdr 才有的东西（新的 ctx 调用、卡片字段、插件的新消息）时，
+把 `ui/ui.json` 的 `minGerdr` 改成那个 Gerdr 版本：比它旧的 Gerdr 不会把面板更新过去，等 Gerdr 升上来再更新（Gerdr 的 docs/dev/UPDATE.md「Official panels update with Gerdr」）。
+
 ---
 
 改列表和任务（`ui/src/components/CodeSection.tsx`、`local/tasks.ts` `board.ts` `waits.ts`）之前先读 `DESIGN.md`：为什么这么设计、哪些做法试过被否了。
