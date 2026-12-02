@@ -1681,9 +1681,13 @@ export async function answerQuestion(input: { id: string; q: string; value: stri
   return { ask: h, task: t.id, done: h.status === "done" };
 }
 
-/** Its worker, still there to be told (a conversation, the task not dropped or done). */
+/**
+ * Its worker, still there to be told: a conversation, the task not dropped. A done task counts: the user often goes on
+ * talking in its chat after marking it 已完成, the worker asks again, and an answer that wakes nobody left the card
+ * green with the agent idle (t345, 2026-12-02). complete / reanswer always woke a done task's worker; now all do.
+ */
 function worker(t: Task) {
-  return !!t.session && t.status !== "dropped" && t.status !== "done";
+  return !!t.session && t.status !== "dropped";
 }
 
 /** All of h's questions are answered or set aside: it's done, and the feed says what the user answered. */
