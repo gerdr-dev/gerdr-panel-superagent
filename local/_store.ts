@@ -70,7 +70,7 @@ export function askInput(input: any, allowed: string[]): any {
   if (!list.length || list.some((q) => !q)) {
     throw new Error(
       "ask_human 没收：questions 读不出来。问题写在 title，选项写在 options（字符串数组，每项一行，带上取舍）；" +
-        "几个决定就调几次 ask_human，还没答的会合在一起等用户。这次什么都没放到用户面前。",
+        "独立的决定分开调用 ask_human，需要一起回答的问题放在一次调用的 questions 数组里。这次什么都没放到用户面前。",
     );
   }
   if (list.length > 1) return { ...input, split: list };

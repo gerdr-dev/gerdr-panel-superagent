@@ -43,7 +43,7 @@ const STEP = {
       type: "array",
       items: { type: "object" },
       description:
-        "Also accepted, in the shape of your own AskUserQuestion: [{ title (or question), options: [{ label, description }], multiSelect }], one or several — each becomes its own question, shown together. title + options is the plain way for one decision.",
+        "For a worker that needs several answers together: [{ title (or question), options, multiSelect }]. Omit options for a written answer. The questions appear together in one card. Ask for independent decisions in separate calls with title + options.",
     },
     replaces: {
       type: "array",
@@ -73,7 +73,7 @@ const STEP = {
 export const tools = {
   ask_human: {
     description:
-      "Put something on the user's task panel that needs them: a step only they can do (give steps), or a decision (give options). It shows in this chat as a card with everything you put in it (the title, steps / options, what to hand back), answerable right there, and on their task panel: don't write the question or the steps again in your reply — a line on why you're asking is enough. Their answer / 'done' comes to you as a message, maybe days later. Decisions and values asked while earlier ones are unanswered go in one item: you get all the answers together once every one is answered. cancel_human takes one back. The user may also ignore it (an ✕ on the card, usually because it went moot): you're told at the start of your next turn, and nothing waits on it any more. When and how to ask: the superagent-panel skill, references/human.md and task.md. The secretary uses it too, for anything it asks the user (a decision, a confirmation, a value, a step): its question shows as a card in its own chat and lights the 秘书 button until answered or closed.",
+      "Put something on the user's task panel that needs them: a step only they can do (give steps), or a decision (give options). It shows in this chat as a card with everything you put in it (the title, steps / options, what to hand back), answerable right there, and on their task panel: don't write the question or the steps again in your reply — a line on why you're asking is enough. Their answer / 'done' comes to you as a message, maybe days later. Each call is answered independently. A worker can pass several questions in one questions array when it needs their answers together before proceeding. cancel_human takes one back. The user may also ignore it (an ✕ on the card, usually because it went moot): you're told at the start of your next turn, and nothing waits on it any more. When and how to ask: the superagent-panel skill, references/human.md and task.md. The secretary uses it too, for anything it asks the user (a decision, a confirmation, a value, a step): its question shows as a card in its own chat and lights the 秘书 button until answered or closed.",
     input: STEP,
   },
   cancel_human: {
@@ -216,32 +216,17 @@ export async function closeSessions(ctx: Ctx, ids: string[]) {
   for (const id of ids) if ((ctx.sessions as any).close) await (ctx.sessions as any).close(id).catch(() => {});
 }
 
-/**
- * What ask_human puts on the task: a decision or a value joins the open questions ask (the worker can't go on until
- * the user answered them all: "反正都要我一次性做完了才继续"); a step to do (sign in, a secret) is an ask of its own.
- * Earlier asks stay: the worker takes back what's moot itself (cancel_human, replaces).
- */
+/** Each call creates its own ask. Questions share an ask only when passed together in that call. */
 function addAsk(s: Store, t: Task, h: any): Ask {
   if (h.handBack?.kind === "choice" || h.handBack?.kind === "value") {
-    const q: Omit<Question, "id"> = {
+    return newQuestionAsk(s, t, [{
       title: String(h.title || "要你决定"),
       kind: h.handBack.kind,
       options: h.handBack.kind === "choice" ? h.handBack.options : undefined,
       multi: h.handBack.kind === "choice" ? h.handBack.multi : undefined,
       label: h.handBack.kind === "value" ? h.handBack.label : undefined,
       steps: h.steps ? String(h.steps) : undefined,
-      // When it was asked: the ask sits in the feed at its newest open question, not where the first one was
-      at: Date.now(),
-    };
-    const open = open_(t).find((x) => x.handBack.kind === "questions");
-    if (open) {
-      const qs = open.questions ?? [];
-      qs.push({ ...q, id: String(qs.length + 1) });
-      Object.assign(open, { questions: qs, title: `${t.title}：${qs.filter((x) => !x.dropped).length} 个问题要你定`, updatedAt: Date.now() });
-      return open;
-    }
-    // A decision can wait: it sits under 等你 without a warning mark
-    return newAsk(s, t, { title: q.title, handBack: { kind: "questions" }, questions: [{ ...q, id: "1" }], urgent: false });
+    }]);
   }
   return newAsk(s, t, {
     expiresAt: Number(h.expires) > 0 ? Date.now() + Number(h.expires) * 60_000 : undefined,
@@ -251,6 +236,16 @@ function addAsk(s: Store, t: Task, h: any): Ask {
     verify: h.verify ? String(h.verify) : undefined,
     minutes: Number(h.minutes) || undefined,
     urgent: true, // it's holding up a worker
+  });
+}
+
+function newQuestionAsk(s: Store, t: Task, questions: Omit<Question, "id" | "at">[]): Ask {
+  const at = Date.now();
+  return newAsk(s, t, {
+    title: questions.length === 1 ? questions[0].title : `${t.title}：${questions.length} 个问题要你定`,
+    handBack: { kind: "questions" },
+    questions: questions.map((q, i) => ({ ...q, id: String(i + 1), at })),
+    urgent: false,
   });
 }
 
@@ -284,13 +279,9 @@ export function ask_human(input: any, ctx: Ctx) {
     const last = root?.activity?.[root.activity.length - 1];
     if (reviewed && last?.kind === "review" && last.by === t.id) Object.assign(last, { kind: "progress", text: last.text.replace(/^有结论了，等你看：?/, "") || "有结论了" });
     Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
-    if (h.handBack.kind === "questions") {
-      // Joined an ask that still has earlier questions open: say which, so the moot ones are taken back now
-      const earlier = (h.questions ?? []).filter((q) => !q.dropped && q.answer == null).slice(0, -1);
-      const card = { ...questionCard(h, ctx), note: SHOWN };
-      return earlier.length
-        ? { ...card, stillOpen: earlier.map((q) => `${h.id}#${q.id}「${q.title}」`), note: `这个问题和还没答的 ${earlier.map((q) => `${h.id}#${q.id}`).join("、")} 在一起等用户。哪个已经不用答了，现在就 cancel_human 它` }
-        : card;
+    if (h.questions) {
+      const gerdrCard = questionCard(h, ctx, h.questions[0]);
+      return { id: gerdrCard.ref, note: SHOWN, gerdrCard };
     }
     if (decision) h.urgent = false; // a decision can wait: no warning mark, it just sits under 等你
     // gerdrCard: Gerdr draws this result as a card in the chat, so the user sees the step where they are too
@@ -446,9 +437,6 @@ export function staleAsks(s: Store, t: Task) {
   );
 }
 
-/** Told with each question: its id is for the tools, the board doesn't show it. */
-const noIds = "编号只给工具用，任务面板上不显示：跟用户提起时说问题本身，别写 aN / aN#1。";
-
 export function my_task(input: unknown, ctx: Ctx) {
   const { store } = load(ctx);
   const t = mine(store, ctx);
@@ -523,53 +511,39 @@ export async function hand_back(input: { event: string; reason: string }, ctx: C
 }
 
 /**
- * The chat card for the question just asked (one of an item's several, "t5#2"): answered in place through
- * tasks.answerQuestion, like the board. ref is the question, so the drawer's jump and the card's state are per question.
- */
-/**
- * Several questions in one ask_human (a `questions` array, askInput): each joins the task's open questions ask, as
- * one call each would, and the chat gets one card holding a card per question (task-steps, ui/src/cards.tsx): a tool
- * result carries one card, and showing only the last would hide the rest from the chat.
+ * Several questions in one ask_human (a `questions` array, askInput) form a new group. The chat renders them
+ * together in one tool result (task-steps, ui/src/cards.tsx).
  */
 function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx) {
   const decide = opens(ctx, "decide", t.repo);
   if (decide && list.some((q) => optionTexts(q.options).length))
     throw new Error("ask_human 没收：当前策略让你自己定这类决定，要一个一个来：每个问题调一次 ask_human（title + options），按返回的说明带上 pick 和 why。这次什么都没放到用户面前。");
-  let h: Ask | undefined;
-  const refs: string[] = [];
-  for (const q of list) {
+  const h = newQuestionAsk(s, t, list.map((q) => {
     const options = optionTexts(q.options);
-    const handBack = options.length ? { kind: "choice", options, multi: q.multi === true || undefined, label: "你的决定" } : { kind: "value", label: q.label };
-    h = addAsk(s, t, { title: q.title, steps: q.steps, handBack });
-    refs.push(`${h.id}#${h.questions![h.questions!.length - 1].id}`);
-  }
+    return options.length
+      ? { title: q.title, steps: q.steps, kind: "choice", options, multi: q.multi === true || undefined, label: "你的决定" }
+      : { title: q.title, steps: q.steps, kind: "value", label: q.label };
+  }));
   Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
-  const cards = refs.map((ref) => questionCard(h!, ctx, ref.split("#")[1]).gerdrCard);
+  const cards = h.questions!.map((q) => questionCard(h, ctx, q));
   return {
-    id: refs.join(","),
-    note: `${list.length} 个问题都放到了用户任务面板的「等你」里（${h!.id}），都答完你会一次收到全部答案。${SHOWN}`,
-    gerdrCard: { type: "task-steps", ref: h!.id, project: ctx.workspace.project, title: cards.map((c) => c.title).join(" / "), steps: cards },
+    id: cards.map((c) => c.ref).join(","),
+    note: `${cards.length} 个问题放在同一组（${h.id}），都答完你会一次收到答案。${SHOWN}`,
+    gerdrCard: { type: "task-steps", ref: h.id, project: ctx.workspace.project, title: cards.map((c) => c.title).join(" / "), steps: cards },
   };
 }
 
-function questionCard(h: Ask, ctx: Ctx, qid?: string) {
-  const qs = (h.questions ?? []).filter((x) => !x.dropped);
-  const q = (qid && qs.find((x) => x.id === qid)) || qs[qs.length - 1];
-  const ref = `${h.id}#${q.id}`;
-  const choice = q.kind === "choice";
+/** Each question has its own card reference for answering and jumping from 等你. */
+function questionCard(h: Ask, ctx: Ctx, q: Question) {
   return {
-    id: ref,
-    note: qs.length > 1 ? `和你前面问的 ${qs.length - 1} 个放在同一项 ${h.id} 里；用户都答完，你会一次收到全部答案。${noIds}` : `已放到用户任务面板的「等你」里（${h.id}）；再问的会并进同一项，都答完你一次收到全部答案。${noIds}`,
-    gerdrCard: {
-      type: "task-step",
-      ref,
-      project: ctx.workspace.project,
-      kicker: `等你`,
-      title: q.title,
-      body: [q.steps, !choice && q.label ? `要交回：${q.label}` : ""].filter(Boolean).join("\n\n") || undefined,
-      tone: "info",
-      choose: { project: ctx.workspace.project, fn: "tasks.answerQuestion", input: { id: h.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true },
-    },
+    type: "task-step",
+    ref: `${h.id}#${q.id}`,
+    project: ctx.workspace.project,
+    kicker: "等你",
+    title: q.title,
+    body: [q.steps, q.kind === "value" && q.label ? `要交回：${q.label}` : ""].filter(Boolean).join("\n\n") || undefined,
+    tone: "info",
+    choose: { project: ctx.workspace.project, fn: "tasks.answerQuestion", input: { id: h.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true },
   };
 }
 
