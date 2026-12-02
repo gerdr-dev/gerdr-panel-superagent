@@ -433,7 +433,7 @@ worker 最新的总结、产物都在需求详情里，老任务没有活动，�
 
 ## 回话先过目（2026-11-16）
 
-worker 回那段对话里的人（任务从 Slack 私信、thread 来的），只用一个工具 `reply_message`（`local/board.ts`），
+worker 回那段对话里的人（任务从 Slack 私信、thread 来的），只用一个工具 `send_message`（`local/board.ts`，2026-12-02 前叫 `reply_message`），
 说明里写死「只能用它，别用别的命令行工具或 API 自己发」。发不发看当前策略的「以我的名义发消息」（Let it go；原来是「设置 → worker 回话」`replies`）：
 
 - `review`（默认）：话先放进任务的 `outbox`（`local/_outbox.ts`），worker 的对话里出一张「待发送」卡片
@@ -447,8 +447,18 @@ worker 回那段对话里的人（任务从 Slack 私信、thread 来的），�
 - 转给 worker 的后续消息（`_main.ts` `followUp`）末尾列出同一段对话里还没发的草稿（编号 oN），用户本人先说过话时点明，
   让它判断哪条过时；`my_task` 也带 `outbox`。
 - `drop_reply`（`board.ts`）撤一条，记成 `withdrawn` 带原因，卡片变成划掉的「worker 撤回了 · 过时了，没发：原因」；
-  `reply_message` 的 `replaces` 一步撤旧写新；写新草稿时同一段对话里还有旧的，工具结果提醒它撤。
+  `send_message` 的 `replaces` 一步撤旧写新；写新草稿时同一段对话里还有旧的，工具结果提醒它撤。
 - 不自动撤：用户在那里说话不一定让草稿过时（可能在说别的），要读过才知道，交给 worker。
+
+**找别的人也走它**（2026-12-02，t345）：worker 找任务对话以外的同事（请人审批、催 review）原来用自己的 Slack 命令行，
+对话里只是一条 bash 调用，用户看不出发了什么，任务上也没记录。`reply_message` 改名 `send_message`，加 `to`：
+- `to` 是私信 / 成员 / 频道 id、消息链接或事件 id，和 `wait_for` 的 `conversation` 同一套写法（`_waits.ts` `conversationKeys`）。
+  最近有消息从那段对话进来，就走那条消息自己的回复地址；没有（第一次私信某人），就发给最近带回复地址的那个来源的发送 kind，
+  `data.to` 原样交给插件去认（slack-me 0.6 认这些写法，成员 id 先 `conversations.open`）。面板不写死来源，几个来源都能发时要 `via`。
+- 发给别人默认直接发，对话里一张「发出去了」卡片（`task-event` kind `reply`，整段话都显示，不再是一行）：用户原话「不是一个让我点的卡片，
+  只是一个发送了的提示」。worker 带 `delivery: "review"`、或对方在策略的「仍要你过目的人」里，才是待发送卡片。
+- 「任务自己的对话」只算任务来的那段（`origin`）：它因为 `wait_for` 跟着的同事私信也按「别人」算，催一句直接发。
+- 同一天 t462 的 worker 在 `my_task` 里看不到任务来的那段对话，说「没有关联原始对话」；`my_task` 现在带 `conversation`。
 
 **和 ask_human 不一样，不卡住任何东西**：任务不变黄、不进「等你」，worker 不等它。
 用户原话：「不和审批一样卡住整个流程……无论点击是否，ai 都不用知道（不需要回执）」。
@@ -484,14 +494,14 @@ worker 回那段对话里的人（任务从 Slack 私信、thread 来的），�
   - unsure：秘书的 `ask_human` 带选项时不出卡片，要它自己定、带 `pick` 再调一次，记进日志。
   - decide：worker 的 `ask_human` 带选项同样不出卡片；带了 `pick` 就记在任务的 `decided` 上、动态里一行、对话里一张「按策略替你定了」卡片，
     用户回来能看、能推翻。只有本人能做的步骤（登录、2FA）照常是卡片。
-  - message：`reply_message` 直接发；`confirm` 匹配上（成员 id、对话 id、显示名、链接）就还是待发送卡片。
+  - message：`send_message` 回任务来的那段对话时直接发；`confirm` 匹配上（成员 id、对话 id、显示名、链接）就还是待发送卡片。
 - **agent 怎么知道**：秘书的每条消息开头带 [Let it go] 一段（`toMain`；整段每套策略只给一次，之后一行），只在这套放开了它的环节或有说明时才带；
   worker 看 `my_task.letgo`，工具说明里叫它在问用户、以用户的名义发消息之前看一眼。机制写在 `references/letgo.md`，怎么判断是每套策略自己的说明。
 - **留痕和简报**：没问用户就做了的（直接派、替他定、直接发）都记进日志（`logDone`）；`schedules/letgo.json` 每 5 分钟 `letgo.tick`，
   策略换了而日志不空，就交给秘书写简报（[策略换了]）。
 - 被否掉的做法：一个「无人值守」开关（太粗）；固定两档「部分 / 全放行」；全局的「总要过目的人」、全局的说明和权限模式；
   「平时」一列加上放行策略叠加（放行只能更松，表达不了「下班后什么都不放」）；全局时间表挑策略（时间是策略自己的属性）。
-- 已知的漏洞：worker 用自己的命令行工具（不是 `reply_message`）给人发消息，面板拦不住，只能靠 letgo.md 里写的规矩。
+- 已知的漏洞：worker 用自己的命令行工具（不是 `send_message`）给人发消息，面板拦不住，只能靠 task.md / letgo.md 里写的规矩。
 
 ## 秘书
 

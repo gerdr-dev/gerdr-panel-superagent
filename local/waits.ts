@@ -23,7 +23,7 @@
 // the colleague it was waiting on; the user wants the agent to cancel, not the board to guess.
 
 import { activity, going, load, memberName, members, note, noticeAgent, reqOf, teamOf, update, type Task } from "./_store";
-import { endGroups, isOutside, mrConversation, open, outsideGroups, waitOn, wakeItem, wakeText, type Wait, type WakeOn } from "./_waits";
+import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGroups, waitOn, wakeItem, wakeText, type Wait, type WakeOn } from "./_waits";
 
 const sessionTitle = (w: Wait) => w.what.replace(/^它派出的「(.*?)」.*$/, "$1");
 import { cutLine, wake } from "./_wake";
@@ -105,19 +105,7 @@ function resolve(ctx: Ctx, conv: string): { source: string; key: string; where: 
   // all of it), its top level by its id only for a while after you spoke there. So a bare C… id rarely matches: 2026-11-23 a
   // worker gave one for the thread it was @-mentioned in and was told the channel didn't exist. A message link or the
   // event's id names the thread itself.
-  const keys: string[] = [c];
-  const link = /\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})/.exec(c);
-  const evId = /^[\w-]+:([A-Z0-9]+):(\d+\.\d+)$/.exec(c);
-  if (link) {
-    const thread = /[?&]thread_ts=(\d+\.\d+)/.exec(c)?.[1];
-    const ts = `${link[2]}.${link[3]}`;
-    if (thread) keys.push(`${link[1]}/${thread}`);
-    keys.push(`${link[1]}/${ts}`, link[1]);
-  } else if (evId) {
-    const hit = ctx.events.list({ key: `${evId[1]}*`, since, limit: 1000 }).find((e) => e.id === c);
-    if (hit?.key) keys.push(hit.key);
-    keys.push(`${evId[1]}/${evId[2]}`, evId[1]);
-  } else if (/\/archives\/([A-Z0-9]+)/.test(c)) keys.push(/\/archives\/([A-Z0-9]+)/.exec(c)![1]);
+  const keys = conversationKeys(ctx, c, since);
   for (const key of keys) {
     // The source comes from a message that came in there (it has a reply address), not from the newest event with the
     // key: ctx.events.reply keeps the key, so a draft the user sent from the outbox is an event there too, under this

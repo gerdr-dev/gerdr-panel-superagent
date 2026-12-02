@@ -1,4 +1,4 @@
-// What a worker says to the people in a chat its task follows (board.ts reply_message), when 设置 → 回话 is "review":
+// What a worker says to the people in a chat its task follows (board.ts send_message), when 设置 → 回话 is "review":
 // the words wait as a card in the worker's chat (ui/src/cards.tsx "task-outgoing") and on the task's card, and the user
 // sends them or lets them go. Unlike ask_human nothing waits on it: the worker carries on without a turn of its own for
 // the user's choice, but hears it with its next message (sessions.note): not told, it went on saying "the draft still

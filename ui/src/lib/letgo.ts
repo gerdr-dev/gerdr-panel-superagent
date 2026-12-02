@@ -19,7 +19,7 @@ export type Gate =
   | "unsure"
   /** A worker's decision (ask_human with options): it picks, the pick is recorded, nobody is asked. */
   | "decide"
-  /** What a worker writes as the user (reply_message): sent at once, not a card for the user to send. */
+  /** What a worker writes as the user (send_message): sent at once, not a card for the user to send. */
   | "message";
 
 export const GATES: Gate[] = ["inbox", "unsure", "decide", "message"];

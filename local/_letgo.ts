@@ -3,7 +3,7 @@
 // - inbox:   superagent.ts accept (sent out instead of a 待办 card)
 // - unsure:  _secask.ts secAsk (the secretary's decision isn't asked) and the line on its messages (_main.ts toMain)
 // - decide:  board.ts ask_human (the worker's pick stands, recorded on the task)
-// - message: board.ts reply_message (sent instead of a card, except to the policy's `confirm` people)
+// - message: board.ts send_message (sent instead of a card, except to the policy's `confirm` people)
 // - mode:    tasks.ts workerOf (the permission mode a worker starts in)
 // Several policies may be in effect at once, each over its repositories: for work in a repository, the first in effect
 // holding there decides (policyFor). Where none does, nothing is let go. How the agents should judge is that policy's

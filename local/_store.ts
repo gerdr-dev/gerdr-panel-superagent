@@ -191,7 +191,7 @@ export type Task = {
    */
   assigned?: { state: "ask" | "agreed" | "delivered" | "done"; by?: string; how?: "agent" | "self"; agent?: string; repos?: string[]; share?: "" | "view" | "talk"; draft?: string; shareDir?: string; unattended?: boolean };
   /**
-   * What its worker wrote to the people in a conversation it follows (board.ts reply_message) while 设置 → 回话 is
+   * What its worker wrote to the people in a conversation it follows (board.ts send_message) while 设置 → 回话 is
    * "review": each waits as a card for the user to send or not (local/outbox.ts). The worker never hears which.
    */
   outbox?: Outgoing[];

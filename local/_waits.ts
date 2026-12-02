@@ -291,3 +291,27 @@ export function wakeText(w: Wait): string {
       return `队友 ${w.where ?? w.item} 发来消息就叫醒它`;
   }
 }
+
+/**
+ * The event keys a conversation a worker names may go by, most specific first: a Slack message link, an event id
+ * (slack-me:C0…:<ts>, a thread), a key or a DM / channel id as it is. Slack (slack-me) keys a DM, group DM or small
+ * channel by its id and its threads as <channel>/<thread ts>; a big channel by thread, its top level by its id only for a
+ * while after the user spoke there — so a bare C… id rarely matches, and a link or event id names the thread itself
+ * (2026-11-23). Used by wait_for (waits.ts resolve) and send_message (board.ts), which take the same names.
+ */
+export function conversationKeys(ctx: Ctx, c: string, since: number): string[] {
+  const keys: string[] = [c];
+  const link = /\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})/.exec(c);
+  const evId = /^[\w-]+:([A-Z0-9]+):(\d+\.\d+)$/.exec(c);
+  if (link) {
+    const thread = /[?&]thread_ts=(\d+\.\d+)/.exec(c)?.[1];
+    const ts = `${link[2]}.${link[3]}`;
+    if (thread) keys.push(`${link[1]}/${thread}`);
+    keys.push(`${link[1]}/${ts}`, link[1]);
+  } else if (evId) {
+    const hit = ctx.events.list({ key: `${evId[1]}*`, since, limit: 1000 }).find((e) => e.id === c);
+    if (hit?.key) keys.push(hit.key);
+    keys.push(`${evId[1]}/${evId[2]}`, evId[1]);
+  } else if (/\/archives\/([A-Z0-9]+)/.test(c)) keys.push(/\/archives\/([A-Z0-9]+)/.exec(c)![1]);
+  return keys;
+}

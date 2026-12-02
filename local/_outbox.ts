@@ -31,7 +31,7 @@ export function draftLines(l: Outgoing[]): string {
 }
 
 /**
- * The worker takes back a draft the user hasn't chosen on yet (board.ts drop_reply, reply_message replaces): the
+ * The worker takes back a draft the user hasn't chosen on yet (board.ts drop_reply, send_message replaces): the
  * conversation moved on (the user answered there themselves, the other side asked something else) and it no longer
  * fits. The card shows it struck through with the reason.
  */

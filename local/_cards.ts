@@ -35,7 +35,7 @@ const LOUD: Record<EventKind, "card" | "line"> = {
   handBack: "line",
   remember: "line",
   message: "card",
-  reply: "line",
+  reply: "card",
   decided: "card",
 };
 

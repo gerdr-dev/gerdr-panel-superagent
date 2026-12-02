@@ -338,7 +338,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
   const drafts = t0 && e.reply ? pendingFor(t0, e) : [];
   const stale = drafts.length
     ? `\n\n你之前写给这段对话、还在等用户发的草稿：\n${draftLines(drafts)}\n` +
-      `${mine ? "用户本人已经在那里说过话了，" : ""}看看它们还对不对：已经过时（用户自己答过了、对方问的已经变了）就 drop_reply 撤掉；要换个说法就 reply_message 带 replaces。`
+      `${mine ? "用户本人已经在那里说过话了，" : ""}看看它们还对不对：已经过时（用户自己答过了、对方问的已经变了）就 drop_reply 撤掉；要换个说法就 send_message 带 replaces。`
     : "";
   return wake(ctx, id, {
     how: e.reply ? `${by || "有人"}回复了` : e.title || `${e.source}/${e.kind}`,
