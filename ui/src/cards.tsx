@@ -290,7 +290,7 @@ function TaskTakenBack({ card }: CardProps) {
 registerCard("task-taken-back", TaskTakenBack);
 
 /** What a worker's tool changed on the board (local/_cards.ts eventCard). */
-type Event = { kind?: string; level?: "card" | "line"; kicker?: string; title?: string; body?: string; links?: { label?: string; url: string }[] };
+type Event = { kind?: string; level?: "card" | "line"; kicker?: string; title?: string; body?: string; links?: { label?: string; url: string }[]; /** unix ms, when it happened */ at?: number };
 
 const EVENT_ICON: Record<string, typeof Activity> = {
   reply: Send,
@@ -337,7 +337,21 @@ function TaskEvent({ card }: CardProps) {
         <Icon className={`size-3.5 shrink-0 ${ICON_TONE[kind] ?? ""}`} />
         <span>{e.kicker}</span>
       </div>
-      {e.title && <p className="mt-1 whitespace-pre-wrap text-[13px]">{e.title}</p>}
+      {e.title &&
+        (kind === "reply" ? (
+          // A message the worker sent itself: drawn like a draft card the user sent (TaskOutgoing), its words in the
+          // same frame and the time in the buttons' row, so the two read as one thing (2026-12-02)
+          <>
+            <div className="mt-1.5 rounded-md border bg-background px-2 py-1.5 leading-relaxed text-muted-foreground">
+              <Md chat>{replyMd(e.title, /slack/i.test(e.kicker ?? ""))}</Md>
+            </div>
+            <div className="mt-1.5 flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
+              {e.at && <span className="ml-auto shrink-0">{new Date(e.at).toTimeString().slice(0, 5)}</span>}
+            </div>
+          </>
+        ) : (
+          <p className="mt-1 whitespace-pre-wrap text-[13px]">{e.title}</p>
+        ))}
       {e.body && <p className="mt-1 whitespace-pre-wrap text-[12px] text-muted-foreground">{e.body}</p>}
       {e.links && (
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
@@ -565,8 +579,8 @@ function TaskOutgoing({ card }: CardProps) {
       ? "这条待发送的消息不在了"
       : sent
         ? st!.edited
-          ? "改过后发了"
-          : "已发送"
+          ? "改过后发给"
+          : "已发送给"
         : st!.state === "withdrawn"
           ? "worker 撤回了"
           : "没发";
@@ -574,10 +588,7 @@ function TaskOutgoing({ card }: CardProps) {
     <div className={`my-1.5 space-y-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${edge}`}>
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         {!over ? <MessageSquare className="size-3.5 shrink-0 text-warn" /> : sent ? <Send className="size-3.5 shrink-0 text-ok" /> : <Undo2 className="size-3.5 shrink-0" />}
-        <span className="min-w-0 truncate">
-          {head} · 回给 {where}
-          {c.task ? ` · ${c.task}` : ""}
-        </span>
+        <span className="min-w-0 truncate">{!over ? `${head} · 回给 ${where}${c.task ? ` · ${c.task}` : ""}` : sent ? `${head} ${where}` : `${head} · ${where}`}</span>
       </div>
       {!over ? (
         <textarea
@@ -604,7 +615,8 @@ function TaskOutgoing({ card }: CardProps) {
       {over ? (
         // The buttons' row, at their height (py-1 and a border, as the buttons have): where it ended instead
         <div className="flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
-          <span className={sent ? "text-ok" : ""}>{st!.state === "missing" ? "找不到了" : sent ? `发给了 ${where}` : st!.state === "withdrawn" ? `过时了，没发：${st!.reason ?? ""}` : `没发给 ${where}`}</span>
+          {/* Who it went to is in the heading now, as on a message the worker sent itself (TaskEvent "reply") */}
+          <span>{st!.state === "missing" ? "找不到了" : sent ? "" : st!.state === "withdrawn" ? `过时了，没发：${st!.reason ?? ""}` : `没发给 ${where}`}</span>
           {st!.doneAt && <span className="ml-auto shrink-0">{new Date(st!.doneAt).toTimeString().slice(0, 5)}</span>}
         </div>
       ) : (

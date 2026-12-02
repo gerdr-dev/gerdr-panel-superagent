@@ -46,6 +46,7 @@ export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, t
     project: ctx.workspace.project,
     task,
     kind,
+    at: Date.now(),
     level: LOUD[kind],
     kicker: more?.kicker ?? (task ? `${KICKER[kind]} · ${task}` : KICKER[kind]),
     title,
