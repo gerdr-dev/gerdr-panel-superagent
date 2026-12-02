@@ -31,9 +31,10 @@ export function optionTexts(options: unknown): string[] {
  * array (even JSON-encoded as a string) holding the options, which isn't in the schema. Dropping it silently turned a
  * three-way decision into a card with only 做完了, and the result still told the worker the card showed what it wrote
  * (t442, 2026-12-02). So one such question becomes title + options; several, or one that can't be read, is refused
- * so the worker asks again the right way.
+ * so the worker asks again the right way. Any other key outside the schema (`allowed`) is refused the same way: a
+ * shape we don't know yet must fail loudly and be retried, never draw a card that isn't what the worker asked.
  */
-export function askInput(input: any): any {
+export function askInput(input: any, allowed: string[]): any {
   const parse = (v: unknown) => {
     if (typeof v !== "string") return v;
     try {
@@ -44,6 +45,14 @@ export function askInput(input: any): any {
   };
   input = { ...(input ?? {}) };
   if (typeof input.options === "string") input.options = parse(input.options);
+  const unknown = Object.keys(input).filter((k) => k !== "questions" && !allowed.includes(k) && input[k] != null);
+  const kind = input.handBack?.kind;
+  if (unknown.length || (kind != null && !["none", "value", "secret"].includes(kind))) {
+    throw new Error(
+      `ask_human 没收：${unknown.length ? `不认识的参数 ${unknown.join("、")}` : `handBack.kind 只能是 none / value / secret，不是 ${kind}（要用户选就用 options）`}。` +
+        `能用的参数：${allowed.join("、")}。问题写在 title，要用户选的写在 options（字符串数组）。改好再调一次，这次什么都没放到用户面前。`,
+    );
+  }
   if (input.questions == null) return input;
   let qs = parse(input.questions);
   if (qs && !Array.isArray(qs) && typeof qs === "object") qs = [qs];

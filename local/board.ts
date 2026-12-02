@@ -254,7 +254,7 @@ const SHOWN = "这一项已经作为卡片显示在这个对话里，内容和�
 export function ask_human(input: any, ctx: Ctx) {
   // The secretary has no task: its questions are its own (_secask.ts), counted on the 秘书 button
   // …and its chat conversations (_chats.ts): the same secretary
-  input = askInput(input);
+  input = askInput(input, Object.keys(STEP.properties));
   if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secAsk(input, ctx);
   return update(ctx, (s) => {
     const t = mine(s, ctx);
