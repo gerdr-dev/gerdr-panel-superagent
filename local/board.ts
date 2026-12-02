@@ -168,8 +168,9 @@ export function instructions(input: unknown, ctx: Ctx) {
     `and messages may go without them looking first. Before asking them or writing to someone as them, my_task's ` +
     `letgo says what holds right now (absent: nothing is let go, ask as usual); ask_human and reply_message follow it by themselves.` +
     (t.origin?.reply && !t.assigned
-      ? ` It came from a chat (${t.origin.source}): to write to the people there, use reply_message, never another ` +
-        `tool. If no policy applies, use delivery: send when the user explicitly tells you to send that message to that recipient. Otherwise use review to show a draft and carry on without waiting. An applicable policy takes precedence.`
+      ? ` It came from a chat (${placeOf(t.origin as any)}${t.origin.url ? ` ${t.origin.url}` : ""}; my_task's conversation): ` +
+        `this task IS linked to it, even when the brief doesn't say so. To write to the people there, use reply_message, never another ` +
+        `tool (it puts an editable 发送 / 不发 card before the user, or sends). If no policy applies, use delivery: send when the user explicitly tells you to send that message to that recipient. Otherwise use review to show a draft and carry on without waiting. An applicable policy takes precedence.`
       : "") +
     (t.assigned
       ? ` ${t.assigned.by ?? "Someone"} asked the user for this task (through ${t.origin?.source ?? "another panel"}): they ` +
@@ -440,6 +441,19 @@ export function my_task(input: unknown, ctx: Ctx) {
     // changed it; the latest words win.
     brief: briefOf(t),
     ...(t.assigned ? { requestedBy: t.assigned.by ?? t.origin?.source, requestState: t.assigned.state, deliveryDraft: t.assigned.draft, shareDir: t.assigned.shareDir } : {}),
+    // The chat it came from, which reply_message answers. Shown here, not only in the system prompt: t462's worker
+    // (2026-12-02) found nothing about it in my_task, told the user "这个任务没有关联原始对话", and sent the result with
+    // another Slack tool instead (no card for the user, nothing on the task)
+    ...(t.origin?.reply && !t.assigned
+      ? {
+          conversation: {
+            from: placeOf(t.origin as any),
+            message: t.origin.title,
+            url: t.origin.url,
+            how: "回这里的人只用 reply_message（不带 event 就是回这条）：默认在用户这边出一张能改字的「发送 / 不发」卡片，用户明确让你发给这个人时带 delivery: send 直接发。别用别的命令行工具或 API 发到这段对话。",
+          },
+        }
+      : {}),
     // id: what cancel_wait / wait_for replaces take (one wait_for's items share what and since)
     waits: open(t).map((w) => ({ id: w.id, kind: w.kind, what: w.what, since: new Date(w.since).toISOString() })),
     artifacts: t.links ?? [],
