@@ -1,4 +1,4 @@
-// Where each of a task's chat cards stands (ui/src/cards.tsx: task-outgoing, task-step, task-wait), worked out from the
+// Where each of a task's chat cards stands (ui/src/cards.tsx: task-outgoing, task-step, task-wait, task-ready), worked out from the
 // task alone. The cards' own status calls (outbox.status, tasks.status, waits.status) answer with these, and
 // tasks.list hands them all out with the board, so a card drawn while the board is loaded starts from its real state
 // instead of drawing "still open" and collapsing a moment later — a flash on every switch (2026-11-19).
@@ -48,7 +48,7 @@ export function waitsState(t: Task, ws: Wait[]) {
 
 /**
  * Every card state of t, keyed the way ui/src/cards.tsx looks them up: out:<task>~<o>, step:<ask>[#q],
- * wait:<task>:<since> (one wait_for's waits share their since: _waits.ts waitOn).
+ * wait:<task>:<since> (one wait_for's waits share their since: _waits.ts waitOn), task:<task> (its column).
  */
 export function cardStates(t: Task): Record<string, unknown> {
   // Sent with every board poll, so without what the card already has: the words unless the user changed them, the
@@ -66,6 +66,8 @@ export function cardStates(t: Task): Record<string, unknown> {
     out[`step:${a.id}`] = step(a);
     for (const q of a.questions ?? []) out[`step:${a.id}#${q.id}`] = step(a, q.id);
   }
+  // Its column, for the 可以验收 card's buttons (cards.tsx TaskReady)
+  out[`task:${t.id}`] = { status: t.status };
   const groups = new Map<number, Wait[]>();
   for (const w of t.waits ?? []) if (isOutside(w)) groups.set(w.since, [...(groups.get(w.since) ?? []), w]);
   for (const [since, ws] of groups) out[`wait:${t.id}:${since}`] = waitsState(t, ws);

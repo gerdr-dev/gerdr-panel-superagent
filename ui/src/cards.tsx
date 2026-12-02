@@ -631,3 +631,68 @@ function TaskOutgoing({ card }: CardProps) {
 }
 
 registerCard("task-outgoing", TaskOutgoing);
+
+const COLUMN: Record<string, string> = { todo: "待办", running: "进行中", review: "待验收", done: "已完成", dropped: "已放弃" };
+// In the order the user named them (2026-12-02): accept for later, accept now, not yet
+const MOVES = ["review", "done", "running"] as const;
+
+/**
+ * The worker thinks its task can be accepted (ready_for_review, local/board.ts): its summary and buttons moving the
+ * task to 待验收 / 已完成 / 进行中, the same tasks.setStatus as a drag on the board. The button of the column it is in
+ * now is marked and does nothing; the card stays, so the user can move it again from here.
+ */
+function TaskReady({ card }: CardProps) {
+  const c = card as { project?: string; task?: string; title?: string };
+  const [st, get] = useCardStatus<{ status: string }>(
+    c.project,
+    c.task ? `task:${c.task}` : null,
+    () => run<{ status: string }>("tasks.get", { id: c.task }, { project: c.project }).then((t) => ({ status: t.status })),
+    () => false,
+    30000,
+  );
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const now = st?.status;
+  const move = async (to: string) => {
+    setBusy(to);
+    setErr("");
+    try {
+      await run("tasks.setStatus", { id: c.task, status: to }, { project: c.project });
+      await get();
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy("");
+    }
+  };
+  const edge = now === "done" ? "border-l-ok" : now === "review" ? "border-l-warn" : "border-l-brand";
+  return (
+    <div className={`my-1.5 space-y-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${edge}`}>
+      <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <CircleCheck className={`size-3.5 shrink-0 ${now === "done" ? "text-ok" : "text-warn"}`} />
+        <span className="min-w-0 truncate">可以验收了{c.task ? ` · ${c.task}` : ""}</span>
+        {now && <span className="ml-auto shrink-0">现在在{COLUMN[now] ?? now}</span>}
+      </div>
+      {c.title && <p className="whitespace-pre-wrap text-[13px]">{c.title}</p>}
+      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+        {MOVES.map((to) => {
+          const here = now === to;
+          return (
+            <button
+              key={to}
+              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 disabled:opacity-50 ${here ? "border-transparent bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+              disabled={!!busy || here || !c.task || !c.project || now === "dropped"}
+              onClick={() => move(to)}
+            >
+              {here && <Check className="size-3" />}
+              {busy === to ? "移动中…" : here ? `在${COLUMN[to]}` : `移入${COLUMN[to]}`}
+            </button>
+          );
+        })}
+        {err && <span className="w-full text-bad">{err}</span>}
+      </div>
+    </div>
+  );
+}
+
+registerCard("task-ready", TaskReady);
