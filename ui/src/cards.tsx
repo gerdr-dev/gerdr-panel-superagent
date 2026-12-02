@@ -274,6 +274,22 @@ function IgnoreButton({ id, board, onDone }: { id: string; board: string; onDone
 
 registerCard("task-step", TaskStep);
 
+/**
+ * Several questions asked in one ask_human (a `questions` array): a tool result carries one card, so this one holds a
+ * task-step card per question, each answered, settled and ignored on its own as if asked one by one.
+ */
+export function TaskSteps({ card, session }: CardProps) {
+  const steps = ((card as { steps?: unknown }).steps ?? []) as CardProps["card"][];
+  return (
+    <div className="flex flex-col">
+      {steps.map((c, i) => (
+        <TaskStep key={String(c.ref ?? i)} card={c} session={session} />
+      ))}
+    </div>
+  );
+}
+registerCard("task-steps", TaskSteps);
+
 /** A step / question the worker took back (cancel_human): a quiet line in its chat, with why. */
 function TaskTakenBack({ card }: CardProps) {
   return (

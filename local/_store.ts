@@ -30,9 +30,10 @@ export function optionTexts(options: unknown): string[] {
  * ask_human's input as the schema has it. Agents sometimes write it like their own AskUserQuestion: a `questions`
  * array (even JSON-encoded as a string) holding the options, which isn't in the schema. Dropping it silently turned a
  * three-way decision into a card with only 做完了, and the result still told the worker the card showed what it wrote
- * (t442, 2026-12-02). So one such question becomes title + options; several, or one that can't be read, is refused
- * so the worker asks again the right way. Any other key outside the schema (`allowed`) is refused the same way: a
- * shape we don't know yet must fail loudly and be retried, never draw a card that isn't what the worker asked.
+ * (t442, 2026-12-02). So it is read: one question becomes title + options, several become `split` (each its own
+ * question, asked together); one that can't be read is refused so the worker asks again the right way. Any other
+ * key outside the schema (`allowed`) is refused the same way: a shape we don't know yet must fail loudly and be
+ * retried, never draw a card that isn't what the worker asked.
  */
 export function askInput(input: any, allowed: string[]): any {
   const parse = (v: unknown) => {
@@ -45,7 +46,7 @@ export function askInput(input: any, allowed: string[]): any {
   };
   input = { ...(input ?? {}) };
   if (typeof input.options === "string") input.options = parse(input.options);
-  const unknown = Object.keys(input).filter((k) => k !== "questions" && !allowed.includes(k) && input[k] != null);
+  const unknown = Object.keys(input).filter((k) => !allowed.includes(k) && input[k] != null);
   const kind = input.handBack?.kind;
   if (unknown.length || (kind != null && !["none", "value", "secret"].includes(kind))) {
     throw new Error(
@@ -57,18 +58,27 @@ export function askInput(input: any, allowed: string[]): any {
   let qs = parse(input.questions);
   if (qs && !Array.isArray(qs) && typeof qs === "object") qs = [qs];
   delete input.questions;
-  if (!Array.isArray(qs) || qs.length !== 1 || typeof qs[0] !== "object") {
+  const read = (raw: unknown) => {
+    const q = parse(raw);
+    if (!q || typeof q !== "object" || Array.isArray(q)) return undefined;
+    const r = q as Record<string, unknown>;
+    const title = [r.title, r.question, r.header].find((x) => typeof x === "string" && x.trim());
+    if (!title) return undefined;
+    return { title: String(title).trim(), options: parse(r.options), multi: r.multi ?? r.multiSelect, steps: typeof r.steps === "string" ? r.steps : undefined, label: typeof r.label === "string" ? r.label : undefined };
+  };
+  const list = Array.isArray(qs) ? qs.map(read) : [];
+  if (!list.length || list.some((q) => !q)) {
     throw new Error(
-      "ask_human 没有 questions 参数：一次问一个决定，问题写在 title，选项写在 options（字符串数组，每项一行，带上取舍）。" +
-        "几个决定就调几次 ask_human，还没答的会合在一起等用户。",
+      "ask_human 没收：questions 读不出来。问题写在 title，选项写在 options（字符串数组，每项一行，带上取舍）；" +
+        "几个决定就调几次 ask_human，还没答的会合在一起等用户。这次什么都没放到用户面前。",
     );
   }
-  const q = parse(qs[0]) as Record<string, unknown>;
-  const title = [q.title, q.question, q.header].find((x) => typeof x === "string" && x.trim());
-  if (title) input.title = String(title).trim();
-  if (!optionTexts(input.options).length && q.options != null) input.options = parse(q.options);
-  if (input.multi == null && (q.multi != null || q.multiSelect != null)) input.multi = q.multi ?? q.multiSelect;
-  if (!input.steps && typeof q.steps === "string") input.steps = q.steps;
+  if (list.length > 1) return { ...input, split: list };
+  const q = list[0]!;
+  input.title = q.title;
+  if (!optionTexts(input.options).length && q.options != null) input.options = q.options;
+  if (input.multi == null && q.multi != null) input.multi = q.multi;
+  if (!input.steps && q.steps) input.steps = q.steps;
   return input;
 }
 

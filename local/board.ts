@@ -39,6 +39,12 @@ const STEP = {
       description: "What the user gives back when done. kind none (just mark done) / value (a non-secret value) / secret (stored as a panel secret named name, never shown to anyone; only panel functions can read it through ctx.secrets.get, not you or the code you write). A key your own code / commands need (an API key, a test password): kind none, and the steps say which file to put it in (a git-ignored one like .env, with its absolute path) and under what name; never ask for it in the chat",
       properties: { kind: { type: "string", enum: ["none", "value", "secret"] }, label: { type: "string" }, name: { type: "string" } },
     },
+    questions: {
+      type: "array",
+      items: { type: "object" },
+      description:
+        "Also accepted, in the shape of your own AskUserQuestion: [{ title (or question), options: [{ label, description }], multiSelect }], one or several — each becomes its own question, shown together. title + options is the plain way for one decision.",
+    },
     replaces: {
       type: "array",
       items: { type: "string" },
@@ -255,13 +261,16 @@ export function ask_human(input: any, ctx: Ctx) {
   // The secretary has no task: its questions are its own (_secask.ts), counted on the 秘书 button
   // …and its chat conversations (_chats.ts): the same secretary
   input = askInput(input, Object.keys(STEP.properties));
-  if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secAsk(input, ctx);
+  const secretary = isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session);
+  if (input.split && secretary) throw new Error("ask_human 没收：一次问一个问题（title + options）。几个问题就调几次。这次什么都没放到用户面前。");
+  if (secretary) return secAsk(input, ctx);
   return update(ctx, (s) => {
     const t = mine(s, ctx);
     // What this one replaces goes first: a question changed since is asked anew, not left beside the old one
     const replaced = (Array.isArray(input.replaces) ? input.replaces : input.replaces ? [input.replaces] : []).map(String);
     for (const id of replaced) takeBack(s, t, id, "换成了新的问题");
     input = { ...input, replaces: undefined };
+    if (input.split) return askSeveral(s, t, input.split, ctx);
     input = { ...input, options: optionTexts(input.options) };
     const decision = input.options.length > 0;
     // Let it go (decide): the worker's own pick stands and is recorded; nobody is asked
@@ -517,9 +526,35 @@ export async function hand_back(input: { event: string; reason: string }, ctx: C
  * The chat card for the question just asked (one of an item's several, "t5#2"): answered in place through
  * tasks.answerQuestion, like the board. ref is the question, so the drawer's jump and the card's state are per question.
  */
-function questionCard(h: Ask, ctx: Ctx) {
+/**
+ * Several questions in one ask_human (a `questions` array, askInput): each joins the task's open questions ask, as
+ * one call each would, and the chat gets one card holding a card per question (task-steps, ui/src/cards.tsx): a tool
+ * result carries one card, and showing only the last would hide the rest from the chat.
+ */
+function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx) {
+  const decide = opens(ctx, "decide", t.repo);
+  if (decide && list.some((q) => optionTexts(q.options).length))
+    throw new Error("ask_human 没收：当前策略让你自己定这类决定，要一个一个来：每个问题调一次 ask_human（title + options），按返回的说明带上 pick 和 why。这次什么都没放到用户面前。");
+  let h: Ask | undefined;
+  const refs: string[] = [];
+  for (const q of list) {
+    const options = optionTexts(q.options);
+    const handBack = options.length ? { kind: "choice", options, multi: q.multi === true || undefined, label: "你的决定" } : { kind: "value", label: q.label };
+    h = addAsk(s, t, { title: q.title, steps: q.steps, handBack });
+    refs.push(`${h.id}#${h.questions![h.questions!.length - 1].id}`);
+  }
+  Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
+  const cards = refs.map((ref) => questionCard(h!, ctx, ref.split("#")[1]).gerdrCard);
+  return {
+    id: refs.join(","),
+    note: `${list.length} 个问题都放到了用户任务面板的「等你」里（${h!.id}），都答完你会一次收到全部答案。${SHOWN}`,
+    gerdrCard: { type: "task-steps", ref: h!.id, project: ctx.workspace.project, title: cards.map((c) => c.title).join(" / "), steps: cards },
+  };
+}
+
+function questionCard(h: Ask, ctx: Ctx, qid?: string) {
   const qs = (h.questions ?? []).filter((x) => !x.dropped);
-  const q = qs[qs.length - 1];
+  const q = (qid && qs.find((x) => x.id === qid)) || qs[qs.length - 1];
   const ref = `${h.id}#${q.id}`;
   const choice = q.kind === "choice";
   return {
