@@ -93,7 +93,7 @@ export const tools = {
         to: {
           type: "string",
           description:
-            "Someone other than the task's own conversation: a Slack DM id (D0…), a member id (U0…, opens a DM with them), a message link or event id (slack-me:C0…:<ts>) for a thread, a channel id. Left out: the task's own conversation",
+            "Someone other than the task's own conversation: a Slack DM id (D0…), a member id (U0…, opens a DM with them), a message link or event id (slack-me:C0…:<ts>) for a thread, a channel id, or the link / key of something whose messages came in lately (a Meegle work item: posted there as a comment). Left out: the task's own conversation",
         },
         name: { type: "string", description: "With to: who it is, as the user calls them (州航, 彪哥), for the card; found by itself when they wrote here lately" },
         via: { type: "string", description: "With to, only when told: the source to send through (slack-me) when more than one chat add-on can send" },
