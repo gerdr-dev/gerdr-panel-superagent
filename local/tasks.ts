@@ -1679,7 +1679,11 @@ export async function answerQuestion(input: { id: string; q: string; value: stri
     await deliver(ctx, t, h);
   } else if (changed && worker(t)) {
     const c = changed as { q: Question; old: string };
-    await tell(ctx, t, `用户改了「${c.q.title}」（${h.id}）的答案：原来是「${c.old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来。`).catch(() => {});
+    // Folded like the first answer (deliver): shown whole, the panel's wrapping read as a message the user typed
+    await wake(ctx, t.id, {
+      how: `你改了答案：${c.old} → ${value}`,
+      text: `用户改了「${c.q.title}」（${h.id}）的答案：原来是「${c.old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来。`,
+    }).catch(() => {});
   }
   return { ask: h, task: t.id, done: h.status === "done" };
 }
@@ -1842,7 +1846,12 @@ export async function reanswer(input: { id: string; value: string }, ctx: Ctx) {
   if (old === value) return { ask: h, changed: false };
   const what = h.handBack.kind === "choice" ? "决定" : h.handBack.label || "交回的值";
   const told = t.session && t.status !== "dropped";
-  if (told) await tell(ctx, t, `用户改了「${h.title}」（${h.id}）的${what}：原来是「${old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来（改不了的用 ask_human 说明）。`).catch(() => {});
+  // Folded like the first answer (complete): shown whole, the panel's wrapping read as a message the user typed
+  if (told)
+    await wake(ctx, t.id, {
+      how: `你改了${what}：${old} → ${value}`,
+      text: `用户改了「${h.title}」（${h.id}）的${what}：原来是「${old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来（改不了的用 ask_human 说明）。`,
+    }).catch(() => {});
   return { ask: h, changed: true, told: told ? [t.id] : [] };
 }
 
