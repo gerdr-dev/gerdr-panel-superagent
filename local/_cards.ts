@@ -51,6 +51,6 @@ export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, t
     title,
     body: more?.body,
     links: more?.links?.length ? more.links : undefined,
-    tone: kind === "done" ? "ok" : kind === "review" ? "warn" : "info",
+    tone: kind === "done" || kind === "reply" ? "ok" : kind === "review" ? "warn" : "info",
   };
 }

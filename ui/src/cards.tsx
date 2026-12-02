@@ -306,8 +306,9 @@ const EVENT_ICON: Record<string, typeof Activity> = {
 };
 
 // The left edge says how much it matters: done green, review yellow (the user's turn), the rest the brand's
-const EDGE: Record<string, string> = { done: "border-l-ok", review: "border-l-warn" };
-const ICON_TONE: Record<string, string> = { done: "text-ok", review: "text-warn" };
+// reply: a message that went out, green like a sent draft card (the user, 2026-12-02)
+const EDGE: Record<string, string> = { done: "border-l-ok", review: "border-l-warn", reply: "border-l-ok" };
+const ICON_TONE: Record<string, string> = { done: "text-ok", review: "text-warn", reply: "text-ok" };
 
 /**
  * Every change a worker's tool made on the board, in its chat too: the user may be reading the chat, not the board, and
