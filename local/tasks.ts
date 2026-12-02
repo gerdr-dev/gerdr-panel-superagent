@@ -344,8 +344,11 @@ function slim<T extends Task>(t: T) {
     ...rest,
     // The search matches the start of the brief; the whole of it is in tasks.get
     prompt: t.prompt && t.prompt.length > 300 ? t.prompt.slice(0, 300) : t.prompt,
-    // Its asks are closed: their titles for the search and their state, not every question's answer
-    asks: t.asks?.map(({ questions, ...a }) => a),
+    // Its closed asks: their titles for the search and their state, not every question's answer. An open one keeps its
+    // questions: a task moved to 已完成 can still ask something (its 等你), and each question's ref (a372#1) is how the
+    // 等你 menu finds the card in the chat; without them it pointed at "a372", matched no card, and the tap did nothing
+    // (the person couldn't reach the question to close it, 2026-12-02)
+    asks: t.asks?.map(({ questions, ...a }) => (a.status === "open" ? { ...a, questions } : a)),
   };
 }
 
