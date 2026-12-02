@@ -455,7 +455,7 @@ worker 回那段对话里的人（任务从 Slack 私信、thread 来的），�
 - `to` 是私信 / 成员 / 频道 id、消息链接或事件 id，和 `wait_for` 的 `conversation` 同一套写法（`_waits.ts` `conversationKeys`）。
   最近有消息从那段对话进来，就走那条消息自己的回复地址；没有（第一次私信某人），就发给最近带回复地址的那个来源的发送 kind，
   `data.to` 原样交给插件去认（slack-me 0.6 认这些写法，成员 id 先 `conversations.open`）。面板不写死来源，几个来源都能发时要 `via`。
-- 发给别人默认直接发，对话里一张「发出去了」卡片（`task-event` kind `reply`，整段话都显示，不再是一行）：用户原话「不是一个让我点的卡片，
+- 发给别人默认直接发，对话里一张卡片，标题「已发送给 <谁>」，下面是整段话（`task-event` kind `reply`，不再是一行）：用户原话「不是一个让我点的卡片，
   只是一个发送了的提示」。worker 带 `delivery: "review"`、或对方在策略的「仍要你过目的人」里，才是待发送卡片。
 - 「任务自己的对话」只算任务来的那段（`origin`）：它因为 `wait_for` 跟着的同事私信也按「别人」算，催一句直接发。
 - 同一天 t462 的 worker 在 `my_task` 里看不到任务来的那段对话，说「没有关联原始对话」；`my_task` 现在带 `conversation`。

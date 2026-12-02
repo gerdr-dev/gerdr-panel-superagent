@@ -39,7 +39,7 @@ const LOUD: Record<EventKind, "card" | "line"> = {
   decided: "card",
 };
 
-export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, title: string, more?: { body?: string; links?: { label?: string; url: string }[] }) {
+export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, title: string, more?: { body?: string; links?: { label?: string; url: string }[]; /** In place of the kind's own heading */ kicker?: string }) {
   return {
     type: "task-event",
     ref: `${task ?? "-"}:${kind}:${Date.now()}`,
@@ -47,7 +47,7 @@ export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, t
     task,
     kind,
     level: LOUD[kind],
-    kicker: task ? `${KICKER[kind]} · ${task}` : KICKER[kind],
+    kicker: more?.kicker ?? (task ? `${KICKER[kind]} · ${task}` : KICKER[kind]),
     title,
     body: more?.body,
     links: more?.links?.length ? more.links : undefined,
