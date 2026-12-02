@@ -550,8 +550,9 @@ function TaskOutgoing({ card }: CardProps) {
   const edited = draft != null && draft !== text;
   // Grows with the text, so a long reply is read whole without scrolling inside the box
   // The box's last height, which the frame showing the words after it ended takes, so the card stays as tall once sent
-  // (the user's rule, 2026-12-02: a card is the same height before and after the click; the frame's Markdown and the
-  // box's plain text came out 4px apart)
+  // (the user's rule, 2026-12-02: a card is the same height before and after the click). Measured 141.5px before and
+  // 137.6px after: the box, inline, left a line's descent under it (hence `block`), and the frame's Markdown ran 1.6px
+  // taller than the box's plain text (hence its height, not a minimum; longer words scroll inside)
   const boxH = useRef(0);
   useLayoutEffect(() => {
     const el = box.current;
@@ -599,7 +600,7 @@ function TaskOutgoing({ card }: CardProps) {
         <textarea
           ref={box}
           rows={2}
-          className="w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed outline-none focus:ring-1 focus:ring-brand"
+          className="block w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed outline-none focus:ring-1 focus:ring-brand"
           value={value}
           disabled={!!busy}
           onChange={(e) => setDraft(e.target.value)}
@@ -615,7 +616,7 @@ function TaskOutgoing({ card }: CardProps) {
         // The same frame as the box, so the text doesn't move when the card ends
         <div
           className={`rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed ${over ? "text-muted-foreground" : ""} ${over && !sent ? "line-through" : ""}`}
-          style={boxH.current ? { minHeight: boxH.current } : undefined}
+          style={boxH.current ? { height: boxH.current, overflowY: "auto" } : undefined}
         >
           <Md chat>{replyMd(value, /slack/i.test(where))}</Md>
         </div>
