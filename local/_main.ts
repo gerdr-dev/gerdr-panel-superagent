@@ -65,9 +65,13 @@ export type Ev = {
 };
 
 /** The conversation before a message, as lines for whoever judges or handles it; "" when the source gave none. */
-export function contextLines(e: Ev, only?: (c: NonNullable<Ev["context"]>[number]) => boolean) {
+export function contextLines(e: Ev, only?: (c: NonNullable<Ev["context"]>[number]) => boolean, sentBy?: (text: string) => string | undefined) {
   const l = (e.context ?? []).filter((c) => !only || only(c));
-  return l.map((c) => `- ${c.me ? "用户本人" : c.who}${c.at ? `（${new Date(c.at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}）` : ""}：${c.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
+  const me = (text: string) => {
+    const t = sentBy?.(text);
+    return t ? `用户这边（${t} 的 worker 代发）` : "用户本人";
+  };
+  return l.map((c) => `- ${c.me ? me(c.text) : c.who}${c.at ? `（${new Date(c.at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}）` : ""}：${c.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
 }
 
 /**
@@ -752,6 +756,24 @@ function cut(text: string, n: number) {
   return [...t].length > n ? [...t].slice(0, n).join("") + "…" : t;
 }
 
+/**
+ * Which task's worker wrote a line the source reports as the user's own (context `me`): its sent messages (outbox) and
+ * the "taken" ack sent when it was accepted, in this conversation. The source can't tell them apart, and shown as
+ * "用户本人" the secretary read t492's worker answering 千一 as the user having answered him in person, took his "好的"
+ * as the end of it and stopped the running task (2026-12-02, c1686).
+ */
+function sentBy(ctx: Ctx, tasks: Task[], e: Ev): (text: string) => string | undefined {
+  const norm = (x: string) => x.replace(/\s+/g, "").trim();
+  const by = new Map<string, string>();
+  const ackText = workflow(ctx).ackText;
+  for (const t of tasks) {
+    for (const o of t.outbox ?? []) if (o.state === "sent" && o.to.source === e.source && o.to.key === e.key) by.set(norm(o.text), t.id);
+    if (t.origin?.source === e.source && t.origin?.key === e.key && ackText)
+      by.set(norm(ackText.split("{id}").join(t.id).split("{title}").join(t.title)), t.id);
+  }
+  return (text) => by.get(norm(text));
+}
+
 /** hint: the user sent it back to be judged again with this to say (superagent.retry); then the last decision goes too. */
 function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
   const e = it.event;
@@ -764,7 +786,9 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
   // the secretary looks tasks up when a message is about one (dispatch: attach / stop)
   return [
     `[消息 ${it.id}] ${e.source}/${e.kind}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`,
-    e.context?.length ? `这段对话之前说的（「用户本人」是用户自己说的，判断这条是在回什么）：\n${contextLines(e)}\n\n这一条：` : "",
+    e.context?.length
+      ? `这段对话之前说的（「用户本人」是用户自己说的；「tN 的 worker 代发」是那个任务的 worker 以用户的名义发的：任务还在做、正是它在跟对方谈，判断这条是在回什么）：\n${contextLines(e, undefined, sentBy(ctx, tasks, e))}\n\n这一条：`
+      : "",
     e.text || e.title || "",
     e.files?.length ? `附件：\n${e.files.map((f) => `- ${f.name}：${f.path}`).join("\n")}` : "",
     it.handBacks?.length ? `负责它的 worker 交回了：\n${it.handBacks.map((h) => `- ${h.task}：${h.reason}`).join("\n")}` : "",

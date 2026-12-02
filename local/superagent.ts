@@ -96,7 +96,9 @@ async function one(d: Decision, ctx: Ctx) {
       if (!d.reason) throw new Error("stop 要写 reason");
       await drop({ id: t.id, reason: `${e.who ?? e.source} 说停：${d.reason}` }, ctx);
       settle({ state: "stopped", tasks: [t.id], reason: d.reason });
-      answer(ctx, it, `好，${t.id}「${t.title}」停了。`);
+      // Nothing is said back in the conversation: the task is the user's bookkeeping, not the other side's. Telling a
+      // colleague "好，t492「千一问：…」停了。" (2026-12-02, c1686) leaked the board's ids and titles into his DM, after a
+      // stop that was itself a misreading of his "好的".
       return { item: it.id, stopped: t.id };
     }
     case "wait": {
