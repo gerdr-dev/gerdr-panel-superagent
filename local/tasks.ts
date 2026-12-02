@@ -1740,7 +1740,7 @@ export function skipQuestion(input: { id: string; q: string }, ctx: Ctx) {
 
 async function setAsideQuestion(input: { id: string; q: string }, ctx: Ctx, noticeOnly: boolean) {
   let finished = false;
-  const { t, h } = update(ctx, (s) => {
+  const { t, h, hasUnsentAnswers } = update(ctx, (s) => {
     const { t, a: h } = findAsk(s, input.id);
     const q = h.questions?.find((x) => x.id === String(input.q));
     if (!q) throw new Error(`${h.id} 没有第 ${input.q} 个问题`);
@@ -1751,6 +1751,7 @@ async function setAsideQuestion(input: { id: string; q: string }, ctx: Ctx, noti
     note(t, `用户说「${q.title}」不用答了`);
     activity(s, t, { kind: "user", by: t.id, of: h.id, text: `你说「${q.title}」不用答了` });
     const left = asked(h);
+    const hasUnsentAnswers = left.some((q) => q.answer != null && !q.sent);
     if (!left.length) {
       // Nothing left to ask: the ask goes, and its worker hears that none of it is needed
       Object.assign(h, { status: "dropped", doneAt: Date.now() });
@@ -1760,13 +1761,14 @@ async function setAsideQuestion(input: { id: string; q: string }, ctx: Ctx, noti
       finish(s, t, h);
     }
     h.updatedAt = Date.now();
-    return { t, h };
+    return { t, h, hasUnsentAnswers };
   });
-  if (finished) await deliver(ctx, t, h, noticeOnly);
+  // Skipping the last unanswered question releases any answers that were waiting on it.
+  if (finished) await deliver(ctx, t, h, noticeOnly && !hasUnsentAnswers);
   return { ok: true };
 }
 
-/** The ✕ sets a question aside and tells its agent without starting a turn. */
+/** The ✕ sets a question aside. It wakes the worker if it releases answers that haven't been sent. */
 export async function ignore(input: { id: string }, ctx: Ctx) {
   const id = String(input?.id ?? "");
   if (isSecAsk(id)) return closeSec({ id }, ctx);
