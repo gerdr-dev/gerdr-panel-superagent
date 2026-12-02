@@ -342,7 +342,7 @@ function TaskEvent({ card }: CardProps) {
           // A message the worker sent itself: drawn like a draft card the user sent (TaskOutgoing), its words in the
           // same frame and the time in the buttons' row, so the two read as one thing (2026-12-02)
           <>
-            <div className="mt-1.5 rounded-md border bg-background px-2 py-1.5 leading-relaxed text-muted-foreground">
+            <div className="mt-1.5 rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed text-muted-foreground">
               <Md chat>{replyMd(e.title, /slack/i.test(e.kicker ?? ""))}</Md>
             </div>
             <div className="mt-1.5 flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
@@ -549,11 +549,16 @@ function TaskOutgoing({ card }: CardProps) {
   const value = draft ?? text;
   const edited = draft != null && draft !== text;
   // Grows with the text, so a long reply is read whole without scrolling inside the box
+  // The box's last height, which the frame showing the words after it ended takes, so the card stays as tall once sent
+  // (the user's rule, 2026-12-02: a card is the same height before and after the click; the frame's Markdown and the
+  // box's plain text came out 4px apart)
+  const boxH = useRef(0);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight + 2}px`;
+    boxH.current = el.offsetHeight;
   }, [value, st?.state]);
   const act = async (fn: "send" | "skip") => {
     setBusy(fn);
@@ -608,7 +613,10 @@ function TaskOutgoing({ card }: CardProps) {
         />
       ) : (
         // The same frame as the box, so the text doesn't move when the card ends
-        <div className={`rounded-md border bg-background px-2 py-1.5 leading-relaxed ${over ? "text-muted-foreground" : ""} ${over && !sent ? "line-through" : ""}`}>
+        <div
+          className={`rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed ${over ? "text-muted-foreground" : ""} ${over && !sent ? "line-through" : ""}`}
+          style={boxH.current ? { minHeight: boxH.current } : undefined}
+        >
           <Md chat>{replyMd(value, /slack/i.test(where))}</Md>
         </div>
       )}
