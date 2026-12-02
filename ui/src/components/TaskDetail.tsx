@@ -20,7 +20,7 @@ import { isSubmitEnter } from "../lib/utils";
 import { Md } from "../lib/markdown";
 import { newCodeTab } from "../lib/view";
 
-// A task's group is its status and only the user moves it (移到… in its menu, the buttons: 派出去 / 通过 / 打回 / 放弃).
+// A task's group is its status and only the user moves it (移到… in its menu, the buttons: 派出去 / 放弃).
 // Neither the worker nor its session's state moves it (DESIGN.md「状态只由用户改」, 2026-11-17: a /compact sent a
 // task from 待验收 back to 进行中 and back).
 
@@ -425,9 +425,9 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
   const l = t.live;
   const stale = l?.status === "running" && l.turnStartedAt && Date.now() - l.turnStartedAt > 40 * 60000;
   const tone = l?.status === "waiting" || l?.status === "error" || stale ? "text-warn" : l?.status === "running" ? "text-ok" : "text-muted-foreground";
-  // The steps (派出去 / 让秘书重排 / 通过 / 打回) pinned under the scrolling card, like a chat's composer; 放弃 and 标为完成
+  // The steps (派出去 / 让秘书重排) pinned under the scrolling card, like a chat's composer; 放弃 and 标为完成
   // are in the title row's ⋯ (Drawer)
-  const foot = (t.status === "todo" && !t.routing && t.assigned?.state !== "ask") || t.status === "review";
+  const foot = t.status === "todo" && !t.routing && t.assigned?.state !== "ask";
   // 派出去, from the button or from Ctrl/⌘+Enter in the drawer's boxes (the note, the prompt, the reply): plain Enter
   // stays a new line there, as they're notes you write several lines in
   const canStart = foot && t.status === "todo" && !t.reroute && !stepBusy && (!editable || !!t.assigned || quoted || !!draft.trim());
@@ -541,13 +541,6 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
             <Composer busy={busy === "reroute"} placeholder="哪里不对？跟秘书说，它来重排" onSend={(feedback) => go("reroute", "reroute", { id: t.id, feedback })} before={save} />
             <Button className="h-9 shrink-0" disabled={stepBusy || (!quoted && !draft.trim())} title="Ctrl/⌘+Enter" onClick={() => void start()}>
               {busy === "start" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}派出去
-            </Button>
-          </div>
-        ) : t.status === "review" ? (
-          <div className="flex items-end gap-2">
-            <Composer busy={busy === "reject"} placeholder="哪里不对？写了打回给它改" onSend={(feedback) => go("reject", "reject", { id: t.id, feedback })} />
-            <Button className="h-9 shrink-0" disabled={!!busy} onClick={() => go("accept", "accept", { id: t.id })}>
-              {busy === "accept" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}通过
             </Button>
           </div>
         ) : (
