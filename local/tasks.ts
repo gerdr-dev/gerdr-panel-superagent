@@ -995,7 +995,8 @@ export async function reject(input: { id: string; feedback: string }, ctx: Ctx) 
     Object.assign(t, { status: "running", updatedAt: Date.now() });
     return t;
   });
-  await tell(ctx, t, `验收没通过：${input.feedback.trim()}\n改完在回复里说改了什么。`);
+  // Folded to what the user said (like an answer, deliver): shown whole, the panel's wrapping read as typed by the user
+  await wake(ctx, t.id, { how: `你打回了：${input.feedback.trim()}`, text: `验收没通过：${input.feedback.trim()}\n改完在回复里说改了什么。` });
   return t;
 }
 
@@ -1041,7 +1042,11 @@ export async function redo(input: { id: string }, ctx: Ctx) {
     note(x, `「${a.title}」过期了，让 worker 重新生成`);
     Object.assign(a, { status: "dropped", dropReason: "过期了", doneAt: Date.now(), updatedAt: Date.now() });
   });
-  await tell(ctx, t, `你请用户做的「${h.title}」（${h.id}）过期了，用户还没来得及做。重新生成一个（新的链接 / 验证码），再用 ask_human 问一次。`);
+  // Folded (like an answer, deliver): shown whole, the panel's instructions read as a message the user typed
+  await wake(ctx, t.id, {
+    how: `你让它重新生成「${h.title}」`,
+    text: `你请用户做的「${h.title}」（${h.id}）过期了，用户还没来得及做。重新生成一个（新的链接 / 验证码），再用 ask_human 问一次。`,
+  });
   return { asked: t.id };
 }
 
