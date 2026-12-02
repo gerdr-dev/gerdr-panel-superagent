@@ -161,7 +161,7 @@ export async function answerSec(input: { id: string; value?: string }, ctx: Ctx)
   });
   // Messages put on wait for this question (superagent.decide wait + ask): named, so the answer gets them decided
   const waiting = (state(ctx).items ?? []).filter((x) => x.state === "waiting" && x.ask === a.id).map((x) => x.id);
-  const then = waiting.length ? `\n在等这个回答的消息：${waiting.join("、")}，照回答用 superagent.decide 给它们决定。` : "";
+  const then = waiting.length ? `\n在等这个回答的消息：${waiting.join("、")}，照回答用 superagent.decide 给它们决定（他说了派出去就在 accept 里加 "dispatch": true，直接派）。` : "";
   const text = (a.kind === "none" ? `[你问的 ${a.id}] 「${a.title}」用户做完了。` : `[你问的 ${a.id}] 「${a.title}」用户的回答：${a.answer}`) + then;
   // Asked in a chat conversation: answered there, not in the main one
   if (a.session) await ctx.sessions.send(a.session, text, { show: true, now: true } as any);

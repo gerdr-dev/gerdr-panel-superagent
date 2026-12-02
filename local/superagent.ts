@@ -11,11 +11,12 @@ import { secAsks } from "./_secask";
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; worktree?: boolean; title?: string; prompt?: string; task?: string };
-type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait"; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string };
+type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait"; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; dispatch?: boolean };
 
 /**
  * The main session's decisions on a batch, in one call: { decisions: [{ item, decision?, title?, parts?, task?,
- * reason?, reply? }] }. A board task (item tN) only needs parts. A message (item cN): accept (with parts) / attach
+ * reason?, reply? }] }. A board task (item tN) only needs parts. A message (item cN): accept (with parts; dispatch:
+ * true when the user said to send it out, past the policy's 待办) / attach
  * (task; told: true when the task already has the message, only linked; prompt: a card still in 待办 rewritten with
  * what the message adds) / stop (task, reason) / ignore (reason, reply?) /
  * wait (ask: the open sN its ask_human made, reason: what it asked; decided again once they answer). Each is applied on its own; the ones that failed are
@@ -53,7 +54,7 @@ async function one(d: Decision, ctx: Ctx) {
   switch (d.decision) {
     case "accept": {
       if (!d.parts?.length) throw new Error("accept 要给 parts");
-      return accept(ctx, it, d.title, d.parts);
+      return accept(ctx, it, d.title, d.parts, d.dispatch === true);
     }
     case "attach": {
       const t = receiver(live(ctx, d.task));
@@ -256,16 +257,19 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
  * Accepting an event: a task from it, following its conversation, sent out as the parts say, and "taken" said where
  * it came from according to 设置 → 回复对方.
  */
-async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part[]) {
+async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part[], told = false) {
   const e = it.event;
   const { ack } = workflow(ctx);
   const settle = (patch: Partial<Item>) => updateState(ctx, (s) => Object.assign(findItem(s, it.id), { decidedAt: Date.now(), ...patch }));
   const text = (e.text ?? "").trim() || e.title || "";
   const from = [e.who && `来自 ${e.who}`, `${e.source}/${e.kind}`].filter(Boolean).join("，");
   const source = `（${from}${e.url ? `：${e.url}` : ""}）`;
-  // Let it go (inbox): sent out instead of a 待办 card when the policy in effect lets go every part's repository
-  const review = !(parts.length > 0 && parts.every((p) => opens(ctx, "inbox", p.repo)));
-  const letgo = !review;
+  // Let it go (inbox): sent out instead of a 待办 card when the policy in effect lets go every part's repository.
+  // told: the user already said to send it out (answering the secretary's question: "需要做，派出去"). The 待办 card is
+  // there for them to look first, which they just did: before this, decide put it in 待办 and the secretary sent it
+  // out with tasks.dispatch right after, a card flashing in 待办 for a second (t372, 2026-12-02).
+  const letgo = parts.length > 0 && parts.every((p) => opens(ctx, "inbox", p.repo));
+  const review = !told && !letgo;
   const [first, ...rest] = parts;
   const split = parts.length > 1;
   const named = (split ? first?.title : undefined) || title;
@@ -303,8 +307,9 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
   }
   settle({ state: "accepted", tasks: ids, reason: undefined });
   if (ack !== "never") ackOrigin(ctx, find(load(ctx).store, t.id));
-  if (letgo) logDone(ctx, { kind: "dispatched", task: ids.join("、"), text: `${e.who ? `${e.who} 的` : ""}${firstLine(text) || e.title || "消息"}` });
-  return { item: it.id, tasks: ids, ...(letgo ? { note: "当前策略放开了外面来的活：没进待办，直接派出去了" } : {}) };
+  // The policy's doing only when the user hadn't said so: 已放开 lists what was done without them
+  if (letgo && !told) logDone(ctx, { kind: "dispatched", task: ids.join("、"), text: `${e.who ? `${e.who} 的` : ""}${firstLine(text) || e.title || "消息"}` });
+  return { item: it.id, tasks: ids, note: told ? "照用户的话直接派出去了，没进待办" : letgo ? "当前策略放开了外面来的活：没进待办，直接派出去了" : undefined };
 }
 
 function live(ctx: Ctx, id?: string): Task {
