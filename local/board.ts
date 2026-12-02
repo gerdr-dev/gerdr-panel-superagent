@@ -3,7 +3,7 @@
 // ctx.caller.session says which conversation called, so the task is looked up, never taken from the input.
 
 import { activity, find, findAsk, load, newAsk, note, openAsks as open_, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
-import { compact, handBack, isMain, placeOf, state as mainState, threadsOf } from "./_main";
+import { compact, follows, handBack, isMain, placeOf, state as mainState, threadsOf, type Ev } from "./_main";
 import { workflow } from "./_config";
 import { draftLines, hold, pendingFor, withdraw } from "./_outbox";
 import { eventCard } from "./_cards";
@@ -82,8 +82,8 @@ export const tools = {
   },
   send_message: {
     description:
-      "Write to someone as the user, in a chat (Slack…): answer the people in the conversation your task came from or follows (to left out: the message the task came from; event: the message you answer, given with each message passed to you), or write to anyone else (to: a colleague you ask for a review, an approval, how something stands). This is the only way to send a message as the user: never with another command-line tool or an API, so the user sees in the task what went out. " +
-      "To the task's own conversation: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable 发送 / 不发 card before the user and you carry on without waiting. " +
+      "Write to someone as the user, in a chat (Slack, a Meegle work item…): the people in the conversations your task came from or follows, or anyone else (a colleague asked for a review, an approval, how something stands). to is always required: nothing is picked for you. A task may hold several conversations (two people's messages made one task): my_task's conversations lists them, each with the `to` that answers there, and each message passed to you comes with its id — decide yourself who each message is for. This is the only way to send a message as the user: never with another command-line tool or an API, so the user sees in the task what went out. " +
+      "To one of the task's own conversations: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable 发送 / 不发 card before the user and you carry on without waiting. " +
       "To anyone else: sent at once and shown in the task as a sent message (delivery review to have the user look first; a policy's always-review recipients still get a card). To wait for their answer, wait_for a message item on the same conversation. " +
       "Not for a task someone asked of the user through another panel (my_task shows requestedBy): that's reply_requester.",
     input: {
@@ -93,20 +93,19 @@ export const tools = {
         to: {
           type: "string",
           description:
-            "Someone other than the task's own conversation: a Slack DM id (D0…), a member id (U0…, opens a DM with them), a message link or event id (slack-me:C0…:<ts>) for a thread, a channel id, or the link / key of something whose messages came in lately (a Meegle work item: posted there as a comment). Left out: the task's own conversation",
+            "Where it goes. One of the task's conversations: the message id you answer (given with each message passed to you, or my_task's conversations[].to). Anyone else: a Slack DM id (D0…), a member id (U0…, opens a DM with them), a message link or event id for a thread, a channel id, or the link / key of something whose messages came in lately (a Meegle work item: posted there as a comment)",
         },
-        name: { type: "string", description: "With to: who it is, as the user calls them (州航, 彪哥), for the card; found by itself when they wrote here lately" },
-        via: { type: "string", description: "With to, only when told: the source to send through (slack-me) when more than one chat add-on can send" },
-        event: { type: "string", description: "A message in the task's conversation you answer; default: the one the task came from" },
+        name: { type: "string", description: "Who it is, as the user calls them (州航, 彪哥), for the card; found by itself when they wrote here lately" },
+        via: { type: "string", description: "Only when told: the source to send through (slack-me) when more than one add-on could take this to" },
         delivery: {
           type: "string",
           enum: ["send", "review"],
           description:
-            "Task's own conversation (no Let it go policy covering this repository): send only if the user explicitly asked you to send this to them; review (default) shows the user a draft. Anyone else (to): send (default) or review. An applicable policy takes precedence, including its recipients who always require review.",
+            "The task's own conversations (no Let it go policy covering this repository): send only if the user explicitly asked you to send this to them; review (default) shows the user a draft. Anyone else: send (default) or review. An applicable policy takes precedence, including its recipients who always require review.",
         },
         replaces: { type: "string", description: "A draft of yours still waiting for the user (o1) that this one replaces: it is taken back" },
       },
-      required: ["text"],
+      required: ["text", "to"],
     },
   },
   drop_reply: {
@@ -178,9 +177,12 @@ export function instructions(input: unknown, ctx: Ctx) {
     `and messages may go without them looking first. Before asking them or writing to someone as them, my_task's ` +
     `letgo says what holds right now (absent: nothing is let go, ask as usual); ask_human and send_message follow it by themselves. Anything you write to anyone as the user (a colleague asked for a review or an approval, a nudge) goes through send_message with to, never another tool: the user then sees in the task what went out.` +
     (t.origin?.reply && !t.assigned
-      ? ` It came from a chat (${placeOf(t.origin as any)}${t.origin.url ? ` ${t.origin.url}` : ""}; my_task's conversation): ` +
-        `this task IS linked to it, even when the brief doesn't say so. To write to the people there, use send_message without to, never another ` +
-        `tool (it puts an editable 发送 / 不发 card before the user, or sends). If no policy applies, use delivery: send when the user explicitly tells you to send that message to that recipient. Otherwise use review to show a draft and carry on without waiting. An applicable policy takes precedence.`
+      ? ` It came from a chat (${placeOf(t.origin as any)}${t.origin.url ? ` ${t.origin.url}` : ""}), and may hold more ` +
+        `(my_task's conversations lists each, with the to that answers there): this task IS linked to them, even when the ` +
+        `brief doesn't say so. To write to the people there, use send_message with that to, never another tool; ` +
+        `nothing is picked for you — when two people's messages made this task, decide whom each message is for. ` +
+        `It puts an editable 发送 / 不发 card before the user, or sends: if no policy applies, use delivery: send when the ` +
+        `user explicitly tells you to send that message to that recipient, otherwise review and carry on without waiting. An applicable policy takes precedence.`
       : "") +
     (t.assigned
       ? ` ${t.assigned.by ?? "Someone"} asked the user for this task (through ${t.origin?.source ?? "another panel"}): they ` +
@@ -451,19 +453,17 @@ export function my_task(input: unknown, ctx: Ctx) {
     // changed it; the latest words win.
     brief: briefOf(t),
     ...(t.assigned ? { requestedBy: t.assigned.by ?? t.origin?.source, requestState: t.assigned.state, deliveryDraft: t.assigned.draft, shareDir: t.assigned.shareDir } : {}),
-    // The chat it came from, which send_message without `to` answers. Shown here, not only in the system prompt: t462's worker
-    // (2026-12-02) found nothing about it in my_task, told the user "这个任务没有关联原始对话", and sent the result with
-    // another Slack tool instead (no card for the user, nothing on the task)
-    ...(t.origin?.reply && !t.assigned
-      ? {
-          conversation: {
-            from: placeOf(t.origin as any),
-            message: t.origin.title,
-            url: t.origin.url,
-            how: "回这里的人只用 send_message，不写 to（不带 event 就是回这条）：默认在用户这边出一张能改字的「发送 / 不发」卡片，用户明确让你发给这个人时带 delivery: send 直接发。别用别的命令行工具或 API 发到这段对话。",
-          },
-        }
-      : {}),
+    // The conversations it holds, for the worker to choose whom each message is for: send_message picks none itself
+    // (2026-12-02). Shown here, not only in the system prompt: t462's worker found nothing about its Slack DM in
+    // my_task, told the user "这个任务没有关联原始对话", and sent the result with another Slack tool instead
+    ...((cs) =>
+      cs.length
+        ? {
+            conversations: cs,
+            conversationsNote:
+              "这个任务关联的对话。kind task：任务来的、合进来的；waiting：你在等人回话的。给哪段对话里的人发，send_message 的 to 写那段的 to（回某条消息写它的消息编号），发给谁你自己判断，不会替你挑。",
+          }
+        : {})(t.assigned ? [] : conversationsOf(ctx, t)),
     // id: what cancel_wait / wait_for replaces take (one wait_for's items share what and since)
     waits: open(t).map((w) => ({ id: w.id, kind: w.kind, what: w.what, since: new Date(w.since).toISOString() })),
     artifacts: t.links ?? [],
@@ -570,25 +570,32 @@ export async function reply_requester(input: { text: string; deliver?: boolean }
  * explicitly authorized by the user, or leave a draft.
  */
 export async function send_message(
-  input: { text: string; to?: string; name?: string; via?: string; event?: string; replaces?: string; delivery?: "send" | "review" },
+  input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review" },
   ctx: Ctx,
 ) {
   const t = mine(load(ctx).store, ctx);
   const text = input?.text?.trim();
   if (!text) throw new Error("text 不能为空");
+  // No default: a task may hold two people's conversations, and which one a message is for is the worker's call, not
+  // the panel's (the user, 2026-12-02: "不应该由我们程序来判断，而是 AI 可以自己判断"). It used to answer the origin
+  const want = input?.to?.trim();
+  if (!want) throw new Error(`to 要写发给谁：任务的对话看 my_task 的 conversations（每段的 to），回某条消息写它的消息编号；找别人写私信 id、成员 id 或链接`);
   if (input.delivery !== undefined && input.delivery !== "send" && input.delivery !== "review")
     throw new Error("delivery 必须是 send 或 review");
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
-  // Someone outside the task's conversation (to): a colleague asked for a review / an approval. Workers used their own
-  // Slack tools for that, and the user saw only a shell command, not what was said (2026-12-02, t345)
-  const outside = input.to?.trim() ? outsideTarget(ctx, t, input.to.trim(), input.name?.trim(), input.via?.trim()) : undefined;
-  if (!outside && t.assigned) throw new Error(`${t.id} 是别人通过另一个面板请用户做的任务：回发起人用 reply_requester；找别人要写 to`);
-  const to = outside ?? replyTarget(ctx, t, input.event?.trim());
-  const where = outside?.where ?? placeOf(to as any);
-  // The conversation the task came from is the one whose words the user looks at first. One it follows only because
-  // it waits on a colleague there (wait_for) is someone else's: a nudge there is sent like any message to a colleague
-  const own = !t.assigned && !!t.origin && (to.id === t.origin.id || (to.source === t.origin.source && !!to.key && to.key === t.origin.key));
+  // A message the task got (its id, given with each message passed to the worker): answered through its own reply
+  // address, its thread. Anything else: outsideTarget — workers wrote to colleagues with their own Slack tools before,
+  // and the user saw only a shell command, not what was said (2026-12-02, t345)
+  const got = knownEvent(ctx, t, want);
+  if (got && !got.reply) throw new Error(`消息 ${want} 没有可以回的地方`);
+  const to = got ? { ...got, where: placeOf({ ...got, who: input.name?.trim() || got.who } as any), followed: true, conversation: want } : outsideTarget(ctx, t, want, input.name?.trim(), input.via?.trim());
+  const where = to.where;
+  // The task's own conversations (where it came from, and those added to it: two people's messages made one task) are
+  // the ones whose words the user looks at first. One it follows only because it waits on a colleague there (wait_for)
+  // is someone else's: a nudge there is sent like any message to a colleague
+  const own = (!!t.origin && to.id === t.origin.id) || threadsOf(t).some((x) => x.source === to.source && !!to.key && x.key === to.key);
+  if (own && t.assigned) throw new Error(`${t.id} 是别人通过另一个面板请用户做的任务：回发起人用 reply_requester`);
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
   // Taken back first: whether this one goes at once or waits, the old draft must not be sent after it
   const replaced = input.replaces?.trim();
@@ -610,7 +617,7 @@ export async function send_message(
     return {
       note:
         `已发给 ${where}。不用在回复里再贴一遍，卡片上有。` +
-        (outside && !own && !outside.followed ? `要等对方回话，wait_for 加一项 message，conversation 写 ${outside.conversation}。` : ""),
+        (!own && !to.followed ? `要等对方回话，wait_for 加一项 message，conversation 写 ${to.conversation}。` : ""),
       // Who it went to heads the card, the words below it (the user, 2026-12-02: no footer line)
       gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: `已发送给 ${where}` }),
     };
@@ -695,18 +702,35 @@ export function drop_reply(input: { id: string; reason: string }, ctx: Ctx) {
   return `撤回了要发给 ${o.where} 的草稿 ${id}。`;
 }
 
-/** The message a reply answers: the one named (from a conversation the task follows), else the one it came from. */
-function replyTarget(ctx: Ctx, t: Task, id?: string) {
+/** A message the task got or came from, by its id (each message passed to the worker names it). */
+function knownEvent(ctx: Ctx, t: Task, id: string): (Ev & { at?: number }) | undefined {
+  const e = mainState(ctx).items.filter((x) => x.event.id === id).pop()?.event;
+  if (e) return e;
+  if (t.origin?.id === id) return { ...(t.origin as any), who: undefined, actor: undefined };
+  return undefined;
+}
+
+/**
+ * The conversations a task holds, for its worker to choose whom to write to (my_task conversations): where it came
+ * from and those added to it ("task"), and those it waits on now ("waiting"). Each with the latest message that came
+ * in there, whose id is the `to` that answers in that conversation.
+ */
+function conversationsOf(ctx: Ctx, t: Task) {
   const items = mainState(ctx).items;
-  const known = (eid: string) => items.filter((x) => x.event.id === eid).pop()?.event;
-  if (id) {
-    const e = known(id);
-    if (!e) throw new Error(`没有消息 ${id}（看给你的消息里写的消息 id）`);
-    if (!e.reply) throw new Error(`消息 ${id} 没有可以回的地方`);
-    if (e.key && !threadsOf(t).some((x) => x.source === e.source && x.key === e.key) && e.id !== t.origin?.id)
-      throw new Error(`消息 ${id} 不在你这个任务跟着的对话里`);
-    return e;
-  }
-  if (!t.origin?.reply) throw new Error(`${t.id} 不是从一段对话来的，没有可以回的人：结论写在回复里就行`);
-  return known(t.origin.id) ?? { ...t.origin, who: undefined as string | undefined, actor: undefined as string | undefined };
+  const mineConv = threadsOf(t);
+  return follows(t).map((c) => {
+    const came = items.filter((x) => x.event.source === c.source && x.event.key === c.key && x.event.reply).map((x) => x.event);
+    let e: Ev | undefined = came[came.length - 1];
+    if (!e && t.origin?.source === c.source && t.origin?.key === c.key && t.origin.reply) e = { ...(t.origin as any) };
+    if (!e) {
+      const l = ctx.events.list({ key: c.key, since: Date.now() - 30 * 86_400_000, limit: 50 }).filter((x) => x.source === c.source && x.reply);
+      if (l.length) e = compact(l[l.length - 1]);
+    }
+    return {
+      kind: mineConv.some((x) => x.source === c.source && x.key === c.key) ? "task" : "waiting",
+      where: e ? placeOf(e as any) : `${c.source} · ${c.key}`,
+      ...(e ? { to: e.id, last: `${e.who ? `${e.who}：` : ""}${(e.text ?? e.title ?? "").replace(/\s+/g, " ").slice(0, 80)}` } : { to: undefined, note: "这里没有能回的消息" }),
+      url: e?.url,
+    };
+  });
 }
