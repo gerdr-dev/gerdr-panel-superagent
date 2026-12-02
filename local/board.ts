@@ -143,7 +143,7 @@ export const tools = {
   },
   ready_for_review: {
     description:
-      "You think the task can be accepted: the work is done, you wait on nothing (no wait_for open, no MR still to merge) and ask the user nothing. Call it as the very last thing of your turn, after your reply: it puts a card in this chat with buttons that move the task (移入 待验收 / 已完成 / 进行中). It moves nothing by itself — only the user changes a task's status — and isn't needed when there is nothing to accept (you answered a question, you're still working).",
+      "You think the task can be accepted: the work is done, you wait on nothing (no wait_for open, no MR still to merge) and ask the user nothing. Call it as the very last thing of your turn, after your reply: it puts a card in this chat with buttons that move the task (移到待验收 / 已完成 / 进行中). It moves nothing by itself — only the user changes a task's status — and isn't needed when there is nothing to accept (you answered a question, you're still working).",
     input: { type: "object", properties: { summary: { type: "string", description: "What can be accepted, in one line the user reads on the card (修好了 helora 获取租户配置为空，已在 US staging 日志上确认)" } } },
   },
   my_task: {

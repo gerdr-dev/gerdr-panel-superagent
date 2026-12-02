@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { X, Activity, Gavel, AlarmClock, BookmarkPlus, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { X, Activity, CheckCircle2, CircleDashed, CircleDotDashed, Gavel, AlarmClock, BookmarkPlus, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
 import { DefaultCard, registerCard, usePanelChange, type CardProps } from "@gerdr/core";
 import { run } from "./lib/gerdr";
 import { jumpInCode } from "./lib/view";
@@ -635,6 +635,13 @@ registerCard("task-outgoing", TaskOutgoing);
 const COLUMN: Record<string, string> = { todo: "待办", running: "进行中", review: "待验收", done: "已完成", dropped: "已放弃" };
 // In the order the user named them (2026-12-02): accept for later, accept now, not yet
 const MOVES = ["review", "done", "running"] as const;
+// The same words and icons as the list's 移到… menu and its groups (CodeSection.tsx ICON): the user asked for the card
+// to look like them (2026-12-02)
+const MOVE_ICON: Record<(typeof MOVES)[number], ReactNode> = {
+  running: <CircleDashed className="size-3.5 shrink-0 text-brand" />,
+  review: <CircleDotDashed className="size-3.5 shrink-0 text-ok" />,
+  done: <CheckCircle2 className="size-3.5 shrink-0 text-ok" />,
+};
 
 /**
  * The worker thinks its task can be accepted (ready_for_review, local/board.ts): its summary and buttons moving the
@@ -669,7 +676,7 @@ function TaskReady({ card }: CardProps) {
   return (
     <div className={`my-1.5 space-y-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${edge}`}>
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-        <CircleCheck className={`size-3.5 shrink-0 ${now === "done" ? "text-ok" : "text-warn"}`} />
+        <CircleDotDashed className="size-3.5 shrink-0 text-ok" />
         <span className="min-w-0 truncate">可以验收了{c.task ? ` · ${c.task}` : ""}</span>
         {now && <span className="ml-auto shrink-0">现在在{COLUMN[now] ?? now}</span>}
       </div>
@@ -680,12 +687,12 @@ function TaskReady({ card }: CardProps) {
           return (
             <button
               key={to}
-              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 disabled:opacity-50 ${here ? "border-transparent bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${here ? "border-transparent bg-accent text-foreground" : "hover:bg-accent disabled:opacity-50"}`}
               disabled={!!busy || here || !c.task || !c.project || now === "dropped"}
               onClick={() => move(to)}
             >
-              {here && <Check className="size-3" />}
-              {busy === to ? "移动中…" : here ? `在${COLUMN[to]}` : `移入${COLUMN[to]}`}
+              {MOVE_ICON[to]}
+              {busy === to ? "移动中…" : here ? `在${COLUMN[to]}` : `移到${COLUMN[to]}`}
             </button>
           );
         })}
