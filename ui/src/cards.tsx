@@ -335,7 +335,8 @@ function TaskEvent({ card }: CardProps) {
     <div className={`my-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${EDGE[kind] ?? "border-l-brand"}`}>
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         <Icon className={`size-3.5 shrink-0 ${ICON_TONE[kind] ?? ""}`} />
-        <span>{e.kicker}</span>
+        {/* Sent cards made before 2026-12-02 say 已发送给 in their heading, which the last row now says */}
+        <span>{kind === "reply" ? e.kicker?.replace(/^已发送给 /, "发给 ") : e.kicker}</span>
       </div>
       {e.title &&
         (kind === "reply" ? (
@@ -346,7 +347,7 @@ function TaskEvent({ card }: CardProps) {
               <Md chat>{replyMd(e.title, /slack/i.test(e.kicker ?? ""))}</Md>
             </div>
             <div className="mt-1.5 flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
-              {e.at && <span className="ml-auto shrink-0">{new Date(e.at).toTimeString().slice(0, 5)}</span>}
+              <span className="text-ok">{["已发送", e.at ? new Date(e.at).toTimeString().slice(0, 5) : ""].filter(Boolean).join(" · ")}</span>
             </div>
           </>
         ) : (
@@ -584,9 +585,7 @@ function TaskOutgoing({ card }: CardProps) {
     : st!.state === "missing"
       ? "这条待发送的消息不在了"
       : sent
-        ? st!.edited
-          ? "改过后发给"
-          : "已发送给"
+        ? "已发送给"
         : st!.state === "withdrawn"
           ? "worker 撤回了"
           : "没发";
@@ -594,7 +593,8 @@ function TaskOutgoing({ card }: CardProps) {
     <div className={`my-1.5 space-y-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${edge}`}>
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         {!over ? <MessageSquare className="size-3.5 shrink-0 text-warn" /> : sent ? <Send className="size-3.5 shrink-0 text-ok" /> : <Undo2 className="size-3.5 shrink-0" />}
-        <span className="min-w-0 truncate">{!over ? `${head} · 回给 ${where}${c.task ? ` · ${c.task}` : ""}` : sent ? `${head} ${where}` : `${head} · ${where}`}</span>
+        {/* Once it ended, only whom it was for: how it ended is the last row's (sent and when, not sent, why) */}
+        <span className="min-w-0 truncate">{!over ? `${head} · 回给 ${where}${c.task ? ` · ${c.task}` : ""}` : st!.state === "missing" ? head : `发给 ${where}`}</span>
       </div>
       {!over ? (
         <textarea
@@ -624,9 +624,13 @@ function TaskOutgoing({ card }: CardProps) {
       {over ? (
         // The buttons' row, at their height (py-1 and a border, as the buttons have): where it ended instead
         <div className="flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
-          {/* Who it went to is in the heading now, as on a message the worker sent itself (TaskEvent "reply") */}
-          <span>{st!.state === "missing" ? "找不到了" : sent ? "" : st!.state === "withdrawn" ? `过时了，没发：${st!.reason ?? ""}` : `没发给 ${where}`}</span>
-          {st!.doneAt && <span className="ml-auto shrink-0">{new Date(st!.doneAt).toTimeString().slice(0, 5)}</span>}
+          {/* How it ended and when, on the left (the user, 2026-12-02); who it went to is in the heading, as on a message
+              the worker sent itself (TaskEvent "reply", which ends with the same row) */}
+          <span className={sent ? "text-ok" : ""}>
+            {[st!.state === "missing" ? "找不到了" : sent ? (st!.edited ? "改过后发了" : "已发送") : st!.state === "withdrawn" ? `过时了，没发：${st!.reason ?? ""}` : "没发", st!.doneAt ? new Date(st!.doneAt).toTimeString().slice(0, 5) : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">

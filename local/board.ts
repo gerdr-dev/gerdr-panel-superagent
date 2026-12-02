@@ -637,8 +637,8 @@ export async function send_message(
       note:
         `已发给 ${where}。不用在回复里再贴一遍，卡片上有。` +
         (!own && !to.followed ? `要等对方回话，wait_for 加一项 message，conversation 写 ${to.conversation}。` : ""),
-      // Who it went to heads the card, the words below it (the user, 2026-12-02: no footer line)
-      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: `已发送给 ${where}` }),
+      // Whom it was for heads the card, the words below it, then 已发送 and the time (the user, 2026-12-02), as a draft card the user sent
+      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: `发给 ${where}` }),
     };
   }
   const o = hold(ctx, t.id, text, msg, where);
