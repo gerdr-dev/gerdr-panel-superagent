@@ -2,7 +2,7 @@
 // take an ask back, or talk to the people its task came from. Gerdr serves them to the worker over MCP;
 // ctx.caller.session says which conversation called, so the task is looked up, never taken from the input.
 
-import { activity, find, findAsk, load, newAsk, note, openAsks as open_, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
+import { activity, find, findAsk, load, newAsk, note, openAsks as open_, askInput, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
 import { compact, follows, handBack, isMain, placeOf, state as mainState, threadsOf, type Ev } from "./_main";
 import { workflow } from "./_config";
 import { draftLines, hold, pendingFor, withdraw } from "./_outbox";
@@ -254,6 +254,7 @@ const SHOWN = "这一项已经作为卡片显示在这个对话里，内容和�
 export function ask_human(input: any, ctx: Ctx) {
   // The secretary has no task: its questions are its own (_secask.ts), counted on the 秘书 button
   // …and its chat conversations (_chats.ts): the same secretary
+  input = askInput(input);
   if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secAsk(input, ctx);
   return update(ctx, (s) => {
     const t = mine(s, ctx);

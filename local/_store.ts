@@ -26,6 +26,43 @@ export function optionTexts(options: unknown): string[] {
     .filter(Boolean);
 }
 
+/**
+ * ask_human's input as the schema has it. Agents sometimes write it like their own AskUserQuestion: a `questions`
+ * array (even JSON-encoded as a string) holding the options, which isn't in the schema. Dropping it silently turned a
+ * three-way decision into a card with only 做完了, and the result still told the worker the card showed what it wrote
+ * (t442, 2026-12-02). So one such question becomes title + options; several, or one that can't be read, is refused
+ * so the worker asks again the right way.
+ */
+export function askInput(input: any): any {
+  const parse = (v: unknown) => {
+    if (typeof v !== "string") return v;
+    try {
+      return JSON.parse(v);
+    } catch {
+      return v;
+    }
+  };
+  input = { ...(input ?? {}) };
+  if (typeof input.options === "string") input.options = parse(input.options);
+  if (input.questions == null) return input;
+  let qs = parse(input.questions);
+  if (qs && !Array.isArray(qs) && typeof qs === "object") qs = [qs];
+  delete input.questions;
+  if (!Array.isArray(qs) || qs.length !== 1 || typeof qs[0] !== "object") {
+    throw new Error(
+      "ask_human 没有 questions 参数：一次问一个决定，问题写在 title，选项写在 options（字符串数组，每项一行，带上取舍）。" +
+        "几个决定就调几次 ask_human，还没答的会合在一起等用户。",
+    );
+  }
+  const q = parse(qs[0]) as Record<string, unknown>;
+  const title = [q.title, q.question, q.header].find((x) => typeof x === "string" && x.trim());
+  if (title) input.title = String(title).trim();
+  if (!optionTexts(input.options).length && q.options != null) input.options = parse(q.options);
+  if (input.multi == null && (q.multi != null || q.multiSelect != null)) input.multi = q.multi ?? q.multiSelect;
+  if (!input.steps && typeof q.steps === "string") input.steps = q.steps;
+  return input;
+}
+
 /** An artifact (产物): something a step produced, kept with when it came. */
 export type Link = { label: string; url: string; at?: number };
 /**
