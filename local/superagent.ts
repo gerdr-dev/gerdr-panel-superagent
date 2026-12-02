@@ -94,6 +94,14 @@ async function one(d: Decision, ctx: Ctx) {
     case "stop": {
       const t = live(ctx, d.task);
       if (!d.reason) throw new Error("stop 要写 reason");
+      // Only a card still in 待办: once handed out, its worker knows where it stands and the user decides whether it
+      // stops (workers can't, nor should the secretary on a guess). 2026-12-02, c1686: 千一's "好的" to t492's own answer
+      // was read as "done, stop it" and the running task was dropped.
+      if (t.status !== "todo" || t.session)
+        throw new Error(
+          `${t.id} 已经派出去了（${t.status}），不能从消息停掉：用 attach 把这条交给它，worker 看完会自己说清楚，停不停由用户定。` +
+            `对方确实说了不用做了，就在 attach 的 reason 里写明`,
+        );
       await drop({ id: t.id, reason: `${e.who ?? e.source} 说停：${d.reason}` }, ctx);
       settle({ state: "stopped", tasks: [t.id], reason: d.reason });
       // Nothing is said back in the conversation: the task is the user's bookkeeping, not the other side's. Telling a
