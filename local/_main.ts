@@ -831,7 +831,7 @@ export async function evaluate(ctx: Ctx, ids: string[], tasks: Task[], hint?: st
     ctx,
     items.map((it) => eventBlock(ctx, it, tasks, hint)),
     "route",
-    undefined,
+    items.flatMap((it) => (it.event.files ?? []).map((f) => f.path)),
     items.length === 1 ? eventLine(items[0]) : `${items.length} 条外面来的消息：${items.map((it) => eventLine(it)).join("；")}`,
   );
   updateState(ctx, (x) => {
