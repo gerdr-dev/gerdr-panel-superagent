@@ -57,6 +57,7 @@ export type CodeRowProps = {
   onPick?: () => void;
   menu?: () => CodeMenuItem[];
   drag?: { type: string; data: string };
+  splitDrag?: boolean;
 };
 export const CodeRow = c.CodeRow!;
 /** CodeRow takes `session` and rows with no conversation. A Gerdr before 2026-12-01 takes a pane only: our own rows stand in for the rest. */

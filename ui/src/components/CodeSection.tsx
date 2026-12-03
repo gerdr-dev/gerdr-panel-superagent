@@ -378,7 +378,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const onMove = (to: Status, row: { session?: string; task?: string }) => {
     const t = row.task ? all.find((x) => x.id === row.task) : row.session ? taskOf.get(row.session) : undefined;
     if (t) return void (t.status !== to && move(t, to));
-    if (row.session && !isMain(row.session) && !isChat(row.session)) moveOwn(row.session, to);
+    if (row.session && !isMain(row.session) && !isChat(row.session) && !helperTask(row.session)) moveOwn(row.session, to);
   };
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
   // when its conversation has no pane. 待办 → 进行中 is handing it out
@@ -547,7 +547,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       <div key={h.id} className="relative pl-5 max-md:pl-6" title={`${t.id} 的 subagent：${h.title || "（还没有标题）"}${h.cwd ? `\n${h.cwd}` : ""}`}>
         <CornerDownRight className="pointer-events-none absolute top-2 left-2 size-3 text-muted-foreground/60 max-md:top-3.5" />
         {pane || rowLoose ? (
-          <CodeRow pane={pane?.pane} session={h.id} where={where} current={cur === h.id} />
+          <CodeRow pane={pane?.pane} session={h.id} where={where} current={cur === h.id} splitDrag />
         ) : (
           // The menu's trigger needs an element that takes its props: RowShell doesn't pass them on (TaskRow does the same)
           <RowMenu items={() => codeSessionMenu(h.id)}>
