@@ -9,7 +9,7 @@
 // does (_waits.ts syncSessions).
 
 import { activity, find, ignoredLead, update, type Task } from "./_store";
-import { endWaits, open, type Wait } from "./_waits";
+import { endWaits, isOutside, open, type Wait } from "./_waits";
 
 export type Wake = {
   /** What came, in a few words, said to the user (the default fold line): "石石 回复了", "你答了：用方案 B". */
@@ -53,7 +53,12 @@ export async function wake(ctx: Ctx, id: string, m: Wake): Promise<Task> {
     // What the user ignored since it last heard from the board: said first (a worker without a session hears it later)
     if (x.session) lead = ignoredLead(x);
     if (m.followup) x.followups = [...(x.followups ?? []), m.followup];
-    const ended = m.ends ? endWaits(x, m.ends, m.how) : [];
+    // A wait_for ends as a whole when one of its items comes (the tool says so). Until 2026-12-03 a reply ended only
+    // its own message wait: the timeout beside it lived on under the next id (w7 for the w6 the worker knew), so the
+    // woken worker's cancel_wait w6 / replaces w6 failed, and the orphan woke it again later with "到点了"
+    const hit = m.ends ? open(x).filter(m.ends) : [];
+    const groups = new Set(hit.filter(isOutside).map((w) => w.since));
+    const ended = hit.length ? endWaits(x, (w) => m.ends!(w) || (isOutside(w) && groups.has(w.since)), m.how) : [];
     // What it waited on outside came (an approval, a reply, a job finished): the feed had "在等 X" and, until
     // 2026-11-05, never the answer, so a stretch of waiting ended in nothing (t52: 42 minutes between "等审批" and the
     // next line). Only the world's answers: the user's are logged as theirs (feed), a teammate's as its tell, and

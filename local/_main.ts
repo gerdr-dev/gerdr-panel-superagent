@@ -351,7 +351,8 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       // How to handle it is in task.md「任务面板发给你的消息」(the worker's skill), not repeated in every message
       `[${head}]（任务 ${id}，消息 ${e.id}）\n\n${mine ? `用户本人在那里先说了：\n${mine}\n\n${by || "对方"}接着说：\n` : ""}${text}${stale}`,
     files: files.map((f) => f.path),
-    // The wait_for that waited on this conversation came; any other it waits on stays open (it takes those back itself)
+    // The wait_for that waited on this conversation came (all its items end, _wake.ts); any other it waits on stays
+    // open (it takes those back itself)
     ends: (w) => w.kind === "reply" && !!e.key && w.on?.source === e.source && w.on?.key === e.key,
     on: e.key ? { source: e.source, key: e.key } : undefined,
     followup: e.id,

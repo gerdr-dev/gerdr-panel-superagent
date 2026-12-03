@@ -189,6 +189,8 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
     }
     for (const id of replaces) {
       const w = open(t).find((x) => x.id === id && isOutside(x));
+      // Already over (what it waited for came while it worked, often what woke it): nothing to take back
+      if (!w && endedOutside(t, id)) continue;
       if (!w) throw new Error(`没有在等的 ${id}（my_task 的 waits 里有你还在等的）`);
       endGroups(t, (x) => x.since === w.since, "换成了新的等待");
     }
@@ -222,6 +224,11 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
   };
 }
 
+/** A wait_for wait of t's that has ended. */
+function endedOutside(t: Task, id: string): Wait | undefined {
+  return (t.waits ?? []).find((x) => x.id === id && isOutside(x) && x.end);
+}
+
 /** Takes back a wait_for (any of its waits' ids: the whole wait_for goes): { id, reason }. */
 export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
   const id = String(input?.id ?? "").trim();
@@ -230,6 +237,13 @@ export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
   return update(ctx, (s) => {
     const t = mine(s, ctx);
     const w = open(t).find((x) => x.id === id && isOutside(x));
+    // Already over (it came, or its time was up, often what woke the worker): what it asked for is so. Not an error:
+    // it showed as a failed tool call on every such wake (2026-12-03)
+    const gone = w ? undefined : endedOutside(t, id);
+    if (gone) {
+      const left = outsideGroups(t);
+      return { ok: true, ended: 0, note: `${id} 已经结束了（${gone.end!.how}），不用再撤`, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
+    }
     if (!w) {
       const left = outsideGroups(t);
       throw new Error(`没有在等的 ${id}。${left.length ? `你还在等：${left.map((g) => `${g.id}「${g.what}」`).join("、")}` : "你现在什么都没在等"}`);
