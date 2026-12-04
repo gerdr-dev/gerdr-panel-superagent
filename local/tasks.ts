@@ -811,6 +811,7 @@ export async function start(
     if (input.agent) x.agent = input.agent;
     if (input.model) x.model = input.model;
     if (input.effort) x.effort = input.effort;
+    if (input.mode) x.mode = input.mode;
     return x;
   });
   // Work someone asked of the user (assign.ts): whoever asked hears which conversation does it, for following it there
@@ -902,9 +903,11 @@ function workerOf(ctx: Ctx, t: Task, input: { agent?: string; model?: string; ef
   const w = workflow(ctx).worker;
   const agent = input.agent || t.agent || w.agent;
   const same = agent === w.agent;
+  // Chosen on the card (the drawer's mode menu, components/WhoBar.tsx): the user's own pick, as one given to start
+  const chosen = input.mode || t.mode;
   // Let it go: the policy in effect may give workers in its repositories their own permission mode. Only at the start:
   // a session's mode isn't changed under it, so one started before keeps its own
-  if (!input.mode) {
+  if (!chosen) {
     // No agent named: Gerdr's default agent (defAgent, looked up by start). A role falls back to its engine's entry
     const id = agent || defAgent || "claude";
     const info = ctx.sessions.agents().find((a) => a.id === id);
@@ -922,7 +925,7 @@ function workerOf(ctx: Ctx, t: Task, input: { agent?: string; model?: string; ef
     model: input.model || t.model || (same ? w.model : "") || undefined,
     effort: input.effort || t.effort || (same ? w.effort : "") || undefined,
     // Modes are an agent's own words (claude's acceptEdits means nothing to codex): the setting only goes with its agent
-    mode: input.mode || (same ? w.mode : "") || undefined,
+    mode: chosen || (same ? w.mode : "") || undefined,
   };
 }
 

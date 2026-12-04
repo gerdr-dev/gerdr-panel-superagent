@@ -731,8 +731,8 @@ function taskBlock(t: Task, agents: { id: string; name: string }[]) {
   const m = t.mentions ?? [];
   const pin = m.length
     ? `用户 @ 了：${m.map(named).join("、")}，点名要它们做` + (m.length > 1 ? `：通常每个一份、并行；能合成一份的也可以只派给其中一个。` : `：就派给它。`)
-    : t.agent || t.model
-      ? `用户指定了 ${[t.agent && `agent「${t.agent}」`, t.model && `模型「${t.model}」`].filter(Boolean).join("、")}，照用。`
+    : t.agent || t.model || t.effort || t.mode
+      ? `用户指定了 ${[t.agent && `agent「${t.agent}」`, t.model && `模型「${t.model}」`, t.effort && `思考强度「${t.effort}」`, t.mode && `权限模式「${t.mode}」`].filter(Boolean).join("、")}，照用：parts 里不写这几项，派出时自动用卡上的。`
       : "";
   return [
     `[任务 ${t.id}] ${t.title}`,

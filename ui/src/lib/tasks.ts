@@ -78,6 +78,7 @@ export type Task = {
   agent?: string;
   model?: string;
   effort?: string;
+  mode?: string;
   mentions?: string[];
   origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: unknown };
   from?: string;

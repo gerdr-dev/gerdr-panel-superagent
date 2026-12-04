@@ -102,7 +102,7 @@ type Main = { id: string; status: string; waiting?: string } | null;
 type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
 /** What the functions last answered, for the next mount to start from. */
 type SecOpen = { id: string; title: string; session?: string };
-const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; repos: { path: string; color?: string }[] } = {
+const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[] } = {
   chats: [],
   main: null,
   asks: 0,
@@ -110,6 +110,7 @@ const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number
   standing: {},
   agents: [],
   agent: "",
+  worker: "",
   repos: [],
 };
 type Status = "todo" | "running" | "review" | "done";
@@ -240,10 +241,16 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Which agent the secretary runs as (设置 → 秘书 → agent, settings.router.agent), and the ones there are
   const [agent, setAgent] = useState(last.agent);
   const [agents, setAgents] = useState<AgentOpt[]>(last.agents);
+  // 设置 → worker → agent: who a 待办 card with none of its own goes out as (its row's icon, plannedAgent)
+  const [workerAgent, setWorkerAgent] = useState(last.worker);
   useRefresh(
     () =>
-      run<{ settings: { repos: { path: string }[]; router: { agent: string } } }>("settings.get").then(
-        (r) => (setRepos((last.repos = r.settings.repos ?? [])), setAgent((last.agent = r.settings.router.agent ?? ""))),
+      run<{ settings: { repos: { path: string }[]; router: { agent: string }; worker: { agent: string } } }>("settings.get").then(
+        (r) => (
+          setRepos((last.repos = r.settings.repos ?? [])),
+          setAgent((last.agent = r.settings.router.agent ?? "")),
+          setWorkerAgent((last.worker = r.settings.worker?.agent ?? ""))
+        ),
         () => {},
       ),
     [usePanelChange("user/settings.json")],
@@ -259,6 +266,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     [],
     { fallback: 600_000, poll: 600_000 },
   );
+  // The agent a task's row shows: its conversation's; one not sent out yet, the agent 派出去 would start (the card's,
+  // else 设置 → worker, else Gerdr's default agent: local/tasks.ts workerOf), so a 待办 row says who it goes to too
+  const plannedAgent = (t: Task) =>
+    (t.session && byId[t.session]?.agent) || t.agent || (t.status === "todo" && !t.session ? workerAgent || agents.find((a) => a.default)?.id || "claude" : undefined);
   // Who a conversation runs as is fixed when it starts, so a change means a new conversation that carries the old
   // one on (local/_main.ts): started right away when the secretary is idle, and shown in place of the old one when
   // that was the pane in front. Model and effort go back to the new agent's defaults: they are names of the old one's
@@ -571,7 +582,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       pane={t.session ? paneOf.get(t.session) : undefined}
       current={(!!t.session && cur === t.session) || detail === t.id}
       action={action}
-      agent={(t.session && byId[t.session]?.agent) || t.agent}
+      agent={plannedAgent(t)}
       running={t.session && byId[t.session] ? busy(t.session) : t.live?.status === "running"}
       where={repoLabel(t.repo)}
       // No pane (its tab closed): the same menu as a row with one, Gerdr's items (标为已读, 在右侧分屏打开, 重命名会话)
@@ -759,7 +770,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       .sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? Number(going(b)) - Number(going(a)) : 0) || moved(b) - moved(a))
       .map((t) => {
         const you = waitsOn(t);
-        const agent = (t.session && byId[t.session]?.agent) || t.agent;
+        const agent = plannedAgent(t);
         return {
           id: t.id,
           label: t.title,

@@ -224,6 +224,8 @@ export type Task = {
   /** The worker's model / thinking effort (the agent's own values); unset = the worker defaults in 设置, else Gerdr's default. */
   model?: string;
   effort?: string;
+  /** The worker's permission mode (the agent's own word); unset = 设置 → worker (same agent), else Gerdr's default. */
+  mode?: string;
   /** Agents the user @-mentioned: the router hands the task to them (one part each, or as it sees fit). */
   mentions?: string[];
   /**
@@ -478,7 +480,7 @@ export function newTask(s: Store, p: Partial<Task> & { title: string }): Task {
 
 /** What redraft changes on a card, to tell afterwards whether the secretary changed anything. */
 export function draftOf(t: Task) {
-  return JSON.stringify([t.title, t.prompt, t.repo, t.agent, t.model, t.status]);
+  return JSON.stringify([t.title, t.prompt, t.repo, t.agent, t.model, t.effort, t.mode, t.status]);
 }
 
 /**

@@ -13,6 +13,7 @@ import { TaskBox, TaskDialog, mentionsOf, uploading, type AgentInfo } from "../c
 import { askSecret, secretNames } from "../lib/bridge";
 import { Menu, type ChatAction } from "../components/Menu";
 import { Trail } from "../components/Trail";
+import { RepoBar, WhoBar } from "../components/WhoBar";
 import { ago, createdFull, day, findAsk, since, type Ask, type Task } from "../lib/tasks";
 import { run } from "../lib/gerdr";
 import * as core from "@gerdr/core";
@@ -525,6 +526,13 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
     </div>
     {foot && (
       <div className="shrink-0 space-y-2 border-t bg-muted/30 px-4 py-3">
+        {/* Where and as whom it goes out, changed like the chat's composer (2026-12-04): saved on the card at once */}
+        {!t.reroute && !t.routing && (
+          <div className="-ml-1.5 flex flex-wrap items-center gap-1">
+            <RepoBar repo={t.repo ?? ""} worktree={!!t.worktree} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+            <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+          </div>
+        )}
         {t.reroute && t.status === "todo" ? (
           <p className="flex items-center gap-1.5 text-[12px] text-brand">
             <Loader2 className="size-3.5 shrink-0 animate-spin" />
@@ -1075,22 +1083,17 @@ function DropButton({ busy, onDrop }: { busy: boolean; onDrop: () => void }) {
 const input = "h-9 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]";
 
 function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
-  const [f, setF] = useState({ prompt: "", repo: "", agent: "", model: "", worktree: false });
-  const [repos, setRepos] = useState<{ path: string; name: string }[]>([]);
-  const [more, setMore] = useState(false);
+  const [f, setF] = useState({ prompt: "", repo: "", agent: "", model: "", effort: "", mode: "", worktree: false });
   const [files, setFiles] = useState<Attachment[]>([]);
   const { busy, err, go } = useAction(act);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   useEffect(() => {
-    run<{ path: string; name: string }[]>("tasks.repos").then(setRepos, () => {});
     run<AgentInfo[]>("tasks.agents").then(setAgents, () => {});
   }, []);
   const mentions = mentionsOf(f.prompt, agents);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-    setF({ ...f, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value });
   const submit = async (start: boolean) => {
     // Every task is for an agent; 只记下 keeps it in 待办 (the user's own to-do too) until they send it out
-    const body = { prompt: f.prompt, repo: f.repo, agent: f.agent || undefined, model: f.model.trim() || undefined, mentions: mentions.length ? mentions.map((a) => a.id) : undefined, worktree: f.worktree, start, attachments: files.filter((a) => a.path).map((a) => ({ path: a.path, name: a.name, mime: a.mime })) };
+    const body = { prompt: f.prompt, repo: f.repo, agent: f.agent || undefined, model: f.model || undefined, effort: f.effort || undefined, mode: f.mode || undefined, mentions: mentions.length ? mentions.map((a) => a.id) : undefined, worktree: f.worktree, start, attachments: files.filter((a) => a.path).map((a) => ({ path: a.path, name: a.name, mime: a.mime })) };
     if (await go(start ? "start" : "add", "add", body)) onClose();
   };
   const ok = !uploading(files) && (f.prompt.trim() || files.length);
@@ -1115,30 +1118,11 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
                 )
               }
             />
-            {more ? (
-              <>
-                <input className={input} list="board-repos" placeholder="工作目录" value={f.repo} onChange={set("repo")} />
-                <datalist id="board-repos">
-                  {repos.map((r) => (
-                    <option key={r.path} value={r.path}>
-                      {r.name}
-                    </option>
-                  ))}
-                </datalist>
-                <div className="flex items-center gap-3">
-                  <input className={input} placeholder="agent（不填 = 设置里定的；claude / codex / 角色 id）" value={f.agent} onChange={set("agent")} />
-                  <input className={input} placeholder="模型（不填 = 设置里定的）" value={f.model} onChange={set("model")} />
-                  <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-                    <input type="checkbox" checked={f.worktree} onChange={set("worktree")} />
-                    独立 worktree
-                  </label>
-                </div>
-              </>
-            ) : (
-              <button className="self-start text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setMore(true)}>
-                指定工作目录 / agent / 模型（不填就照「设置」里的，工作目录由 Superagent 来定）
-              </button>
-            )}
+            {/* Where and as whom, as the chat's composer picks them (2026-12-04: three bare text fields were hard to use) */}
+            <div className="-ml-1.5 flex flex-wrap items-center gap-1">
+              <RepoBar repo={f.repo} worktree={f.worktree} onChange={(patch) => setF({ ...f, ...patch })} />
+              <WhoBar t={f} onChange={(patch) => setF({ ...f, ...patch })} />
+            </div>
           </>
         <div className="flex items-center justify-end gap-2">
           {/* The way past the secretary, for someone who came here wanting to talk to a worker themselves */}
