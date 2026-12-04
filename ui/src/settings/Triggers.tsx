@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Loader2, Zap } from "lucide-react";
 import clsx from "clsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
 import { project, run } from "../lib/gerdr";
 import { since } from "../lib/tasks";
@@ -186,6 +186,12 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
   const [allow, setAllow] = useState(allowNow);
   const [deny, setDeny] = useState(denyNow);
   const [adv, setAdv] = useState(!!keyNow && !s.scopes?.some((x) => x.key === keyNow));
+  // A scope just clicked, until the reload brings it back as saved: shown as chosen at once, and not an unsaved
+  // edit (without it the 保存 / 还原 row flashed in and out on every click, 2026-12-04)
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (picked !== null && picked === keyNow) setPicked(null);
+  }, [keyNow, picked]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const save = async (enabled: boolean, v: { key: string; allow: string; deny: string } = { key, allow, deny }) => {
@@ -194,8 +200,10 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
     try {
       await run("inbox.setSource", { on: s.on, enabled, title: s.title, ...v });
       onSaved();
+      return true;
     } catch (e: any) {
       setErr(String(e.message || e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -203,9 +211,13 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
   // A scope picked saves at once, with the other filters as saved (not what is half typed in them)
   const pick = (k: string) => {
     setKey(k);
-    save(true, { key: k, allow: allowNow, deny: denyNow });
+    setPicked(k);
+    save(true, { key: k, allow: allowNow, deny: denyNow }).then((ok) => {
+      if (!ok) (setPicked(null), setKey(keyNow));
+    });
   };
-  const dirty = key !== keyNow || allow !== allowNow || deny !== denyNow;
+  const shownKey = picked ?? keyNow;
+  const dirty = key !== shownKey || allow !== allowNow || deny !== denyNow;
   const last = info?.last;
   const input = "h-8 w-full rounded-md border bg-background px-2 font-mono text-[12px]";
   return (
@@ -252,11 +264,10 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
                   <button
                     key={sc.key}
                     type="button"
-                    disabled={busy}
-                    onClick={() => pick(sc.key)}
+                    onClick={() => shownKey !== sc.key && pick(sc.key)}
                     className={clsx(
                       "h-7 rounded-md border px-2.5 text-[12px]",
-                      keyNow === sc.key ? "border-brand bg-brand/10 text-brand" : "bg-background text-muted-foreground hover:text-foreground",
+                      shownKey === sc.key ? "border-brand bg-brand/10 text-brand" : "bg-background text-muted-foreground hover:text-foreground",
                     )}
                   >
                     {sc.title || sc.key}
