@@ -10,7 +10,7 @@ import { AskDialog, NewTaskDialog, TaskDetail } from "./TaskDetail";
 import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
-import { openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
+import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 
@@ -1188,26 +1188,35 @@ function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: string; you:
     </>
   );
   const sweep = busy && !you;
+  // When it was created, at the line's end (the person, 2026-12-04: tasks had no creation time anywhere). Here rather
+  // than on the title row, whose end is Code's (the folder, the status dot); kept whole while the line truncates
   return (
-    <span className={clsx("block truncate text-[11px]", you ? "text-warn" : waiting ? "text-brand" : "text-muted-foreground", sweep && "relative")}>
-      {/* the id stays muted on an amber line too */}
-      {you || waiting ? (
-        <>
-          <span className="mr-1.5 font-mono text-[10.5px] text-muted-foreground">{t.id}</span>
-          {line}
-        </>
-      ) : (
-        words
-      )}
-      {sweep && (
-        <span
-          aria-hidden
-          className="gerdr-shimmer pointer-events-none absolute inset-0 truncate"
-          style={{ "--gerdr-shimmer-mask": "linear-gradient(90deg, transparent calc(50% - 40px), #000 50%, transparent calc(50% + 40px))" } as React.CSSProperties}
-        >
-          {words}
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className={clsx("block min-w-0 flex-1 truncate text-[11px]", you ? "text-warn" : waiting ? "text-brand" : "text-muted-foreground", sweep && "relative")}>
+        {/* the id stays muted on an amber line too */}
+        {you || waiting ? (
+          <>
+            <span className="mr-1.5 font-mono text-[10.5px] text-muted-foreground">{t.id}</span>
+            {line}
+          </>
+        ) : (
+          words
+        )}
+        {sweep && (
+          <span
+            aria-hidden
+            className="gerdr-shimmer pointer-events-none absolute inset-0 truncate"
+            style={{ "--gerdr-shimmer-mask": "linear-gradient(90deg, transparent calc(50% - 40px), #000 50%, transparent calc(50% + 40px))" } as React.CSSProperties}
+          >
+            {words}
+          </span>
+        )}
+      </span>
+      {t.createdAt ? (
+        <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums" title={createdFull(t.createdAt)}>
+          {createdShort(t.createdAt)}
         </span>
-      )}
+      ) : null}
     </span>
   );
 }
