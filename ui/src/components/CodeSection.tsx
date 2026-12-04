@@ -795,6 +795,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     if (detailTask?.session && detailTask.status !== "todo") (setDetail(""), showInCode(detailTask.session));
   }, [detailTask?.session, detailTask?.status]);
   const panelShown = usePanelVisible();
+  // A 待办 opened here, from the list or ⌘K: Gerdr's card about it (local/_inbox.ts) has done its job and goes, as when
+  // the card itself is clicked; it stayed up before (2026-12-04). The item stays until the task leaves 待办.
+  // Through the namespace: a Gerdr from before it has no inboxItemShown
+  useEffect(() => {
+    if (detail && panelShown) (core as unknown as { inboxItemShown?: (key: string, id: string) => void }).inboxItemShown?.(project, detail);
+  }, [detail, panelShown]);
   useEffect(() => {
     if (!panelShown) (setDetail(""), setAsk(""), setCreating(false), setImporting(false), setClosing(""));
   }, [panelShown]);
