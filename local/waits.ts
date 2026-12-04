@@ -23,7 +23,7 @@
 // the colleague it was waiting on; the user wants the agent to cancel, not the board to guess.
 
 import { activity, going, load, memberName, members, note, noticeAgent, reqOf, teamOf, update, type Task } from "./_store";
-import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGroups, waitOn, wakeItem, wakeText, type Wait, type WakeOn } from "./_waits";
+import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGroups, sessionWakes, waitOn, wakeItem, wakeText, type Wait, type WakeOn } from "./_waits";
 
 const sessionTitle = (w: Wait) => w.what.replace(/^它派出的「(.*?)」.*$/, "$1");
 import { cutLine, wake } from "./_wake";
@@ -295,7 +295,7 @@ export function waitCard(ctx: Ctx, t: Task, ws: Wait[]) {
     kicker: `在等 · ${t.id}`,
     title: ws[0]?.what ?? "",
     body: ws.map((w) => wakeText(w)).join("；"),
-    wakes: ws.map(wakeItem),
+    wakes: [...ws.map(wakeItem), ...sessionWakes(t)],
     url: ws.find((w) => w.url)?.url,
     since: ws[0]?.since,
     tone: "info",

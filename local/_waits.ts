@@ -257,6 +257,17 @@ export function syncAgents(t: Task, worker: string | undefined, bg: Bg[]) {
  * short line, code the check's command in full (the card shortens it). "…就叫醒它" is left off: the list's heading says it.
  */
 export type WakeItem = { kind: Wait["kind"]; text: string; code?: string };
+/**
+ * The sessions t handed work to and hasn't heard back from, as rows of a wait card. They wake the worker too (their
+ * report), but are their own waits, not the wait_for's: without them a card waiting on a Codex session showed only its
+ * timeout, and the user couldn't tell it waited on anyone (t402, 2026-12-04).
+ */
+export function sessionWakes(t: Task): WakeItem[] {
+  return open(t)
+    .filter((w) => w.kind === "session")
+    .map((w) => ({ kind: "session", text: `${w.what.replace(/^它派出的「(.*?)」.*$/, "「$1」")} 回报` }));
+}
+
 export function wakeItem(w: Wait): WakeItem {
   switch (w.kind) {
     case "reply":

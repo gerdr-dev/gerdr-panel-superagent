@@ -4,7 +4,7 @@
 // instead of drawing "still open" and collapsing a moment later — a flash on every switch (2026-11-19).
 
 import { type Ask, type Outgoing, type Task } from "./_store";
-import { isOutside, wakeItem, wakeText, type Wait } from "./_waits";
+import { isOutside, sessionWakes, wakeItem, wakeText, type Wait } from "./_waits";
 
 /** A held reply (outbox.status). */
 export function outgoingState(o: Outgoing | undefined) {
@@ -35,7 +35,7 @@ export function waitsState(t: Task, ws: Wait[]) {
   if (on.length) {
     const woke = on.find((w) => w.woke)?.woke;
     const last = on.find((w) => w.check?.last)?.check?.last;
-    return { state: "waiting", body: on.map((w) => wakeText(w)).join("；"), wakes: on.map(wakeItem), woke, check: last };
+    return { state: "waiting", body: on.map((w) => wakeText(w)).join("；"), wakes: [...on.map(wakeItem), ...sessionWakes(t)], woke, check: last };
   }
   // Over: how, plus what the card showed while it waited (its last check, the last wake), so the card keeps its rows
   // and its height (cards.tsx TaskWait)

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { X, Activity, Gavel, AlarmClock, BookmarkPlus, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
+import { X, Activity, Gavel, AlarmClock, BookmarkPlus, Bot, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
 import { DefaultCard, registerCard, usePanelChange, type CardProps } from "@gerdr/core";
 import { run } from "./lib/gerdr";
 import { jumpInCode } from "./lib/view";
@@ -386,7 +386,7 @@ function TaskEvent({ card }: CardProps) {
 registerCard("task-event", TaskEvent);
 /** One thing that wakes it (local/_waits.ts wakeItem). */
 type Wake = { kind: string; text: string; code?: string };
-const WAKE_ICON: Record<string, typeof Hourglass> = { reply: MessageSquare, check: SquareTerminal, time: AlarmClock, teammate: Users };
+const WAKE_ICON: Record<string, typeof Hourglass> = { reply: MessageSquare, check: SquareTerminal, time: AlarmClock, teammate: Users, session: Bot };
 
 type Wait = { state: "waiting" | "ended" | "gone"; body?: string; wakes?: Wake[]; how?: string; at?: number; woke?: { how: string; at: number }; check?: { at: number; code: number; out: string } };
 
@@ -499,10 +499,9 @@ function TaskWait({ card }: CardProps) {
           上次叫醒：{st.woke.how} · {new Date(st.woke.at).toTimeString().slice(0, 5)}
         </p>
       )}
-      {on ? (
-        <p className="text-[11px] text-muted-foreground">它这一轮结束后不占着，等到了会被叫醒接着做；想催它或改主意，直接在下面说。</p>
-      ) : (
-        // `how` can be a whole MR condition (onState's title): one line, cut, so the height stays
+      {/* While on, no hint line: the same sentence on every card told the user nothing (2026-12-04) */}
+      {!on && (
+        // `how` can be a whole MR condition (onState's title): one line, cut
         <p className="truncate text-[11px] text-ok" title={st?.how}>
           {st?.how ?? "不等了"}
         </p>
