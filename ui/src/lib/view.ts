@@ -32,10 +32,10 @@ type Core = {
   useCodeStart?: (fn: (o: { agent: string; cwd: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>) => void;
   useCodeRowMenu?: (fn: (row: { pane: string; session?: string }) => CodeMenuItem[]) => void;
   codeSessionMenu?: (session: string) => CodeMenuItem[];
-  useCodeRowDrop?: (fn: (row: { pane: string; session?: string }) => void) => (el: HTMLElement | null) => void;
+  useCodeRowDrop?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => (el: HTMLElement | null) => void;
   showInCodeView?: (session: string, replace?: string) => void;
   useCodeSession?: () => string | undefined;
-  useCodeCloseFallback?: (fn: (row: { pane: string; session?: string }) => void) => void;
+  useCodeCloseFallback?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => void;
 };
 const c = core as unknown as Core;
 
@@ -65,7 +65,7 @@ export const rowLoose = !!c.codeRowLoose;
 /** "code": Code mode's panes rather than this panel's own (a Gerdr before 2026-11-26 has one layout and ignores it). */
 export const useCodeRows: (of?: "here" | "code") => CodeRowInfo[] = c.useCodeRows!;
 /** A place Code's rows can be dropped on (a group of ours). Without it (an older Gerdr): nothing lands, the buttons still move. */
-export const useCodeRowDrop: (fn: (row: { pane: string; session?: string }) => void) => (el: HTMLElement | null) => void = c.useCodeRowDrop ?? (() => () => {});
+export const useCodeRowDrop: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => (el: HTMLElement | null) => void = c.useCodeRowDrop ?? (() => () => {});
 export type CodeMenuItem = { id: string; label: string; icon?: ReactNode; disabled?: boolean; onSelect?: () => void; children?: CodeMenuItem[] };
 /** Our items in a pane's ⋯ menu and its row's right-click menu (移到…). Without it (an older Gerdr): none there. */
 export const useCodeRowMenu: (fn: (row: { pane: string; session?: string }) => CodeMenuItem[]) => void = c.useCodeRowMenu ?? (() => {});
@@ -113,7 +113,7 @@ export const canHostCode = !!c.CodeView && !!c.showInCodeView && !!c.CodeRow && 
 export const showInCode = (session: string, replace?: string) => c.showInCodeView?.(session, replace);
 export const useCodeSession: () => string | undefined = c.useCodeSession ?? (() => undefined);
 /** ⌘W where Gerdr closes nothing (a task alone on screen): ours to answer. An older Gerdr: the key does nothing there. */
-export const useCodeCloseFallback: (fn: (row: { pane: string; session?: string }) => void) => void = c.useCodeCloseFallback ?? (() => {});
+export const useCodeCloseFallback: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => void = c.useCodeCloseFallback ?? (() => {});
 
 /** The settings sheet's open tab; null = Code. Not kept across reloads: coming back, one wants Code. */
 let settings: SettingsTab | null = null;

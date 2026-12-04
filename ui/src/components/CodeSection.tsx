@@ -997,7 +997,9 @@ function GiveOverview({ ids }: { ids: string[] }) {
 }
 
 function Drop({ to, onMove, children }: { to: Status; onMove: (to: Status, row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
-  const ref = useCodeRowDrop((r) => onMove(to, { session: r.session }));
+  // A row with no pane comes with what it carries (CodeRow `drag`: a task's id) from a Gerdr since 2026-12-04, which
+  // drags it as Code drags a pane's row; the HTML drop below is for a Gerdr before that
+  const ref = useCodeRowDrop((r) => onMove(to, { session: r.session, task: r.drag?.type === TASK_MIME ? r.drag.data : undefined }));
   const [over, setOver] = useState(false);
   return (
     <div
