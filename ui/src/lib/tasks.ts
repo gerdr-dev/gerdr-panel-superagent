@@ -423,6 +423,30 @@ export function day(ms: number) {
   return new Date(ms).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric", weekday: "short" });
 }
 
+const hm = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/**
+ * When a task was created, short enough for the end of its row: 14:32 today, 昨天, 12/1 this year, 2025/12/1 before.
+ * A date, not "3 天前": the rows' other times (a chat's, 停下 · 5 分钟前) say how long ago something last happened, and
+ * a second "ago" on the same line read as one more of those.
+ */
+export function createdShort(ms: number) {
+  const d = new Date(ms);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return hm(d);
+  if (d.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return "昨天";
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}/${md}`;
+}
+
+/** The same in full, for a task's details and the row's tooltip: 创建于 12月1日周一 14:32 (with the year when not this one). */
+export function createdFull(ms: number) {
+  const d = new Date(ms);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  const date = d.toLocaleDateString("zh-CN", { year: thisYear ? undefined : "numeric", month: "long", day: "numeric", weekday: "short" });
+  return `创建于 ${date} ${hm(d)}`;
+}
+
 /** One thing a task waits on (local/_waits.ts): what, whether it's the user, what wakes it (wake: in words). */
 export type Wait = {
   id: string;

@@ -13,7 +13,7 @@ import { TaskBox, TaskDialog, mentionsOf, uploading, type AgentInfo } from "../c
 import { askSecret, secretNames } from "../lib/bridge";
 import { Menu, type ChatAction } from "../components/Menu";
 import { Trail } from "../components/Trail";
-import { ago, day, findAsk, since, type Ask, type Task } from "../lib/tasks";
+import { ago, createdFull, day, findAsk, since, type Ask, type Task } from "../lib/tasks";
 import { run } from "../lib/gerdr";
 import * as core from "@gerdr/core";
 import { isSubmitEnter } from "../lib/utils";
@@ -278,6 +278,7 @@ function Meta({ t, byId, extra }: { t: Task; byId: Record<string, Task>; extra?:
       {t.repo && <span>· {t.repo.split("/").pop()}</span>}
       {(t.agent || t.model) && <span>· {[t.agent, t.model].filter(Boolean).join(" / ")}</span>}
         {t.from && <span>· 拆自 {t.from}</span>}
+      {t.createdAt ? <span>· {createdFull(t.createdAt)}</span> : null}
       {extra}
       {blockers.map((b) => (
         <span key={b.id} className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-warn">
@@ -1008,6 +1009,7 @@ function DoneDetail({ t: card, act }: { t: Task; act?: Act }) {
         {t.repo && <span>{t.repo.split("/").pop()}</span>}
         {(t.agent || t.model) && <span>· {[t.agent, t.model].filter(Boolean).join(" / ")}</span>}
         {t.from && <span>· 拆自 {t.from}</span>}
+        {t.createdAt ? <span>· {createdFull(t.createdAt)}</span> : null}
         <span>· {t.status === "dropped" ? "放弃于" : "完成于"} {day(t.doneAt ?? t.updatedAt)}</span>
       </div>
       {t.summary && <Md>{t.summary}</Md>}
