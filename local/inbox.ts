@@ -16,7 +16,8 @@ const DIR = "user/triggers";
 const PREFIX = "inbox-";
 const FN = "inbox.onEvent";
 
-type Source = { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; seen?: number };
+/** scopes: parts of it the add-on says can be taken alone (the email add-on's mailboxes), as key patterns. */
+type Source = { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; seen?: number; scopes?: { key: string; title?: string }[] };
 
 function events(ctx: Ctx): any {
   const e = (ctx as any).events;

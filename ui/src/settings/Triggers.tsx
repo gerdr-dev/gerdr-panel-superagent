@@ -1,4 +1,4 @@
-import { Loader2, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Zap } from "lucide-react";
 import clsx from "clsx";
 import { useState } from "react";
 import { Button } from "../components/Button";
@@ -11,7 +11,7 @@ import { usePoll } from "../lib/visible";
 // neither. Turning one on writes a Gerdr trigger file (triggers/inbox-*.json, local/inbox.ts); its runs come from
 // /api/work/triggers.
 
-type Source = { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; seen?: number; enabled: boolean; key?: string; allow?: string[]; deny?: string[]; by?: string };
+type Source = { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; seen?: number; scopes?: { key: string; title?: string }[]; enabled: boolean; key?: string; allow?: string[]; deny?: string[]; by?: string };
 /** One of the panel's own triggers (triggers/*.json): always on. */
 type Builtin = { id: string; on: string; name?: string; key?: string; fn?: string; off?: boolean; fixed?: boolean };
 /** A trigger wait_for wrote for a conversation a worker waits on (user/triggers/follow-*.json, waits.followed). */
@@ -173,19 +173,26 @@ function OwnRow({ b, info, onSaved }: { b: Builtin; info?: TriggerInfo; onSaved:
   );
 }
 
+/**
+ * One source's filters, as a labelled form rather than a row of inputs with their help as labels (2026-12-04: "乱糟糟的，
+ * 不好用", and the person couldn't tell how to take only one mailbox). A source that reports scopes (the email add-on:
+ * its mailboxes) gets them as choices, saved on click; the raw key pattern is under 高级 for the rest.
+ */
 function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () => void }) {
-  const [key, setKey] = useState(s.key ?? "");
-  const [allow, setAllow] = useState((s.allow ?? []).join(", "));
+  const keyNow = s.key ?? "";
   const allowNow = (s.allow ?? []).join(", ");
-  const [deny, setDeny] = useState((s.deny ?? []).join(", "));
   const denyNow = (s.deny ?? []).join(", ");
+  const [key, setKey] = useState(keyNow);
+  const [allow, setAllow] = useState(allowNow);
+  const [deny, setDeny] = useState(denyNow);
+  const [adv, setAdv] = useState(!!keyNow && !s.scopes?.some((x) => x.key === keyNow));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const save = async (enabled: boolean) => {
+  const save = async (enabled: boolean, v: { key: string; allow: string; deny: string } = { key, allow, deny }) => {
     setBusy(true);
     setErr("");
     try {
-      await run("inbox.setSource", { on: s.on, enabled, key, title: s.title, allow, deny });
+      await run("inbox.setSource", { on: s.on, enabled, title: s.title, ...v });
       onSaved();
     } catch (e: any) {
       setErr(String(e.message || e));
@@ -193,9 +200,16 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
       setBusy(false);
     }
   };
+  // A scope picked saves at once, with the other filters as saved (not what is half typed in them)
+  const pick = (k: string) => {
+    setKey(k);
+    save(true, { key: k, allow: allowNow, deny: denyNow });
+  };
+  const dirty = key !== keyNow || allow !== allowNow || deny !== denyNow;
   const last = info?.last;
+  const input = "h-8 w-full rounded-md border bg-background px-2 font-mono text-[12px]";
   return (
-    <article className="space-y-2 rounded-xl border bg-card p-4 max-md:p-3">
+    <article className="space-y-3 rounded-xl border bg-card p-4 max-md:p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-[14px] font-medium">
@@ -207,6 +221,11 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
             <span className="font-mono">{s.on}</span>
             {s.addon && <> · 插件 {s.addon}</>}
             {s.seen ? <> · 最近一条 {since(s.seen)}前</> : null}
+            {s.enabled && info && (
+              <span className={clsx(last && !last.ok && "text-bad")}>
+                {" "}· 收过 {info.runs} 条{last ? ` · 上次${since(Date.parse(last.startedAt))}前${last.ok ? "" : `失败：${last.error}`}` : ""}
+              </span>
+            )}
           </p>
           {s.description && <p className="mt-1 text-[12px] text-muted-foreground">{s.description}</p>}
           {/* Every source picked here goes through inbox.onEvent (local/inbox.ts setSource) */}
@@ -224,22 +243,60 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
         )}
       </div>
       {s.enabled && (
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-muted-foreground">只要这些（key，可用 *，空 = 全部）</span>
-          <input className="h-7 w-56 rounded-md border bg-background px-2 font-mono text-[12px]" value={key} placeholder="比如某个频道 id" onChange={(e) => setKey(e.target.value)} />
-          <span className="text-muted-foreground">只收这些人（发送人 ID 或名字，逗号分隔；空 = 来源放进来的都收）</span>
-          <input className="h-7 w-56 rounded-md border bg-background px-2 font-mono text-[12px]" value={allow} placeholder="比如 U012ABCD" onChange={(e) => setAllow(e.target.value)} />
-          <span className="text-muted-foreground">不收这些人（同上，在「只收」之后再排除）</span>
-          <input className="h-7 w-56 rounded-md border bg-background px-2 font-mono text-[12px]" value={deny} placeholder="比如群发机器人的 ID" onChange={(e) => setDeny(e.target.value)} />
-          {(key !== (s.key ?? "") || allow !== allowNow || deny !== denyNow) && (
-            <Button disabled={busy} onClick={() => save(true)}>
-              保存
-            </Button>
+        <div className="grid grid-cols-[7rem_1fr] items-start gap-x-3 gap-y-3 rounded-lg bg-muted/40 p-3 text-[12px] max-md:grid-cols-1 max-md:gap-y-1.5">
+          {!!s.scopes?.length && (
+            <>
+              <span className="pt-1.5 font-medium">只收哪个</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[{ key: "", title: "全部" }, ...s.scopes].map((sc) => (
+                  <button
+                    key={sc.key}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => pick(sc.key)}
+                    className={clsx(
+                      "h-7 rounded-md border px-2.5 text-[12px]",
+                      keyNow === sc.key ? "border-brand bg-brand/10 text-brand" : "bg-background text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {sc.title || sc.key}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
-          {info && (
-            <span className={clsx("ml-auto", last && !last.ok ? "text-bad" : "text-muted-foreground")}>
-              收过 {info.runs} 条{last ? ` · 上次${since(Date.parse(last.startedAt))}前${last.ok ? "" : `失败：${last.error}`}` : ""}
-            </span>
+          <span className="pt-1.5 font-medium">只收这些人</span>
+          <div>
+            <input className={input} value={allow} placeholder="空着 = 都收" onChange={(e) => setAllow(e.target.value)} />
+            <p className="mt-1 text-muted-foreground">发送人的 ID、名字或邮箱，逗号分隔</p>
+          </div>
+          <span className="pt-1.5 font-medium">不收这些人</span>
+          <div>
+            <input className={input} value={deny} placeholder="空着 = 不排除" onChange={(e) => setDeny(e.target.value)} />
+            <p className="mt-1 text-muted-foreground">在「只收」之后再排除，比如群发机器人</p>
+          </div>
+          <button type="button" className="col-span-full flex items-center gap-1 text-muted-foreground hover:text-foreground" onClick={() => setAdv(!adv)}>
+            {adv ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+            高级：按 key 过滤{!adv && keyNow ? `（现在：${keyNow}）` : ""}
+          </button>
+          {adv && (
+            <>
+              <span className="pt-1.5 font-medium">key</span>
+              <div>
+                <input className={input} value={key} placeholder="空着 = 全部" onChange={(e) => setKey(e.target.value)} />
+                <p className="mt-1 text-muted-foreground">事件说的是哪个东西（一个频道、一段对话、一个邮箱…），可用 *</p>
+              </div>
+            </>
+          )}
+          {dirty && (
+            <div className="col-span-full flex justify-end gap-2">
+              <Button variant="ghost" disabled={busy} onClick={() => (setKey(keyNow), setAllow(allowNow), setDeny(denyNow))}>
+                还原
+              </Button>
+              <Button disabled={busy} onClick={() => save(true)}>
+                保存
+              </Button>
+            </div>
           )}
         </div>
       )}
