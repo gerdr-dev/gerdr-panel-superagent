@@ -98,8 +98,15 @@ export const closeCodeDrawer = () => c.closeCodeDrawer?.();
 export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
 /** A tag after a pane's title (a task's number and status, tapped to move it). Without it (an older Gerdr): none. */
 export const useCodePaneTag: (fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null) => void = c.useCodePaneTag ?? (() => {});
-/** Show a conversation in Code scrolled to one of its cards (a question waiting on the person). An older Gerdr: just shows it. */
-export const jumpInCode = (session: string, ref: string) => (c.jumpInCode ? c.jumpInCode(session, ref) : c.showInCodeView?.(session));
+/**
+ * Show a conversation in Code scrolled to one of its cards (a question waiting on the person). An older Gerdr: just shows it.
+ * One question of several (`a5#2`) lives inside its ask's task-steps card, whose ref is the ask's id (`a5`): core matches
+ * whole cards only, so jumping with the question's own ref found nothing and the link did nothing (t510, 2026-12-04).
+ */
+export const jumpInCode = (session: string, ref: string) => {
+  const card = ref.split("#")[0];
+  return c.jumpInCode ? c.jumpInCode(session, card) : c.showInCodeView?.(session);
+};
 export const newCodeTab = (opts?: { cwd?: string }) => c.newCodeTab?.(opts);
 // All of it or nothing: the list is ours to draw (list="replace"), from Code's rows
 export const canHostCode = !!c.CodeView && !!c.showInCodeView && !!c.CodeRow && !!c.useCodeRows;
