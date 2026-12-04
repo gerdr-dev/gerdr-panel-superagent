@@ -25,7 +25,8 @@ export function colorOf(repos: { path: string; color?: string }[], path?: string
   let best: { path: string; color?: string } | undefined;
   for (const r of repos) {
     const rp = trim(r.path);
-    // A task's worktree is <repo>.worktrees/<task>: still that repository
+    // A worktree the panel made before 2026-12-04 is <repo>.worktrees/<task>: still that repository (a worker's own,
+    // .claude/worktrees/…, is inside it)
     if ((p === rp || p.startsWith(rp + "/") || p.startsWith(rp + ".worktrees/")) && (!best || rp.length > trim(best.path).length)) best = r;
   }
   return best?.color;

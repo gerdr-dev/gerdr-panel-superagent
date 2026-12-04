@@ -1,9 +1,9 @@
-import { Check, ChevronDown, Folder, GitBranch } from "lucide-react";
-import clsx from "clsx";
+import { Check, ChevronDown, ChevronRight, Folder } from "lucide-react";
 import { DropdownMenu as M } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import * as core from "@gerdr/core";
 import { run } from "../lib/gerdr";
+import { cn } from "../lib/utils";
 import { usePortalContainer } from "../lib/portal";
 import { PathPick, useAgents, type AgentChoice, type AgentOption } from "./pickers";
 import { MODES } from "../settings/Settings";
@@ -22,7 +22,6 @@ function useWorker() {
   return w;
 }
 
-const item = "relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-2 pl-7 text-[13px] outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
 
 /** The entry an agent's own list marks as what it uses unset (claude's effort "" "默认 · …", its model "默认 · …"). */
 const listDefault = (list: AgentChoice[] | undefined) => list?.find((o) => !o.id || o.description?.startsWith("默认"))?.name;
@@ -51,47 +50,48 @@ export function WhoBar({ t, onChange }: { t: { agent?: string; model?: string; e
   const model = nameOf(a?.models, pick("model")) ?? listDefault(a?.models) ?? "默认模型";
   const effort = nameOf(a?.efforts, pick("effort")) ?? listDefault(a?.efforts);
   const mode = nameOf(modes, pick("mode")) ?? listDefault(modes) ?? "默认";
+  const groups: G[] = [
+    ...(a?.models?.length ? [{ title: "模型", value: t.model ?? "", def: nameOf(a.models, (same ? w.model : "") || a.defaults?.model) ?? listDefault(a.models), options: a.models, onPick: (model: string) => onChange({ model }) }] : []),
+    ...(a?.efforts?.length ? [{ title: "思考强度", value: t.effort ?? "", def: nameOf(a.efforts, (same ? w.effort : "") || a.defaults?.effort) ?? listDefault(a.efforts), options: a.efforts, onPick: (effort: string) => onChange({ effort }) }] : []),
+    {
+      title: "agent",
+      value: t.agent ?? "",
+      def: nameOf(agents, w.agent || def?.id) ?? "Gerdr 的默认 agent",
+      options: agents.map((x) => ({ id: x.id, name: x.name, description: x.name === x.id ? undefined : x.id })),
+      // Another agent: its own models, efforts and modes (claude's names mean nothing to codex), so those go
+      onPick: (agent: string) => onChange(agent !== (t.agent ?? "") ? { agent, model: "", effort: "", mode: "" } : { agent }),
+    },
+  ];
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <Drop label={<span className="truncate">{mode}</span>}>
+      <Drop label={<span className="max-w-28 truncate">{mode}</span>}>
         <Group title="权限模式" value={t.mode ?? ""} def={nameOf(modes, (same ? w.mode : "") || a?.defaults?.mode) ?? listDefault(modes)} options={modes} onPick={(mode) => onChange({ mode })} />
       </Drop>
-      <Drop
-        chip
-        label={
-          <>
-            {AgentIcon && <AgentIcon agent={agentId} className="size-3.5 shrink-0" />}
-            <span className="truncate">{[model, effort].filter(Boolean).join(" · ")}</span>
-          </>
-        }
-      >
-        <Group
-          title="agent"
-          value={t.agent ?? ""}
-          def={nameOf(agents, w.agent || def?.id) ?? "Gerdr 的默认 agent"}
-          options={agents}
-          // Another agent: its own models, efforts and modes (claude's names mean nothing to codex), so those go
-          onPick={(agent) => onChange(agent !== (t.agent ?? "") ? { agent, model: "", effort: "", mode: "" } : { agent })}
-        />
-        {!!a?.models?.length && <Group title="模型" value={t.model ?? ""} def={nameOf(a.models, (same ? w.model : "") || a.defaults?.model) ?? listDefault(a.models)} options={a.models} onPick={(model) => onChange({ model })} />}
-        {!!a?.efforts?.length && <Group title="思考强度" value={t.effort ?? ""} def={nameOf(a.efforts, (same ? w.effort : "") || a.defaults?.effort) ?? listDefault(a.efforts)} options={a.efforts} onPick={(effort) => onChange({ effort })} />}
+      {/* The model's pill, as the composer's (OptionMenu CHIP in @gerdr/chat): the agent's icon, model · effort. Its
+          menu lists the model, then the effort, as the composer's; the agent last, which the composer switches elsewhere */}
+      <Drop chip label={<>{AgentIcon && <AgentIcon agent={agentId} className="size-3.5 shrink-0" />}<span className="truncate">{[model, effort].filter(Boolean).join(" · ")}</span></>}>
+        {groups.map((g, i) => (
+          <Group key={g.title} sep={i > 0} {...g} />
+        ))}
       </Drop>
     </div>
   );
 }
 
+type G = { title: string; value: string; def?: string; options: AgentChoice[]; onPick: (v: string) => void };
+
+// The composer's look (@gerdr/chat OptionMenu): a plain text dropdown, or with `chip` the model's pill with a surface of
+// its own and fully round. cn, not clsx: rounded-full has to win over the base's rounded-md
+const BASE = "flex h-7 min-w-0 select-none items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted";
+const CHIP = "gap-1.5 rounded-full border border-border/60 bg-muted/50 pl-1.5 pr-2 text-foreground/90 hover:bg-muted data-[state=open]:bg-muted";
+
 function Drop({ label, chip, children }: { label: ReactNode; chip?: boolean; children: ReactNode }) {
   const container = usePortalContainer();
   return (
     <M.Root modal={false}>
-      <M.Trigger
-        className={clsx(
-          "flex h-7 min-w-0 max-w-56 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted",
-          chip && "gap-1.5 rounded-full border border-border/60 bg-muted/50 pr-2 pl-1.5 text-foreground/90",
-        )}
-      >
+      <M.Trigger className={cn(BASE, chip && CHIP)}>
         {label}
-        <ChevronDown className="size-3 shrink-0 opacity-60" />
+        <ChevronDown className="-ml-0.5 size-3 shrink-0 opacity-60" />
       </M.Trigger>
       <M.Portal container={container ?? undefined}>
         <M.Content
@@ -99,7 +99,7 @@ function Drop({ label, chip, children }: { label: ReactNode; chip?: boolean; chi
           side="top"
           sideOffset={4}
           onCloseAutoFocus={(e) => e.preventDefault()}
-          className="pointer-events-auto z-50 max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          className="pointer-events-auto z-50 max-h-[min(60vh,var(--radix-dropdown-menu-content-available-height))] w-72 overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {children}
         </M.Content>
@@ -108,37 +108,85 @@ function Drop({ label, chip, children }: { label: ReactNode; chip?: boolean; chi
   );
 }
 
-/** One of the menu's lists: 默认 (nothing on the card: what the settings give), then the choices. */
-function Group({ title, value, def, options, onPick }: { title: string; value: string; def?: string; options: AgentChoice[]; onPick: (v: string) => void }) {
+const ITEM = "relative flex cursor-default select-none items-start gap-2 rounded-sm px-2 py-1.5 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
+
+/**
+ * One of the menu's lists, drawn as the composer's (OptItems): a check, the name, its description under it. 默认 first
+ * (nothing on the card: what the settings give). Older versions of a model family fold behind a row, as there.
+ */
+function Group({ title, value, def, options, onPick, sep }: G & { sep?: boolean }) {
+  const [open, setOpen] = useState(false);
   // An agent's own "default" entry (claude's efforts list one with id "") is our 默认 already
   const real = options.filter((o) => o.id);
-  const items = [{ id: "", name: def ? `默认（${def}）` : "默认" }, ...(value && !real.some((o) => o.id === value) ? [{ id: value, name: value }] : []), ...real];
+  const items: AgentChoice[] = [{ id: "", name: def ? `默认（${def}）` : "默认", description: "跟着「设置」走" }, ...(value && !real.some((o) => o.id === value) ? [{ id: value, name: value }] : []), ...real];
+  const older = olderOptions(items, value);
+  const shown = open ? items : items.filter((o) => !older.has(o.id));
   return (
-    <M.Group className="[&+&]:mt-1 [&+&]:border-t [&+&]:pt-1">
-      <M.Label className="px-2 py-1 text-[11px] text-muted-foreground">{title}</M.Label>
-      {items.map((o) => (
-        <M.Item
-          key={o.id}
-          onSelect={() => o.id !== value && onPick(o.id)}
-          className={item}
-        >
-          {o.id === value && <Check className="absolute left-2 size-3.5" />}
-          <span className="truncate">{o.name}</span>
-          {o.name !== o.id && o.id && <span className="ml-auto truncate pl-3 text-[11px] text-muted-foreground">{o.id}</span>}
+    <M.Group>
+      {sep && <M.Separator className="-mx-1 my-1 h-px bg-border" />}
+      <M.Label className="px-2 py-1.5 text-[11px] text-muted-foreground">{title}</M.Label>
+      {shown.map((o) => (
+        <M.Item key={o.id || "__"} onSelect={() => o.id !== value && onPick(o.id)} className={ITEM}>
+          <Check className={cn("mt-0.5 size-3.5 shrink-0", o.id === value ? "opacity-100" : "opacity-0")} />
+          <div className="min-w-0">
+            <div className="text-[13px]">{o.name}</div>
+            {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
+          </div>
         </M.Item>
       ))}
+      {!open && older.size > 0 && (
+        // Keeps the menu open: this row only unfolds the list
+        <M.Item onSelect={(e) => (e.preventDefault(), setOpen(true))} className={cn(ITEM, "items-center text-[12px] text-muted-foreground")}>
+          <ChevronRight className="size-3.5" />
+          还有 {older.size} 个旧版本
+        </M.Item>
+      )}
     </M.Group>
   );
+}
+
+// A model's family and version from its name ("Opus 4.8" → opus [4, 8]; a leading "Claude" dropped), and the options a
+// newer one of the same family hides — the composer's olderOptions (@gerdr/chat OptionMenu), kept in step by hand
+const VERSION = /(?:^|[\s-])v?(\d+(?:\.\d+)*)(?=$|[\s-])/;
+function versionOf(name: string) {
+  const m = VERSION.exec(name);
+  if (!m) return undefined;
+  const fam = (name.slice(0, m.index) + " " + name.slice(m.index + m[0].length))
+    .trim()
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .filter((w, i) => w && !(i === 0 && w === "claude"))
+    .join(" ");
+  return fam ? { fam, ver: m[1].split(".").map(Number) } : undefined;
+}
+const newer = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+};
+function olderOptions(options: AgentChoice[], keep: string) {
+  const latest = new Map<string, number[]>();
+  const parsed = options.map((o) => {
+    const p = versionOf(o.name);
+    if (p && (!latest.get(p.fam) || newer(p.ver, latest.get(p.fam)!))) latest.set(p.fam, p.ver);
+    return p;
+  });
+  const out = new Set<string>();
+  options.forEach((o, i) => {
+    const p = parsed[i];
+    if (p && o.id && o.id !== keep && newer(latest.get(p.fam)!, p.ver)) out.add(o.id);
+  });
+  return out;
 }
 
 let repoList: Promise<{ path: string; name: string }[]> | null = null;
 
 /**
  * The working directory a card goes to, as a pill beside WhoBar's: 秘书来挑 (none: the secretary picks when it's sent
- * out), the directories in 设置, or another typed / browsed (PathPick, in the pill's place until it's picked). With a
- * directory, `worktree` (when given) toggles a git worktree of its own.
+ * out), the directories in 设置, or another typed / browsed (PathPick, in the pill's place until it's picked). No worktree
+ * switch: a worker opens its own worktree when the user's memory says so (skills/…/memory.md「让仓库默认开 worktree」);
+ * the panel making one too nests the two (the user, 2026-12-04, chose to keep it that way).
  */
-export function RepoBar({ repo, worktree, onChange }: { repo: string; worktree?: boolean; onChange: (patch: { repo?: string; worktree?: boolean }) => void }) {
+export function RepoBar({ repo, onChange }: { repo: string; onChange: (patch: { repo: string }) => void }) {
   const [repos, setRepos] = useState<{ path: string; name: string }[]>([]);
   const [typing, setTyping] = useState<string | null>(null);
   useEffect(() => {
@@ -179,29 +227,20 @@ export function RepoBar({ repo, worktree, onChange }: { repo: string; worktree?:
           </>
         }
       >
-        <M.Label className="px-2 py-1 text-[11px] text-muted-foreground">工作目录</M.Label>
+        <M.Label className="px-2 py-1.5 text-[11px] text-muted-foreground">工作目录</M.Label>
         {[{ path: "", name: "秘书来挑" }, ...list].map((r) => (
-          <M.Item key={r.path} onSelect={() => r.path !== repo && onChange({ repo: r.path })} className={item}>
-            {r.path === repo && <Check className="absolute left-2 size-3.5" />}
-            <span className="shrink-0">{r.name}</span>
+          <M.Item key={r.path} onSelect={() => r.path !== repo && onChange({ repo: r.path })} className={cn(ITEM, "items-center")}>
+            <Check className={cn("size-3.5 shrink-0", r.path === repo ? "opacity-100" : "opacity-0")} />
+            <span className="shrink-0 text-[13px]">{r.name}</span>
             {r.path && <span className="ml-auto min-w-0 truncate pl-3 font-mono text-[11px] text-muted-foreground">{r.path.replace(/^\/Users\/[^/]+/, "~")}</span>}
           </M.Item>
         ))}
-        <M.Separator className="my-1 h-px bg-border" />
-        <M.Item onSelect={() => setTyping(repo)} className={item}>
+        <M.Separator className="-mx-1 my-1 h-px bg-border" />
+        <M.Item onSelect={() => setTyping(repo)} className={cn(ITEM, "items-center")}>
+          <span className="size-3.5 shrink-0" />
           其他目录…
         </M.Item>
       </Drop>
-      {repo && worktree !== undefined && (
-        <button
-          title="在这个仓库的独立 git worktree 里做（分支 task/<id>）"
-          onClick={() => onChange({ worktree: !worktree })}
-          className={clsx("flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-muted", worktree ? "text-brand" : "text-muted-foreground hover:text-foreground")}
-        >
-          <GitBranch className="size-3.5" />
-          worktree
-        </button>
-      )}
     </>
   );
 }

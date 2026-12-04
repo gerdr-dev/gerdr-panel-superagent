@@ -662,6 +662,9 @@ t123（PortAI 计费税率，portai 仓库）要在新后台 portai-console 加�
 - 通用工作目录是设置里一条普通的条目（`~/Gerdr/<项目>/general`，路径由 Gerdr 的 artifacts 按 key 保留，英文名是用户定的）。
   第一次读设置时写进去一次（`generalSeeded`），之后可改、可删、可以再加几个，删了不会回来；第一次往那里派活时才建出这个文件夹。
 - 设置里的「仓库」在界面上改叫**工作目录**：本来就只是 worker 开工的地方，不要求是 git 仓库（只有开 worktree 要）。
+- **面板不替 worker 建 worktree**（2026-12-04 去掉）：原来派活带 `worktree: true` 时面板先 `git worktree add` 出
+  `<仓库>.worktrees/<任务号>`；用户的做法是让 worker 自己开（记忆里的规则，EnterWorktree / enter_worktree），两个都开就套了两层。
+  现在只有 worker 自己开这一种；同一个仓库拆几份并行时，秘书在每份 prompt 里让它开。
   也避开了 Gerdr 自己的「项目」。代码和文件里仍叫 `repos`，免得迁移。
 - **被否掉的做法**：拿任务的产物目录（`.t175`）当 worker 的 cwd：任务起名时它会改名，也只该在有产物时出现，
   记忆和 Let it go 又都按工作目录对。任务里加 `repos[]`、把几个仓库的记忆合起来、Let it go 取交集：一个进程管几个仓库要合并的

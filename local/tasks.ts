@@ -733,8 +733,10 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
 }
 
 /**
- * Hands an agent task to a new worker session: in its repository (or a git worktree of it), told the task and the
- * reply protocol, reporting to the panel's agent. { id, prompt?, repo?, agent?, model?, effort?, worktree?, mode? }
+ * Hands an agent task to a new worker session: in its repository, told the task and the reply protocol, reporting to
+ * the panel's agent. { id, prompt?, repo?, agent?, model?, effort?, mode? } No worktree of the panel's own: a worker
+ * opens one itself (EnterWorktree / enter_worktree) when the user's memory or its prompt says so. The panel made one
+ * (<repo>.worktrees/<id>) until 2026-12-04, and a worker told to open its own nested a second inside it.
  * Agent / model / effort not given: the task's, else the user's worker defaults (设置), else Gerdr's.
  */
 /** The user's 备注 on a card from outside, after its prompt (the message as it came) in what a worker is sent. */
@@ -743,7 +745,7 @@ export function remarkOf(t: Task) {
 }
 
 export async function start(
-  input: { id: string; prompt?: string; repo?: string; agent?: string; model?: string; effort?: string; worktree?: boolean; mode?: string; reply?: string; /** A conversation its worker carries on (local/import.ts): its chat comes along, and nothing is sent to it now */ continueFrom?: string; /** With continueFrom: a fork the person asked for (local/blank.ts): the same engine copies the agent's session, and the original may still be running */ fork?: boolean; forkText?: boolean; /** With fork: forked from a reply, the fork ends right before this user message (the one after that reply) */ forkBefore?: string; /** Nothing sent: the person types the first message themselves (local/blank.ts) */ quiet?: boolean },
+  input: { id: string; prompt?: string; repo?: string; agent?: string; model?: string; effort?: string; mode?: string; reply?: string; /** A conversation its worker carries on (local/import.ts): its chat comes along, and nothing is sent to it now */ continueFrom?: string; /** With continueFrom: a fork the person asked for (local/blank.ts): the same engine copies the agent's session, and the original may still be running */ fork?: boolean; forkText?: boolean; /** With fork: forked from a reply, the fork ends right before this user message (the one after that reply) */ forkBefore?: string; /** Nothing sent: the person types the first message themselves (local/blank.ts) */ quiet?: boolean },
   ctx: Ctx,
 ) {
   // reply: the card's 回复对方 box, kept on the task until it's out (it may go to the secretary for a repository first);
@@ -768,22 +770,13 @@ export async function start(
   const st = ctx.dirs.stat(repo);
   if (!st?.dir) throw new Error(`仓库目录不存在：${repo}`);
   repo = st.path;
-  let cwd = repo;
-  if (input.worktree ?? t.worktree) {
-    if (!st.git) throw new Error(`${repo} 不是 git 仓库，开不了 worktree`);
-    cwd = `${repo}.worktrees/${t.id}`;
-    if (!ctx.dirs.stat(cwd)) {
-      const r = await ctx.exec("git", ["-C", repo, "worktree", "add", "-b", `task/${t.id}`, cwd], { timeout: 60_000 });
-      if (r.code !== 0) throw new Error(`开 worktree 失败：${r.stderr.trim()}`);
-    }
-  }
   const who = workerOf(ctx, t, input, repo, input.agent || t.agent || workflow(ctx).worker.agent ? undefined : await defaultAgent(ctx));
   // Its rules and the user's memory go to its system prompt (a file Gerdr re-reads when the agent starts again), not
   // its first message: that one is the user's own words, shown whole in the chat they read (2026-11-12, the user: "我肯定
   // 是想要看到我发的消息的，下半段才是我不关心的"). Started empty, so we know whether this Gerdr took the file.
   const sys = writeWorkerSystem(ctx, t.id, repo);
   const sess = await ctx.sessions.start({
-    cwd,
+    cwd: repo,
     ...who,
     ...(t.blank && input.quiet && !input.continueFrom ? { prepareInBackground: true } : {}),
     // Fixed to the task's name, unless the task waits for Gerdr's auto title (autoTitle)
@@ -1343,7 +1336,7 @@ function handover(t: Task, said: string) {
   return [
     `## 交接：接手 ${t.id}「${t.title}」（它已停掉）`,
     `它要做的：${t.request ?? t.prompt ?? t.title}`,
-    t.repo && `它的仓库：${t.repo}${t.worktree ? "（在 worktree 里，改动可能还在那个分支上）" : ""}`,
+    t.repo && `它的仓库：${t.repo}（它要是开了 worktree，改动可能还在那个分支上：看它的对话）`,
     t.summary && `它最后的进展：${t.summary}`,
     t.links?.length && `它的产物：\n${t.links.map((l) => `- ${l.label}：${l.url}`).join("\n")}`,
     said && `它最后说：${said}`,
@@ -1432,11 +1425,11 @@ async function route(id: string, prompt: string, ctx: Ctx) {
   return routeTask(ctx, id);
 }
 
-type Part = { repo: string; agent?: string; model?: string; effort?: string; worktree?: boolean; title?: string; prompt?: string };
+type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string };
 
 /**
- * Sends a task out in one go, as the router decided: { id, title?, parts: [{ repo, agent?, model?, effort?, worktree?,
- * title?, prompt? }] }. One part is the task itself. Several run in parallel: the first stays this task (its title /
+ * Sends a task out in one go, as the router decided: { id, title?, parts: [{ repo, agent?, model?, effort?, title?,
+ * prompt? }] }. One part is the task itself. Several run in parallel: the first stays this task (its title /
  * prompt narrowed to that part), each other one becomes a new task split off it (`from`), with the same attachments.
  * from: a task this one takes over (usually just dropped with tasks.drop): its progress and conversation go in the prompt.
  */
@@ -1468,13 +1461,13 @@ export async function dispatch(input: { id: string; title?: string; parts: Part[
   // Split: the title narrows to the first part (each part is a task of its own)
   const title = (split ? first.title : undefined) || input.title;
   if (title) edit({ id: t.id, title }, ctx);
-  const out: Task[] = [await start({ id: t.id, repo: first.repo, agent: first.agent, model: first.model, effort: first.effort, worktree: first.worktree, prompt: split ? first.prompt : undefined }, ctx)];
+  const out: Task[] = [await start({ id: t.id, repo: first.repo, agent: first.agent, model: first.model, effort: first.effort, prompt: split ? first.prompt : undefined }, ctx)];
   const errors: string[] = [];
   for (const p of rest) {
     try {
       out.push(
         (await add(
-          { title: p.title, prompt: p.prompt, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, worktree: p.worktree, attachments: t.attachments, from: t.id, router: t.router, routerClosed: true, start: true },
+          { title: p.title, prompt: p.prompt, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: t.attachments, from: t.id, router: t.router, routerClosed: true, start: true },
           ctx,
         )) as Task,
       );

@@ -10,7 +10,7 @@ import { workflow } from "./_config";
 import { secAsks } from "./_secask";
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
-type Part = { repo: string; agent?: string; model?: string; effort?: string; worktree?: boolean; title?: string; prompt?: string; task?: string };
+type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
 type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait"; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; dispatch?: boolean };
 
 /**
@@ -235,13 +235,13 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
     const [p, ...r] = fresh;
     rest = r;
     const was = self.repo?.split("/").pop();
-    await start({ id: self.id, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, worktree: p.worktree, prompt: `${p.prompt?.trim() || req}${told}` }, ctx);
+    await start({ id: self.id, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, prompt: `${p.prompt?.trim() || req}${told}` }, ctx);
     changes.push(`${self.id} 从 ${was ?? "（无）"} 换到 ${p.repo.split("/").pop()}`);
   }
   for (const p of rest) {
     try {
       const t = (await add(
-        { title: p.title, prompt: `${p.prompt?.trim() || req}${told}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, worktree: p.worktree, attachments: self.attachments, from: self.id, router: self.router, routerClosed: true, start: true },
+        { title: p.title, prompt: `${p.prompt?.trim() || req}${told}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: self.attachments, from: self.id, router: self.router, routerClosed: true, start: true },
         ctx,
       )) as Task;
       changes.push(`加了 ${memberName(t)}`);
@@ -294,7 +294,7 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
       threads: e.key ? [{ source: e.source, key: e.key }] : undefined,
       router: mainId(ctx),
       // To review (设置 → 外面来的消息): where the secretary would send it, already on the card for 派出去
-      ...(review && first ? { repo: first.repo, agent: first.agent, model: first.model, effort: first.effort, worktree: first.worktree } : {}),
+      ...(review && first ? { repo: first.repo, agent: first.agent, model: first.model, effort: first.effort } : {}),
       ...(review && ack === "dispatch" ? { ackOnStart: true } : {}),
     } as any,
     ctx,
@@ -303,7 +303,7 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
   if (review) {
     // A card per part, each to look at, change and send out on its own
     for (const p of rest)
-      ids.push(((await add({ title: p.title, prompt: `${p.prompt?.trim() || text}\n\n${source}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, worktree: p.worktree, attachments: e.files, from: t.id, router: mainId(ctx) } as any, ctx)) as Task).id);
+      ids.push(((await add({ title: p.title, prompt: `${p.prompt?.trim() || text}\n\n${source}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: e.files, from: t.id, router: mainId(ctx) } as any, ctx)) as Task).id);
     settle({ state: "accepted", tasks: ids, reason: "放进待办，等你过目再派" });
     if (ack === "accept") ackOrigin(ctx, find(load(ctx).store, t.id));
     return { item: it.id, tasks: ids, review: "放进了待办，用户看过、改好再派出去" };

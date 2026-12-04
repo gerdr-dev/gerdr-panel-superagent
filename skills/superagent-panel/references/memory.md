@@ -63,8 +63,7 @@ worker 的系统提示，它开工前就能看到。仓库列表里的说明只�
 - 原话里要有「worktree」，并写明是开工第一步，例如：「gerdr：开工先开一个 worktree 再改（Claude 用 EnterWorktree，
   Gerdr Agent / Codex 用 enter_worktree），名字写清改的是什么」。agent 只有在规则里明确写了 worktree 时才会开。
 - 不要另外替我在仓库的 AGENTS.md / CLAUDE.md 里加这条：那是整个团队的约定，会提交进仓库，这里记的是我个人的习惯。
-- 有了这条，派活时 parts 里就不用再写 `"worktree": true`。写了的话，系统会先在仓库旁边建一个 worktree，worker 又在里面
-  再开一个。
+- worktree 只有 worker 自己开这一种：面板不替它建。
 - 没有这个工具的 agent（外接的 ACP agent，或者这个功能出来之前就开着的 Codex 对话）开不了 worktree：在回复里说一声，
   别用 cd 到别的目录来凑合。
 

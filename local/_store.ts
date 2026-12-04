@@ -275,7 +275,6 @@ export type Task = {
   tells?: number[];
   /** Split off this task: by the router (one of several parts run in parallel), or by its worker (tasks.add from: a part handed on, or the rest of the work when it hands over). */
   from?: string;
-  worktree?: boolean;
   /** The worker session now and every one it had (re-runs, hand-offs). */
   session?: string;
   sessions?: string[];

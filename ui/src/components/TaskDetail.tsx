@@ -529,7 +529,7 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
         {/* Where and as whom it goes out, changed like the chat's composer (2026-12-04): saved on the card at once */}
         {!t.reroute && !t.routing && (
           <div className="-ml-1.5 flex flex-wrap items-center gap-1">
-            <RepoBar repo={t.repo ?? ""} worktree={!!t.worktree} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+            <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
             <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
           </div>
         )}
@@ -1083,7 +1083,7 @@ function DropButton({ busy, onDrop }: { busy: boolean; onDrop: () => void }) {
 const input = "h-9 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]";
 
 function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
-  const [f, setF] = useState({ prompt: "", repo: "", agent: "", model: "", effort: "", mode: "", worktree: false });
+  const [f, setF] = useState({ prompt: "", repo: "", agent: "", model: "", effort: "", mode: "" });
   const [files, setFiles] = useState<Attachment[]>([]);
   const { busy, err, go } = useAction(act);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
@@ -1093,7 +1093,7 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
   const mentions = mentionsOf(f.prompt, agents);
   const submit = async (start: boolean) => {
     // Every task is for an agent; 只记下 keeps it in 待办 (the user's own to-do too) until they send it out
-    const body = { prompt: f.prompt, repo: f.repo, agent: f.agent || undefined, model: f.model || undefined, effort: f.effort || undefined, mode: f.mode || undefined, mentions: mentions.length ? mentions.map((a) => a.id) : undefined, worktree: f.worktree, start, attachments: files.filter((a) => a.path).map((a) => ({ path: a.path, name: a.name, mime: a.mime })) };
+    const body = { prompt: f.prompt, repo: f.repo, agent: f.agent || undefined, model: f.model || undefined, effort: f.effort || undefined, mode: f.mode || undefined, mentions: mentions.length ? mentions.map((a) => a.id) : undefined, start, attachments: files.filter((a) => a.path).map((a) => ({ path: a.path, name: a.name, mime: a.mime })) };
     if (await go(start ? "start" : "add", "add", body)) onClose();
   };
   const ok = !uploading(files) && (f.prompt.trim() || files.length);
@@ -1120,7 +1120,7 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
             />
             {/* Where and as whom, as the chat's composer picks them (2026-12-04: three bare text fields were hard to use) */}
             <div className="-ml-1.5 flex flex-wrap items-center gap-1">
-              <RepoBar repo={f.repo} worktree={f.worktree} onChange={(patch) => setF({ ...f, ...patch })} />
+              <RepoBar repo={f.repo} onChange={(patch) => setF({ ...f, ...patch })} />
               <WhoBar t={f} onChange={(patch) => setF({ ...f, ...patch })} />
             </div>
           </>

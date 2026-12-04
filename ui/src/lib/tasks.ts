@@ -82,7 +82,6 @@ export type Task = {
   mentions?: string[];
   origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: unknown };
   from?: string;
-  worktree?: boolean;
   session?: string;
   sessions?: string[];
   blockedBy?: string[];

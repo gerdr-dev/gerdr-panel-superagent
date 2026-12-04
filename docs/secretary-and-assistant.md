@@ -36,8 +36,8 @@
 - 你这段对话就是秘书：直接在回复里跟用户说。别指望用户去看任务列表：要他知道的，写在回复里。
 - 派活一律走任务列表，不要直接 `gerdr session new`：
   `gerdr panel run tasks.add '{"title":"…","prompt":"…","repo":"/绝对路径","agent":"codex","start":true}'`
-  它会在那个仓库开 worker（带上 `task=<id>` 标签），并在任务列表上出现。`worktree: true` 给它一个独立
-  worktree（同一个仓库同时有两个 worker 时用）。`agent` / `model` / `effort` 不填就用「设置」里给 worker 定的。
+  它会在那个仓库开 worker（带上 `task=<id>` 标签），并在任务列表上出现。面板不替它开 worktree：同一个仓库同时有两个
+  worker 时，在 prompt 里让它开工先自己开一个。`agent` / `model` / `effort` 不填就用「设置」里给 worker 定的。
   不给 `repo` 就作为 `[任务 tN]` 回到你这里再派；你知道该去哪就直接给上。可选的仓库用 `gerdr panel run tasks.repos` 看。
 - 事实从 `gerdr panel run secretary.status` 查（等用户的、待验收的、在做的、最近完成的），不要凭聊天记忆说。
   某一件的细节（动态、产物链接、它最后说的话、在等什么）：`gerdr panel run tasks.list '{"id":"t12"}'`。
