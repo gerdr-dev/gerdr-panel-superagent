@@ -243,7 +243,7 @@ function Held({ rest, session }: { rest: { ref: string; title: string }[]; sessi
     <span>
       回答后一起提交：
       {rest.map((q) => (
-        <button key={q.ref} className="mx-0.5 underline underline-offset-2 hover:text-foreground" title="跳到这个问题" onClick={() => jumpInCode(session, q.ref)}>
+        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title="跳到这个问题" onClick={() => jumpInCode(session, q.ref)}>
           「{q.title}」
         </button>
       ))}
