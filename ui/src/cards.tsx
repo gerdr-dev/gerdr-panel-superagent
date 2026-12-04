@@ -241,13 +241,12 @@ export function TaskStep({ card, session }: CardProps) {
 function Held({ rest, session }: { rest: { ref: string; title: string }[]; session: string }) {
   return (
     <span>
-      已记下，还没交给它：同一组还有
+      回答后一起提交：
       {rest.map((q) => (
         <button key={q.ref} className="mx-0.5 underline underline-offset-2 hover:text-foreground" title="跳到这个问题" onClick={() => jumpInCode(session, q.ref)}>
           「{q.title}」
         </button>
       ))}
-      没答，都答完才一起发
     </span>
   );
 }
