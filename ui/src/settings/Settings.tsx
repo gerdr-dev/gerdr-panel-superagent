@@ -1,4 +1,4 @@
-import { Palette, X } from "lucide-react";
+import { Archive, Bot, Code, FolderGit2, Inbox, ListTodo, MessageCircleQuestion, MessagesSquare, Palette, X, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
@@ -15,10 +15,10 @@ import { useUnsaved } from "../components/unsaved";
 // carries its why as its description, which is what the sentence around a {{variable}} used to do. Stored as this
 // person's (user/settings.json), only what differs from the defaults (local/settings.ts).
 //
-// Drawn like Gerdr's own Settings (ui/src/components/SettingsDialog.tsx there: Section and Row): a small muted title
-// over a rule, then rows of label + description on the left and the control on the right. No cards: each group used
-// to be a bordered box of its own, which on a phone left a screen of boxes inside the settings sheet (the person,
-// 2026-12-05).
+// Drawn like Gerdr's own Settings (ui/src/components/SettingsDialog.tsx there: Section and Row): a title over a rule,
+// then rows of label + description on the left and the control on the right. No cards: each group used to be a
+// bordered box of its own, which on a phone left a screen of boxes inside the settings sheet (the person, 2026-12-05).
+// Each group's title carries an icon, so the groups are told apart at a glance on a phone (same day).
 
 export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   const [s, setS] = useState<Settings | null>(null);
@@ -91,7 +91,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
 
       {s && (
         <>
-          <Section title="秘书" note="点任务列表最上面的「秘书」跟它说话；没指定工作目录的任务、外面来的消息，也都由它判断接不接、挑工作目录和 agent 再派出去。它只说话和派活、不写代码；它要听懂你、写简报，别用太弱的模型。">
+          <Section icon={Bot} title="秘书" note="点任务列表最上面的「秘书」跟它说话；没指定工作目录的任务、外面来的消息，也都由它判断接不接、挑工作目录和 agent 再派出去。它只说话和派活、不写代码；它要听懂你、写简报，别用太弱的模型。">
             <WhoFields who={s.router} onChange={(v) => put("router", v)} />
             <Row
               label="压缩对话：上下文占比（%）"
@@ -120,6 +120,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
           </Section>
 
           <Section
+            icon={MessagesSquare}
             title="聊天会话"
             note="秘书下面的聊天会话（点秘书那行的 +，侧栏的实时语音也打到这里）用哪个 agent，和秘书本身分开：秘书可以用一个 agent 派活，聊天用另一个。没单独设过时跟秘书一样。已经开着的聊天不变，要换就在它的菜单里「更换 agent」（接着原来的对话聊）。"
           >
@@ -127,6 +128,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
           </Section>
 
           <Section
+            icon={Code}
             title="干活：worker 的默认"
             note="派出去真正改代码的会话。任务上单独指定了 agent / 模型的，以任务为准；任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。"
           >
@@ -162,13 +164,14 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
           </Section>
 
           <Section
+            icon={FolderGit2}
             title="工作目录"
             note="worker 在这里开工：可以是仓库，也可以是普通文件夹（「通用」那个给不属于任何仓库的活）。新任务弹窗的工作目录下拉、⌘T 页上的文件夹和秘书都只看这份。说明写给秘书看（这是哪个服务、哪个产品），它靠这个挑工作目录。空着时，拿最近用过的目录当建议。"
           >
             <Repos repos={s.repos} onChange={(v) => put("repos", v)} />
           </Section>
 
-          <Section title="任务列表" note="左边列表里「进行中」那一组怎么排。">
+          <Section icon={ListTodo} title="任务列表" note="左边列表里「进行中」那一组怎么排。">
             <Row
               label="「进行中」的排序"
               hint={
@@ -189,19 +192,20 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             </Row>
           </Section>
 
-          <Section title="问题卡片" note="worker 问你的问题，在对话里点一个选项后，先等几秒再交给它：点错了可以在这几秒里撤回。交出去之后它就照着做了，只能「改答案」。">
+          <Section icon={MessageCircleQuestion} title="问题卡片" note="worker 问你的问题，在对话里点一个选项后，先等几秒再交给它：点错了可以在这几秒里撤回。交出去之后它就照着做了，只能「改答案」。">
             <Row label="撤回时间（秒）" hint={s.undoSeconds > 0 ? `点完 ${s.undoSeconds} 秒后提交` : "点了立刻提交，不能撤回"}>
               <input className={cn(input, W_NUM)} type="number" min={0} max={30} step={1} value={s.undoSeconds} onChange={(e) => put("undoSeconds", Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))))} />
             </Row>
           </Section>
 
-          <Section title="归档" note="完成（或放弃）很久的任务移出任务数据，面板和秘书每次就不用再读它们；什么都不删。秘书能搜到它们，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
+          <Section icon={Archive} title="归档" note="完成（或放弃）很久的任务移出任务数据，面板和秘书每次就不用再读它们；什么都不删。秘书能搜到它们，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
             <Row label="完成多少天后归档" hint={s.archiveDays > 0 ? `一个需求里所有任务都结束超过 ${s.archiveDays} 天，而且没有还在进行的任务提到它` : "不归档"}>
               <input className={cn(input, W_NUM)} type="number" min={0} step={1} value={s.archiveDays} onChange={(e) => put("archiveDays", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
             </Row>
           </Section>
 
           <Section
+            icon={Inbox}
             title="外面来的消息"
             note="触发器收进来、找你的消息（私信、@ 你）。闲聊、道谢这类秘书不接，只记在「去向」里。像是活的进不进待办、worker 回话要不要先给你过目，在「Let it go」的策略里定。"
           >
@@ -254,14 +258,15 @@ const W_SEL = "w-44 max-md:w-full";
 const W_TEXT = "w-64 max-md:w-full";
 
 /**
- * A group of rows: a bold title over a rule (its description under it), then the rows. `action` sits at the end of
- * the title line (Let it go's policy name is edited there).
+ * A group of rows: a title with its icon over a rule (its description under it), then the rows. `action` sits at
+ * the end of the title line (Let it go's policy name is edited there).
  */
-export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, note, icon: Icon, action, children }: { title: string; note?: string; icon?: LucideIcon; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
       <div className="border-b pb-1.5">
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-semibold">
+          {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
           <span className="min-w-0">{title}</span>
           {action && <div className="ml-auto flex flex-wrap items-center justify-end gap-1">{action}</div>}
         </div>

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
@@ -138,6 +138,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
   const call = (input: object) => run<Status>("letgo.set", input).then(onChange, (e) => onError(String(e.message || e)));
   return (
     <Section
+      icon={Clock}
       title="现在"
       action={
         <>
@@ -192,6 +193,7 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
   const modesOf = (a: AgentOption) => (a.modes?.length ? a.modes : (MODES[a.base ?? a.id] ?? []));
   return (
     <Section
+      icon={ShieldCheck}
       title="策略"
       note="几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。"
       action={
