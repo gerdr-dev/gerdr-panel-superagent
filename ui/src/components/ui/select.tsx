@@ -11,6 +11,9 @@ const EMPTY = "\u0000default";
 /**
  * A dropdown in the panel's look, instead of the system's <select>. Opened, it's portaled into the panel's own area
  * (usePortalContainer), so it hides with the panel. `value` "" is an option like any other (e.g. 默认).
+ *
+ * 13px on a phone too: a <select> needs 16px there (iOS zooms the page in on a focused field under 16px), but this is
+ * a button, and at 16px the chosen value towered over the 13px labels around it (the person, 2026-12-05).
  */
 export function Select({ value, options, onChange, className }: { value: string; options: SelectOption[]; onChange: (v: string) => void; className?: string }) {
   const container = usePortalContainer();
@@ -19,7 +22,7 @@ export function Select({ value, options, onChange, className }: { value: string;
     <SelectPrimitive.Root value={enc(value)} onValueChange={(v) => onChange(v === EMPTY ? "" : v)}>
       <SelectPrimitive.Trigger
         className={cn(
-          "flex h-8 w-full items-center justify-between gap-2 rounded-md border bg-background px-2 text-left text-[13px] outline-none focus:ring-2 focus:ring-ring data-[placeholder]:text-muted-foreground max-md:text-[16px]",
+          "flex h-8 w-full items-center justify-between gap-2 rounded-md border bg-background px-2 text-left text-[13px] outline-none focus:ring-2 focus:ring-ring data-[placeholder]:text-muted-foreground",
           className,
         )}
       >
@@ -48,7 +51,9 @@ export function Select({ value, options, onChange, className }: { value: string;
                     <Check className="size-3.5" />
                   </SelectPrimitive.ItemIndicator>
                 </span>
-                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+                {/* The size is on the text itself: Radix shows the chosen item's text in the trigger by rendering this
+                    element there, where the item's own class (not the trigger's) is what sizes it */}
+                <SelectPrimitive.ItemText className="text-[13px]">{o.label}</SelectPrimitive.ItemText>
                 {o.hint && <span className="ml-auto truncate pl-3 text-[12px] text-muted-foreground">{o.hint}</span>}
               </SelectPrimitive.Item>
             ))}

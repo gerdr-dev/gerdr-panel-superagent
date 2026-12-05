@@ -98,7 +98,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               hint={`对话闲了 ${s.compactIdleMinutes} 分钟以上、上下文到了窗口的 ${s.compactPercent}% 时，把早先的聊天压缩成摘要（定时任务「压缩秘书的对话」决定多久看一次）`}
             >
               <input
-                className={cn(input, "w-24")}
+                className={cn(input, W_NUM)}
                 type="number"
                 min={1}
                 max={100}
@@ -109,7 +109,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             </Row>
             <Row label="压缩对话：闲了多久（分钟）" hint="秘书最后一次说话之后过了这么久才压缩：正在聊的不打断，提示缓存也已经凉了">
               <input
-                className={cn(input, "w-24")}
+                className={cn(input, W_NUM)}
                 type="number"
                 min={0}
                 step={5}
@@ -140,7 +140,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               }
             >
               <input
-                className={cn(input, "w-24")}
+                className={cn(input, W_NUM)}
                 type="number"
                 min={0}
                 max={100}
@@ -151,7 +151,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             </Row>
             <Row label="自动压缩：闲了多久（分钟）" hint="worker 最后一次动静之后过了这么久才压缩：正在等它下一步的对话不打断，提示缓存也已经凉了">
               <input
-                className={cn(input, "w-24")}
+                className={cn(input, W_NUM)}
                 type="number"
                 min={0}
                 step={5}
@@ -178,7 +178,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               }
             >
               <Select
-                className="w-44"
+                className={W_SEL}
                 value={s.runningOrder}
                 options={[
                   { value: "waiting-first", label: "等你的排最前" },
@@ -191,13 +191,13 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
 
           <Section title="问题卡片" note="worker 问你的问题，在对话里点一个选项后，先等几秒再交给它：点错了可以在这几秒里撤回。交出去之后它就照着做了，只能「改答案」。">
             <Row label="撤回时间（秒）" hint={s.undoSeconds > 0 ? `点完 ${s.undoSeconds} 秒后提交` : "点了立刻提交，不能撤回"}>
-              <input className={cn(input, "w-24")} type="number" min={0} max={30} step={1} value={s.undoSeconds} onChange={(e) => put("undoSeconds", Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))))} />
+              <input className={cn(input, W_NUM)} type="number" min={0} max={30} step={1} value={s.undoSeconds} onChange={(e) => put("undoSeconds", Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))))} />
             </Row>
           </Section>
 
           <Section title="归档" note="完成（或放弃）很久的任务移出任务数据，面板和秘书每次就不用再读它们；什么都不删。秘书能搜到它们，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
             <Row label="完成多少天后归档" hint={s.archiveDays > 0 ? `一个需求里所有任务都结束超过 ${s.archiveDays} 天，而且没有还在进行的任务提到它` : "不归档"}>
-              <input className={cn(input, "w-24")} type="number" min={0} step={1} value={s.archiveDays} onChange={(e) => put("archiveDays", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+              <input className={cn(input, W_NUM)} type="number" min={0} step={1} value={s.archiveDays} onChange={(e) => put("archiveDays", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
             </Row>
           </Section>
 
@@ -210,7 +210,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               hint={{ worker: "已有任务那段对话里又来的消息，直接交给那个任务的 worker。这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）", secretary: "先交给秘书判断：可以不理，交给这个任务，或者交给别的任务" }[s.followUps]}
             >
               <Select
-                className="w-44"
+                className={W_SEL}
                 value={s.followUps}
                 options={[
                   { value: "worker", label: "交给那个 worker" },
@@ -224,7 +224,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               hint={{ accept: "秘书一接下就回", dispatch: "任务派出去时才回：没过目之前不替你说话。待办任务的「派出去」上面有个框，预先填好下面的回复内容，可以改，留空就不回", never: "不替你回" }[s.ack]}
             >
               <Select
-                className="w-44"
+                className={W_SEL}
                 value={s.ack}
                 options={[
                   { value: "accept", label: "接下时" },
@@ -236,7 +236,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             </Row>
             {s.ack !== "never" && (
               <Row label="回复内容" hint="{id} {title} 会换成任务号和标题">
-                <input className={cn(input, "w-64 max-md:w-44")} value={s.ackText} placeholder={ACK_TEXT} onChange={(e) => put("ackText", e.target.value)} />
+                <input className={cn(input, W_TEXT)} value={s.ackText} placeholder={ACK_TEXT} onChange={(e) => put("ackText", e.target.value)} />
               </Row>
             )}
           </Section>
@@ -247,19 +247,25 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   );
 }
 
+// The controls' widths: fixed on a desktop (a number is short, a menu fits its longest choice), the whole row on a
+// phone, where the control sits under its label (Row).
+const W_NUM = "w-24 max-md:w-full";
+const W_SEL = "w-44 max-md:w-full";
+const W_TEXT = "w-64 max-md:w-full";
+
 /**
- * A group of rows, as Gerdr's own Settings draws them: a small muted title over a rule (its description under it),
- * then the rows. `action` sits at the end of the title line (Let it go's policy name is edited there).
+ * A group of rows: a bold title over a rule (its description under it), then the rows. `action` sits at the end of
+ * the title line (Let it go's policy name is edited there).
  */
 export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
       <div className="border-b pb-1.5">
-        <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-muted-foreground">
+        <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-semibold">
           <span className="min-w-0">{title}</span>
           {action && <div className="ml-auto flex flex-wrap items-center justify-end gap-1">{action}</div>}
         </div>
-        {note && <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground/80">{note}</p>}
+        {note && <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{note}</p>}
       </div>
       {children}
     </section>
@@ -267,8 +273,10 @@ export function Section({ title, note, action, children }: { title: string; note
 }
 
 /**
- * One setting: its name and what it does on the left, the control on the right. `stack` for a control that needs the
- * whole width (a list, a paragraph): the label goes above it.
+ * One setting: its name and what it does on the left, the control on the right — from `md` up. On a phone the
+ * control goes under its label instead: beside it, the label and its description were squeezed into a column of two
+ * or three characters (the person, 2026-12-05). `stack` for a control that needs the whole width at any size (a
+ * list, a paragraph).
  */
 export function Row({ label, hint, stack, children }: { label: string; hint?: string; stack?: boolean; children: React.ReactNode }) {
   const head = (
@@ -285,9 +293,9 @@ export function Row({ label, hint, stack, children }: { label: string; hint?: st
       </div>
     );
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-4 max-md:flex-col max-md:items-start max-md:gap-2">
       {head}
-      <div className="shrink-0">{children}</div>
+      <div className="shrink-0 max-md:w-full">{children}</div>
     </div>
   );
 }
@@ -310,7 +318,7 @@ function WhoFields({ who, onChange }: { who: Who; onChange: (w: Who) => void }) 
     const hit = id != null ? list?.find((o) => o.id === id) : undefined;
     return (hit ?? list?.find((o) => o.description?.startsWith("默认")))?.name ?? id;
   };
-  const w = "w-44";
+  const w = W_SEL;
   return (
     <>
       <Row label="agent">
