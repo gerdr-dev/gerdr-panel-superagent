@@ -77,7 +77,7 @@ export default function TriggersPage() {
       )}
       {own.length > 0 && (
         <section className="space-y-3">
-          <h2 className="border-b pb-1.5 text-[14px] font-semibold"><Package className="mr-1.5 inline size-4 text-muted-foreground" />面板自带</h2>
+          <h2 className="text-[15px] font-semibold"><Package className="mr-1.5 inline size-4 text-brand" />面板自带</h2>
           <div className="divide-y">
             {own.map((b) => (
               <OwnRow key={b.id} b={b} info={runs[b.on]} onSaved={load} />
@@ -87,8 +87,8 @@ export default function TriggersPage() {
       )}
       {follow.length > 0 && (
         <section className="space-y-3">
-          <h2 className="border-b pb-1.5 text-[14px] font-semibold">
-            <Hourglass className="mr-1.5 inline size-4 text-muted-foreground" />
+          <h2 className="text-[15px] font-semibold">
+            <Hourglass className="mr-1.5 inline size-4 text-brand" />
             任务在等的对话：worker 用 wait_for 等的时候自动加上，不等了自动收掉
           </h2>
           <div className="divide-y">
@@ -112,7 +112,7 @@ export default function TriggersPage() {
           </div>
         </section>
       )}
-      {list && list.length > 0 && <h2 className="border-b pb-1.5 text-[14px] font-semibold"><Zap className="mr-1.5 inline size-4 text-muted-foreground" />你选的：勾上就收进来</h2>}
+      {list && list.length > 0 && <h2 className="text-[15px] font-semibold"><Zap className="mr-1.5 inline size-4 text-brand" />你选的：勾上就收进来</h2>}
       {!list && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
       {list?.length === 0 && (
         <p className="p-6 text-center text-[13px] text-muted-foreground">

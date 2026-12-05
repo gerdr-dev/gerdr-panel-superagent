@@ -73,7 +73,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   const put = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((x) => (x ? { ...x, [k]: v } : x));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
+    <div className="mx-auto max-w-3xl space-y-9 p-6 max-md:p-3">
       <header>
         <h1 className="text-[22px] font-semibold tracking-tight">设置</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
@@ -258,21 +258,25 @@ const W_SEL = "w-44 max-md:w-full";
 const W_TEXT = "w-64 max-md:w-full";
 
 /**
- * A group of rows: a title with its icon over a rule (its description under it), then the rows. `action` sits at
+ * A group of rows: a title with its icon, its description under it, then the rows, each row separated from the one
+ * above by a hairline. No rule under the title: three kinds of line (the title's, the rows', each row's own
+ * description) stacked on one screen are what made the page read as one block of text (the person, 2026-12-05:
+ * 「还是像全部砸在了一起」). What separates the groups is space and the title's weight, not lines. `action` sits at
  * the end of the title line (Let it go's policy name is edited there).
  */
 export function Section({ title, note, icon: Icon, action, children }: { title: string; note?: string; icon?: LucideIcon; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
-      <div className="border-b pb-1.5">
-        <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-semibold">
-          {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
+      <div>
+        <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold">
+          {Icon && <Icon className="size-4 shrink-0 text-brand" />}
           <span className="min-w-0">{title}</span>
           {action && <div className="ml-auto flex flex-wrap items-center justify-end gap-1">{action}</div>}
         </div>
         {note && <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{note}</p>}
       </div>
-      {children}
+      {/* The rows as a list, a hairline between them: its own gap + rule, so the hairline never doubles the row's padding */}
+      <div className="divide-y divide-border/50 [&>*+*]:pt-3">{children}</div>
     </section>
   );
 }

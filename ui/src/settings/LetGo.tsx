@@ -75,7 +75,7 @@ export default function LetGoPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
+    <div className="mx-auto max-w-3xl space-y-9 p-6 max-md:p-3">
       <header>
         <h1 className="text-[22px] font-semibold tracking-tight">Let it go</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
