@@ -236,14 +236,15 @@ export function TaskStep({ card, session }: CardProps) {
 
 /**
  * The note of a question answered while others of its ask aren't: nothing went to the worker yet. Each one left is a
- * link to its card in this chat (core jumpInCode loads older parts until it's found), so it can be answered there.
+ * link to its card in this chat (core jumpInCode loads older parts until it's found), so it can be answered there. Those
+ * are questions of an ask with several, all in the ask's one task-steps card: its ref is the ask's id (lib/view askCardRef).
  */
 function Held({ rest, session }: { rest: { ref: string; title: string }[]; session: string }) {
   return (
     <span>
       回答后一起提交：
       {rest.map((q) => (
-        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title="跳到这个问题" onClick={() => jumpInCode(session, q.ref)}>
+        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title="跳到这个问题" onClick={() => jumpInCode(session, q.ref.split("#")[0])}>
           「{q.title}」
         </button>
       ))}

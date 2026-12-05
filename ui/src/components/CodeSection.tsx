@@ -11,7 +11,7 @@ import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
-import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, type CodePaneTag } from "../lib/view";
+import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 
 // Code's whole list, drawn by this panel (lib/view.ts, layout.tsx; core CodeView list="replace"): not Code's
@@ -1142,7 +1142,7 @@ function waitingOn(t: Task): { label: string; ref: string; own?: string }[] {
   const out: { label: string; ref: string; own?: string }[] = [];
   for (const a of openAsks(t)) {
     const qs = (a.questions ?? []).filter((q) => !q.answer && !q.dropped && !q.skipped);
-    if (a.handBack.kind === "questions" && qs.length) for (const q of qs) out.push({ label: q.title, ref: `${a.id}#${q.id}` });
+    if (a.handBack.kind === "questions" && qs.length) for (const q of qs) out.push({ label: q.title, ref: askCardRef(a, q.id) });
     // A secret is stored, and an expired link redone, in the ask's own panel (AskDialog), not in the chat's card
     else out.push({ label: a.title, ref: a.id, ...(a.handBack.kind === "secret" || (!!a.expiresAt && a.expiresAt < Date.now()) ? { own: a.id } : {}) });
   }

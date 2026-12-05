@@ -100,13 +100,18 @@ export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; ton
 export const useCodePaneTag: (fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null) => void = c.useCodePaneTag ?? (() => {});
 /**
  * Show a conversation in Code scrolled to one of its cards (a question waiting on the person). An older Gerdr: just shows it.
- * One question of several (`a5#2`) lives inside its ask's task-steps card, whose ref is the ask's id (`a5`): core matches
- * whole cards only, so jumping with the question's own ref found nothing and the link did nothing (t510, 2026-12-04).
+ * `ref` is the card's own ref (a tool result's gerdrCard.ref), which the caller works out from the ask: core matches whole
+ * cards only, and a ref no card has sends the chat loading and scrolling up to its very top. See askCardRef.
  */
-export const jumpInCode = (session: string, ref: string) => {
-  const card = ref.split("#")[0];
-  return c.jumpInCode ? c.jumpInCode(session, card) : c.showInCodeView?.(session);
-};
+export const jumpInCode = (session: string, ref: string) =>
+  c.jumpInCode ? c.jumpInCode(session, ref) : c.showInCodeView?.(session);
+/**
+ * The ref of the chat card a question is in (local/board.ts): an ask of one question is that question's own card
+ * (`a5#1`); one of several lives inside its ask's task-steps card (`a5`). Cutting `#` off every ref (t510, 2026-12-04,
+ * for the several case) broke the single one: its 等你 item found no card and scrolled the chat up past it (t553).
+ */
+export const askCardRef = (ask: { id: string; questions?: unknown[] }, question?: string) =>
+  question && (ask.questions?.length ?? 0) <= 1 ? `${ask.id}#${question}` : ask.id;
 export const newCodeTab = (opts?: { cwd?: string }) => c.newCodeTab?.(opts);
 // All of it or nothing: the list is ours to draw (list="replace"), from Code's rows
 export const canHostCode = !!c.CodeView && !!c.showInCodeView && !!c.CodeRow && !!c.useCodeRows;
