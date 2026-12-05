@@ -44,7 +44,7 @@ const STATE: Record<Item["state"], { label: string; tone: string }> = {
 export default function Log({ onTask }: { onTask: (id: string) => void }) {
   const [view, setView] = useState<"items" | "threads">("items");
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6 max-md:p-3">
+    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
       <header className="space-y-1">
         <div className="flex items-center gap-3">
           <h1 className="text-[22px] font-semibold tracking-tight">去向</h1>
@@ -93,10 +93,8 @@ function Items({ onTask }: { onTask: (id: string) => void }) {
     <>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
       {!items && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
-      {items?.length === 0 && (
-        <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-muted-foreground">还没有消息进来。在「触发器」里选要收哪些。</p>
-      )}
-      <div className="space-y-2">
+      {items?.length === 0 && <p className="p-6 text-center text-[13px] text-muted-foreground">还没有消息进来。在「触发器」里选要收哪些。</p>}
+      <div className="divide-y">
         {[...first, ...rest].map((x) => (
           <Row key={x.id} x={x} onTask={onTask} onRetried={load} />
         ))}
@@ -130,7 +128,7 @@ function Row({ x, onTask, onRetried }: { x: Item; onTask: (id: string) => void; 
     }
   };
   return (
-    <article className="space-y-1 rounded-xl border bg-card px-3 py-2.5">
+    <article className="space-y-1 py-3">
       {/* Wraps as whole pieces on a phone: without it each span squeezed into a column of one or two characters. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] whitespace-nowrap text-muted-foreground">
         {/* Who wrote it first, as bright as the text: the user scans this list by person */}
@@ -349,8 +347,8 @@ function Threads({ onTask }: { onTask: (id: string) => void }) {
       />
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
       {!list && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
-      {list?.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-muted-foreground">还没有任务跟着哪段对话。</p>}
-      <div className="space-y-2">
+      {list?.length === 0 && <p className="p-6 text-center text-[13px] text-muted-foreground">还没有任务跟着哪段对话。</p>}
+      <div className="divide-y">
         {shown.map((c) => (
           <ConvRow key={`${c.source}\u0000${c.key}`} c={c} onTask={onTask} onChanged={load} />
         ))}
@@ -379,7 +377,7 @@ function ConvRow({ c, onTask, onChanged }: { c: Conv; onTask: (id: string) => vo
     }
   };
   return (
-    <article className="space-y-1.5 rounded-xl border bg-card px-3 py-2.5">
+    <article className="space-y-1.5 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground">
         <span className="min-w-0 truncate text-[13px] font-medium text-foreground">{c.place}</span>
         <span className="ml-auto shrink-0">{c.lastAt ? `${since(c.lastAt)}前` : ""}</span>

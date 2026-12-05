@@ -42,7 +42,7 @@ export default function SchedulesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6 max-md:p-3">
+    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
       <header>
         <h1 className="text-[22px] font-semibold tracking-tight">定时任务</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
@@ -51,8 +51,8 @@ export default function SchedulesPage() {
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
       {!list && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
-      {list?.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-muted-foreground">还没有定时任务。让秘书加一个，比如「每 5 分钟盯一下我的 MR」。</p>}
-      <div className="space-y-3">
+      {list?.length === 0 && <p className="p-6 text-center text-[13px] text-muted-foreground">还没有定时任务。让秘书加一个，比如「每 5 分钟盯一下我的 MR」。</p>}
+      <div className="divide-y">
         {list?.map((s) => (
           <Row key={s.id} s={s} onOp={(w) => op(s.id, w)} onSaved={load} />
         ))}
@@ -82,7 +82,7 @@ function Row({ s, onOp, onSaved }: { s: Item; onOp: (w: "run" | "pause" | "resum
   };
   const last = s.last;
   return (
-    <article className={clsx("space-y-3 rounded-xl border p-4 max-md:p-3", s.paused ? "border-dashed bg-muted/30" : "bg-card")}>
+    <article className={clsx("space-y-3 py-4", s.paused && "opacity-70")}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <Toggle on={!s.paused} onChange={(on) => onOp(on ? "resume" : "pause")} />

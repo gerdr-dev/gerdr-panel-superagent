@@ -42,6 +42,13 @@ export type Settings = {
   worker: Who;
   repos: Repo[];
   /**
+   * How the list's 进行中 group is ordered (CodeSection.tsx): "waiting-first" = what waits on the person first (amber),
+   * the rest with a worker running first; "recent" = by time alone, the last to move first, nothing pulled to the top.
+   * The person asked for the second on 2026-12-05: a task waiting on them from days ago sat above everything they had
+   * just touched. Either way 等你 rows are still marked and counted in the group's title.
+   */
+  runningOrder: "waiting-first" | "recent";
+  /**
    * A message in a conversation a task follows: "worker" = straight to that task's worker; "secretary" = judged first,
    * so it can be left alone or go to another task.
    */
@@ -98,6 +105,7 @@ export const DEFAULTS: Settings = {
   chat: { agent: "", model: "", effort: "", mode: "" },
   worker: { agent: "", model: "", effort: "", mode: "" },
   repos: [],
+  runningOrder: "waiting-first",
   followUps: "worker",
   ack: "dispatch",
   ackText: ACK_TEXT,
@@ -132,6 +140,7 @@ export function normalize(raw: any): Settings {
     chat: who(r.chat ?? r.router, d.chat),
     worker: who(r.worker, d.worker),
     repos,
+    runningOrder: oneOf(r.runningOrder, ["waiting-first", "recent"] as const, d.runningOrder),
     followUps: oneOf(r.followUps, ["worker", "secretary"] as const, d.followUps),
     ack: oneOf(r.ack, ["accept", "dispatch", "never"] as const, d.ack),
     ackText: str(r.ackText, "") || d.ackText,

@@ -8,7 +8,7 @@ import { useUnsaved } from "../components/unsaved";
 import { run } from "../lib/gerdr";
 import { normalize, type Settings } from "../lib/settings";
 import { ALL_DAYS, ANY_REPO, DAY_NAMES, GATE_TEXT, GATES, type Policy, type Window } from "../lib/letgo";
-import { Field, MODES, Section } from "./Settings";
+import { Row, MODES, Section } from "./Settings";
 
 // Let it go: policies for what the agents may do without the user (lib/letgo.ts has the rules and why, local/_letgo.ts
 // where each acts). Each policy is whole — its repositories first (the person, 2026-11-26: "先选择仓库"), its own times, gates, repositories, people still looked at first, permission
@@ -75,7 +75,7 @@ export default function LetGoPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6 max-md:p-3">
+    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
       <header>
         <h1 className="text-[22px] font-semibold tracking-tight">Let it go</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
@@ -119,8 +119,7 @@ export default function LetGoPage() {
             {policies.length > 1 && <span className="text-[12px] text-muted-foreground">同一个工作目录被几套同时管着时，排在上面的为准。</span>}
           </div>
         </>
-      )}
-      <SaveBar dirty={dirty} busy={busy} onSave={save} onRevert={() => saved && setS(JSON.parse(saved))} />
+      )}      <SaveBar dirty={dirty} busy={busy} onSave={save} onRevert={() => saved && setS(JSON.parse(saved))} />
     </div>
   );
 }
@@ -138,35 +137,35 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
   const [until, setUntil] = useState("09:00");
   const call = (input: object) => run<Status>("letgo.set", input).then(onChange, (e) => onError(String(e.message || e)));
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <h2 className="text-[14px] font-medium">现在</h2>
-        <span className="text-[13px]">{st?.text ?? "…"}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span className="text-muted-foreground">临时换成</span>
-        <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)}>
-          <option value="">不用策略（什么都问我）</option>
-          {policies.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <span className="text-muted-foreground">到</span>
-        <input type="time" className={sel} value={until} onChange={(e) => setUntil(e.target.value)} />
-        <Button variant="outline" onClick={() => void call({ policy: pick, until })}>
-          就这样
-        </Button>
-        {st?.manual && (
-          <Button variant="ghost" onClick={() => void call({ clear: true })}>
-            回到按时间
+    <Section
+      title="现在"
+      action={
+        <>
+          <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)} aria-label="临时换成哪套策略">
+            <option value="">不用策略（什么都问我）</option>
+            {policies.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <input type="time" className={sel} value={until} onChange={(e) => setUntil(e.target.value)} aria-label="临时换到几点" />
+          <Button variant="outline" onClick={() => void call({ policy: pick, until })}>
+            就这样
           </Button>
-        )}
-      </div>
-      <p className="text-[11px] text-muted-foreground">临时换成一套：到点之前只有它生效，别的都暂停，到点自动回到按时间。点了就生效，不用保存。</p>
+          {st?.manual && (
+            <Button variant="ghost" onClick={() => void call({ clear: true })}>
+              回到按时间
+            </Button>
+          )}
+        </>
+      }
+    >
+      <Row label="现在生效的" hint="临时换成一套：到点之前只有它生效，别的都暂停，到点自动回到按时间。点了就生效，不用保存。">
+        <span className="text-[13px]">{st?.text ?? "…"}</span>
+      </Row>
       {!!st?.log.length && (
-        <div className="space-y-0.5 border-t pt-2">
+        <div className="space-y-0.5">
           <p className="text-[12px] text-muted-foreground">这段时间没问你就做了的：</p>
           {st.log.slice(-12).map((d, i) => (
             <p key={i} className="truncate text-[12px]" title={d.text}>
@@ -176,7 +175,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
           ))}
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -192,21 +191,29 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
   // Each agent's own modes (Gerdr reports them once it has run here); a known engine's list before that
   const modesOf = (a: AgentOption) => (a.modes?.length ? a.modes : (MODES[a.base ?? a.id] ?? []));
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <div className="flex items-center gap-1">
-        <input className={clsx(input, "font-medium")} value={p.name} onChange={(e) => onChange({ ...p, name: e.target.value })} />
-        <Button variant="ghost" size="icon" disabled={props.first} aria-label="往上挪" title="往上挪（同一个工作目录被几套同时管着时，上面的为准）" onClick={props.onUp}>
-          <ArrowUp className="size-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon" disabled={props.last} aria-label="往下挪" onClick={props.onDown}>
-          <ArrowDown className="size-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label={`删掉策略 ${p.name}`} onClick={props.onRemove}>
-          <Trash2 className="size-3.5" />
-        </Button>
-      </div>
-
-      <Field label="管哪些工作目录" hint={p.repos.length ? "下面的环节和权限模式只管这些工作目录。别的工作目录归别的策略管，都不管的什么都问你。「秘书拿不准时」是派活前的事，不看工作目录。" : "先选这套策略管哪些工作目录：还没选时它什么都不管。"}>
+    <Section
+      title="策略"
+      note="几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。"
+      action={
+        <>
+          <input className={clsx(input, "w-40 font-medium")} value={p.name} aria-label="策略的名字" onChange={(e) => onChange({ ...p, name: e.target.value })} />
+          <Button variant="ghost" size="icon" disabled={props.first} aria-label="往上挪" title="往上挪（同一个工作目录被几套同时管着时，上面的为准）" onClick={props.onUp}>
+            <ArrowUp className="size-3.5" />
+          </Button>
+          <Button variant="ghost" size="icon" disabled={props.last} aria-label="往下挪" onClick={props.onDown}>
+            <ArrowDown className="size-3.5" />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label={`删掉策略 ${p.name}`} onClick={props.onRemove}>
+            <Trash2 className="size-3.5" />
+          </Button>
+        </>
+      }
+    >
+      <Row
+        label="管哪些工作目录"
+        stack
+        hint={p.repos.length ? "下面的环节和权限模式只管这些工作目录。别的工作目录归别的策略管，都不管的什么都问你。「秘书拿不准时」是派活前的事，不看工作目录。" : "先选这套策略管哪些工作目录：还没选时它什么都不管。"}
+      >
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <label className="flex items-center gap-1.5 text-[13px] font-medium">
             <input type="checkbox" checked={any} onChange={() => onChange({ ...p, repos: any ? p.repos.filter((r) => r !== ANY_REPO) : [...p.repos, ANY_REPO] })} />
@@ -219,9 +226,9 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
             </label>
           ))}
         </div>
-      </Field>
+      </Row>
 
-      <Field label="生效时间" hint="结束早于开始就是跨过午夜（19:00–09:00 到第二天早上）；结束填 24:00 是到当天结束。没有时间段的策略只在上面临时换成它时生效。">
+      <Row label="生效时间" stack hint="结束早于开始就是跨过午夜（19:00–09:00 到第二天早上）；结束填 24:00 是到当天结束。没有时间段的策略只在上面临时换成它时生效。">
         <div className="space-y-1.5">
           {p.times.map((w, i) => (
             <WindowRow key={i} w={w} onChange={(nw) => onChange({ ...p, times: p.times.map((x, j) => (j === i ? nw : x)) })} onRemove={() => onChange({ ...p, times: p.times.filter((_, j) => j !== i) })} />
@@ -231,13 +238,13 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
             加一个时间段
           </Button>
         </div>
-      </Field>
+      </Row>
 
-      <Field label="各环节">
+      <Row label="各环节" stack hint="放开之后秘书和 worker 就不问你了；没放开的照旧问你。">
         <div className="space-y-1.5">
           {GATES.map((g) => (
-            <div key={g} className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span className="w-32 shrink-0 text-muted-foreground">{GATE_TEXT[g].label}</span>
+            <div key={g} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+              <span className="text-muted-foreground">{GATE_TEXT[g].label}</span>
               <div className="inline-flex rounded-md border p-0.5">
                 {[false, true].map((open) => (
                   <button
@@ -252,9 +259,9 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
             </div>
           ))}
         </div>
-      </Field>
+      </Row>
 
-      <Field label="仍要你过目的人" hint="一行一个：Slack 成员 id、显示名（包含就算）、或者对话 / 频道 id。就算放开了「以我的名义发消息」，给他们的消息也出卡片等你发。">
+      <Row label="仍要你过目的人" stack hint="一行一个：Slack 成员 id、显示名（包含就算）、或者对话 / 频道 id。就算放开了「以我的名义发消息」，给他们的消息也出卡片等你发。">
         <textarea
           className={clsx(input, "h-16 py-1.5")}
           value={confirm}
@@ -262,17 +269,17 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
           onChange={(e) => setConfirm(e.target.value)}
           onBlur={() => onChange({ ...p, confirm: confirm.split(/\n|,|，/).map((x) => x.trim()).filter(Boolean) })}
         />
-      </Field>
+      </Row>
 
-      <Field label="worker 权限模式" hint="这套策略生效时、在它管的工作目录里新开的 worker 用的模式（已经在跑的不变）。每个 agent 列的是它自己的模式；跟设置走 = 「设置 → 干活」或 Gerdr 给它定的。角色没单独选时用它底子引擎那一行的。">
+      <Row label="worker 权限模式" stack hint="这套策略生效时、在它管的工作目录里新开的 worker 用的模式（已经在跑的不变）。每个 agent 列的是它自己的模式；跟设置走 = 「设置 → 干活」或 Gerdr 给它定的。角色没单独选时用它底子引擎那一行的。">
         <div className="space-y-1.5">
           {agents.map((a) => {
             const v = p.mode[a.id] ?? "";
             const set = (m: string) => onChange({ ...p, mode: Object.fromEntries(Object.entries({ ...p.mode, [a.id]: m }).filter(([, x]) => x)) as Record<string, string> });
             const list = modesOf(a);
             return (
-              <div key={a.id} className="flex flex-wrap items-center gap-2">
-                <span className="w-28 truncate text-[12px] text-muted-foreground" title={a.id}>
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="truncate text-[12px] text-muted-foreground" title={a.id}>
                   {a.name}
                 </span>
                 {list.length ? (
@@ -291,12 +298,12 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
           })}
           {!agents.length && <p className="text-[12px] text-muted-foreground">正在读有哪些 agent…</p>}
         </div>
-      </Field>
+      </Row>
 
-      <Field label="说明" hint="这套策略生效时写给秘书和 worker 的话：红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（有八成把握就直接派、选改动最小的）。">
+      <Row label="说明" stack hint="这套策略生效时写给秘书和 worker 的话：红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（有八成把握就直接派、选改动最小的）。">
         <textarea className={clsx(input, "h-24 py-1.5")} value={p.note} onChange={(e) => onChange({ ...p, note: e.target.value })} />
-      </Field>
-    </section>
+      </Row>
+    </Section>
   );
 }
 

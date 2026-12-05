@@ -262,11 +262,12 @@ export function useAgents() {
   return list;
 }
 
-export function AgentPick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function AgentPick({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
   const list = useAgents();
   const def = list.find((a) => a.default);
   return (
     <Select
+      className={className}
       value={value}
       onChange={onChange}
       options={[
@@ -283,11 +284,12 @@ export function AgentPick({ value, onChange }: { value: string; onChange: (v: st
  * isn't in the list (typed before this was a menu, or the agent's list changed) stays as an option of its own rather
  * than being dropped.
  */
-export function ChoicePick({ value, options, onChange, def }: { value: string; options: AgentChoice[]; onChange: (v: string) => void; def?: string }) {
+export function ChoicePick({ value, options, onChange, def, className }: { value: string; options: AgentChoice[]; onChange: (v: string) => void; def?: string; className?: string }) {
   // An agent's own "default" entry (claude's efforts list one with id "") is the 默认 option already
   const real = options.filter((o) => o.id);
   return (
     <Select
+      className={className}
       value={value}
       onChange={onChange}
       options={[

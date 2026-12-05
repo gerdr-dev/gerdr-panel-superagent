@@ -16,6 +16,7 @@
 触发器、定时任务（`schedules/`）、记忆，秘书直接改，不用转给别人。怎么加东西，照 Gerdr 给每个面板的 AGENTS.md「Adding to this panel」。
 
 - 仓库列表：`settings.get` 看现在的 `repos`，`settings.set '{"repos":[…]}'` 整个列表替换（先读出来、加上新的再写回，每项 `{"path","note"}`）。
+- 任务列表的排序：`settings.set '{"runningOrder":"recent"}'`（「进行中」只按时间，最新的在前）或 `"waiting-first"`（等你的排最前，默认）。
 - Let it go：策略在设置里的 `letgo.policies`（`settings.set '{"letgo":{"policies":[…]}}'`，整个列表替换；每套的形状见
   `ui/src/lib/letgo.ts`：times、gates、repos（`"*"` 是所有仓库）、confirm、mode、note）。现在是哪一套：`letgo.status`；
   临时换成一套到某个钟点：`letgo.set '{"policy":"p2","until":"09:00"}'`（`"policy":""` 是不用策略、什么都问，`{"clear":true}` 回到按时间）。

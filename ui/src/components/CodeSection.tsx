@@ -102,7 +102,7 @@ type Main = { id: string; status: string; waiting?: string } | null;
 type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
 /** What the functions last answered, for the next mount to start from. */
 type SecOpen = { id: string; title: string; session?: string };
-const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[] } = {
+const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = {
   chats: [],
   main: null,
   asks: 0,
@@ -112,6 +112,7 @@ const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number
   agent: "",
   worker: "",
   repos: [],
+  runningOrder: "waiting-first",
 };
 type Status = "todo" | "running" | "review" | "done";
 const LABEL: Record<Status, string> = { todo: "待办", running: "进行中", review: "待验收", done: "已完成" };
@@ -243,13 +244,16 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const [agents, setAgents] = useState<AgentOpt[]>(last.agents);
   // 设置 → worker → agent: who a 待办 card with none of its own goes out as (its row's icon, plannedAgent)
   const [workerAgent, setWorkerAgent] = useState(last.worker);
+  // 设置 → 任务列表 →「进行中」的排序: 等你的排最前 (the default), or by time alone
+  const [runningOrder, setRunningOrder] = useState(last.runningOrder);
   useRefresh(
     () =>
-      run<{ settings: { repos: { path: string }[]; router: { agent: string }; worker: { agent: string } } }>("settings.get").then(
+      run<{ settings: { repos: { path: string; color?: string }[]; router: { agent: string }; worker: { agent: string }; runningOrder?: "waiting-first" | "recent" } }>("settings.get").then(
         (r) => (
           setRepos((last.repos = r.settings.repos ?? [])),
           setAgent((last.agent = r.settings.router.agent ?? "")),
-          setWorkerAgent((last.worker = r.settings.worker?.agent ?? ""))
+          setWorkerAgent((last.worker = r.settings.worker?.agent ?? "")),
+          setRunningOrder((last.runningOrder = r.settings.runningOrder === "recent" ? "recent" : "waiting-first"))
         ),
         () => {},
       ),
@@ -331,8 +335,13 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     return !!s && !(s as { lastSeq?: number }).lastSeq && !s.title;
   };
   const running = all.filter((t) => t.status === "running" && !(untouched(t) && !paneOf.has(t.session!)));
-  const youTasks = running.filter(needsPerson).sort(byRecent);
-  const activeTasks = running.filter((t) => !needsPerson(t)).sort(byRecent);
+  // 设置 → 任务列表 →「进行中」的排序 (settings.runningOrder): "recent" is by time alone — nothing pulled to the top,
+  // not what waits on the person and not what is running (the person, 2026-12-05). "waiting-first" is the default:
+  // what waits on the person first (shown even when the group is folded), then the rest, a worker running first.
+  // Either way the rows that wait on the person stay amber and the group's title counts them (等你 N).
+  const byTime = runningOrder === "recent";
+  const youTasks = byTime ? [] : running.filter(needsPerson).sort(byRecent);
+  const activeTasks = (byTime ? running : running.filter((t) => !needsPerson(t))).sort(byRecent);
   const review = all.filter((t) => t.status === "review").sort(byRecent);
   const todo = all.filter((t) => t.status === "todo").sort(byRecent);
   // The ones not archived yet (local/_archive.ts moves old ones out): the newest few are enough here
@@ -380,7 +389,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     updatedAt: byId[r.session!]?.updatedAt,
   }));
   const toImport = importSessions.length + importRepos.filter((r) => !r.have).length;
-  const you = youTasks.length + youOwn.length;
+  // What waits on the person in 进行中, for the group's 等你 N: counted from the running tasks themselves, so it stays
+  // right in 按时间 order too (where nothing is pulled to the top)
+  const you = running.filter(needsPerson).length + youOwn.length;
 
   const move = (t: Task, to: Status) => act("setStatus", { id: t.id, status: to }).catch((e) => toast?.error?.(String(e?.message ?? e)));
   // A row dragged onto a group (Code's row: by its conversation; ours: by the task's id), or 移到… in a menu: it takes
@@ -687,12 +698,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // The secretary first, as it heads the list: ⇧⌘[ / ⇧⌘] stepped over it and ⌘1–9 didn't count it
   const order: string[] = main?.id ? [main.id] : [];
   const listed = (id?: string) => void (id && !order.includes(id) && order.push(id));
-  const ranked = (ts: Task[], rs: CodeRowInfo[]) =>
+  // `timeOnly`: by when each last moved alone, nothing first (设置 → 任务列表 →「进行中」的排序 = 按时间): a running
+  // worker no longer climbs above one that just finished its turn
+  const ranked = (ts: Task[], rs: CodeRowInfo[], timeOnly?: boolean) =>
     [
       ...ts.map((t) => ({ id: t.session, run: busy(t.session) || t.live?.status === "running", at: Math.max(at(t.session), t.live?.turnStartedAt ?? 0) || t.updatedAt, el: () => taskRow(t) })),
       ...rs.map((r) => ({ id: r.session, run: busy(r.session), at: at(r.session), el: () => ownRow(r) })),
-    ].sort((a, b) => Number(b.run) - Number(a.run) || b.at - a.at);
-  const sorted = (ts: Task[], rs: CodeRowInfo[]) => ranked(ts, rs).map((x) => (listed(x.id), x.el()));
+    ].sort((a, b) => (timeOnly ? 0 : Number(b.run) - Number(a.run)) || b.at - a.at);
+  const sorted = (ts: Task[], rs: CodeRowInfo[], timeOnly?: boolean) =>
+    ranked(ts, rs, timeOnly).map((x) => (listed(x.id), x.el()));
   // A group's title carries the dot its rows have (the person, 2026-11-26: a task moved to 待验收 / 已完成 and spoken
   // to again runs out of sight). Only while folded: open, the rows show their own (the person, 2026-12-01). Amber
   // pulsing while one is working, else green while one is unread ("内部有黄点、绿点，分组上就需要有", same day).
@@ -744,7 +758,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // panel hosts Code, so ⌘K had lost the tasks (2026-11-26). Same rows as the list, in its order (等你, 进行中 by
   // `ranked`'s key, 待验收, 待办, then 已完成 newest first) and with its agent icons: they read as the same list. A
   // blank task the list hides (`untouched`, no pane) is left out here too: it showed as a stray "新会话"
-  const rank = (t: Task) => (t.status === "running" ? (needsPerson(t) ? 0 : 1) : t.status === "review" ? 2 : t.status === "todo" ? 3 : 4);
+  // In 按时间 order (设置 → 任务列表) 进行中 is one group by time alone, as in the list.
+  const rank = (t: Task) => (t.status === "running" ? (byTime ? 1 : needsPerson(t) ? 0 : 1) : t.status === "review" ? 2 : t.status === "todo" ? 3 : 4);
   const moved = (t: Task) => (t.status === "done" ? (t.doneAt ?? t.updatedAt) : Math.max(at(t.session), t.live?.turnStartedAt ?? 0) || t.updatedAt);
   const going = (t: Task) => busy(t.session) || t.live?.status === "running";
   // The secretary and its chats first (they head the list too): ⌘K found a chat only while its pane was open, as any
@@ -767,7 +782,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       ...secretaryItems,
       ...all
       .filter((t) => t.status !== "dropped" && !(t.status === "running" && untouched(t) && !paneOf.has(t.session!)))
-      .sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? Number(going(b)) - Number(going(a)) : 0) || moved(b) - moved(a))
+      .sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 && !byTime ? Number(going(b)) - Number(going(a)) : 0) || moved(b) - moved(a))
       .map((t) => {
         const you = waitsOn(t);
         const agent = plannedAgent(t);
@@ -919,7 +934,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         <FoldTitle open={activeOpen} onClick={foldActive} icon={STATUS_ICON.running} label={`进行中 ${you + activeTasks.length + activeOwn.length}`}>
           {/* What waits on the person is in 进行中, first and in amber, not a group of its own: DESIGN.md, 2026-11-13
               (「不需要 等你 和 进行中。否则就是会跳来跳去…等我的直接提前，黄色」). It was a group here for a day, right under
-              the secretary, and read as something of the secretary's rather than work in progress */}
+              the secretary, and read as something of the secretary's rather than work in progress. In 按时间 order they
+              are still amber and counted here, just not first (设置 → 任务列表) */}
           {busyHint(activeOpen, activeTasks, activeOwn)}
           {you > 0 && <span className="rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">等你 {you}</span>}
           <span
@@ -931,11 +947,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
             <Plus className="size-3.5" />
           </span>
         </FoldTitle>
-        {/* Shown with the group folded too: they are the reason to look */}
-        {sorted(youTasks, youOwn)}
+        {/* Shown with the group folded too: they are the reason to look (in 按时间 order nothing is shown ahead of the
+            rest, so the group folded shows nothing) */}
+        {!byTime && sorted(youTasks, youOwn)}
         {activeOpen && (
           <>
-            {sorted(activeTasks, activeOwn)}
+            {sorted(activeTasks, activeOwn, byTime)}
             {!you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">没有进行中的</div>}
           </>
         )}
@@ -985,7 +1002,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A phone's overview pages through 等你 and 进行中 only, in the list's order, folded or not (the person, 2026-11-25:
   // 「只放面板里等你和进行中的任务」). Without this it was Code's "active": every agent that ran in the project, done
   // tasks and conversations this list hides included
-  const overview = [...ranked(youTasks, youOwn), ...ranked(activeTasks, activeOwn)].flatMap((x) => (x.id ? [x.id] : []));
+  const overview = [...ranked(youTasks, youOwn), ...ranked(activeTasks, activeOwn, byTime)].flatMap((x) => (x.id ? [x.id] : []));
   return (
     <ListContext.Provider value={list}>
       {/* Only once the tasks are known: before that the list is empty, and giving it showed 进行中是空的 over the tiles

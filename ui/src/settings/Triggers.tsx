@@ -60,7 +60,7 @@ export default function TriggersPage() {
   usePoll(load, 15_000);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6 max-md:p-3">
+    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
       <header>
         <h1 className="text-[22px] font-semibold tracking-tight">触发器</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
@@ -70,49 +70,53 @@ export default function TriggersPage() {
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
       {list && !list.some((s) => s.on.startsWith("gitlab/") && !!s.addon) && (
-        <p className="rounded-xl border border-dashed p-3 text-[12px] text-muted-foreground">
+        <p className="text-[12px] text-muted-foreground">
           任务开的 MR（worker 用 wait_for 等着的）有了新情况才会叫醒它，要装 GitLab MR 插件（设置 → 扩展 → 商店，或 gerdr addon install gitlab），
           并且 glab 在这台电脑上登录过那个 GitLab。
         </p>
       )}
       {own.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-[13px] font-medium text-muted-foreground">面板自带</h2>
-          {own.map((b) => (
-            <OwnRow key={b.id} b={b} info={runs[b.on]} onSaved={load} />
-          ))}
+          <h2 className="border-b pb-1.5 text-[12px] font-medium text-muted-foreground">面板自带</h2>
+          <div className="divide-y">
+            {own.map((b) => (
+              <OwnRow key={b.id} b={b} info={runs[b.on]} onSaved={load} />
+            ))}
+          </div>
         </section>
       )}
       {follow.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-[13px] font-medium text-muted-foreground">任务在等的对话：worker 用 wait_for 等的时候自动加上，不等了自动收掉</h2>
-          {follow.map((f) => (
-            <article key={f.id} className="rounded-xl border bg-card p-4 max-md:p-3">
-              <h3 className="flex items-center gap-2 text-[14px] font-medium">
-                <Zap className="size-3.5 text-brand" />
-                {f.where || f.name || f.on}
-              </h3>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">
-                <span className="font-mono">{f.on}</span>
-                {f.key && <> · 只要 <span className="font-mono">{f.key}</span></>}
-              </p>
-              {/* Who gets it, by name: "the worker waiting on it" said nothing about which (2026-11-24) */}
-              <p className="mt-1 text-[12px] text-muted-foreground">
-                → {f.tasks.length > 0 ? <>发给 {f.tasks.map((t) => `${t.id}「${t.title}」`).join("、")}，不经过秘书</> : "已经没有任务在等，稍后收掉"}{" "}
-                <span className="font-mono opacity-70">{f.fn}</span>
-              </p>
-            </article>
-          ))}
+          <h2 className="border-b pb-1.5 text-[12px] font-medium text-muted-foreground">任务在等的对话：worker 用 wait_for 等的时候自动加上，不等了自动收掉</h2>
+          <div className="divide-y">
+            {follow.map((f) => (
+              <article key={f.id} className="py-3">
+                <h3 className="flex items-center gap-2 text-[14px] font-medium">
+                  <Zap className="size-3.5 text-brand" />
+                  {f.where || f.name || f.on}
+                </h3>
+                <p className="mt-0.5 text-[12px] text-muted-foreground">
+                  <span className="font-mono">{f.on}</span>
+                  {f.key && <> · 只要 <span className="font-mono">{f.key}</span></>}
+                </p>
+                {/* Who gets it, by name: "the worker waiting on it" said nothing about which (2026-11-24) */}
+                <p className="mt-1 text-[12px] text-muted-foreground">
+                  → {f.tasks.length > 0 ? <>发给 {f.tasks.map((t) => `${t.id}「${t.title}」`).join("、")}，不经过秘书</> : "已经没有任务在等，稍后收掉"}{" "}
+                  <span className="font-mono opacity-70">{f.fn}</span>
+                </p>
+              </article>
+            ))}
+          </div>
         </section>
       )}
-      {list && list.length > 0 && <h2 className="pt-2 text-[13px] font-medium text-muted-foreground">你选的：勾上就收进来</h2>}
+      {list && list.length > 0 && <h2 className="border-b pb-1.5 text-[12px] font-medium text-muted-foreground">你选的：勾上就收进来</h2>}
       {!list && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
       {list?.length === 0 && (
-        <p className="rounded-xl border border-dashed p-6 text-center text-[13px] text-muted-foreground">
+        <p className="p-6 text-center text-[13px] text-muted-foreground">
           现在还没有可选的事件。装一个会发事件的插件（比如 Slack、飞书），或者让秘书写一个定时任务去轮询你关心的东西。
         </p>
       )}
-      <div className="space-y-3">
+      <div className="divide-y">
         {list?.map((s) => (
           <Row key={s.on} s={s} info={runs[s.on]} onSaved={load} />
         ))}
@@ -139,7 +143,7 @@ function OwnRow({ b, info, onSaved }: { b: Builtin; info?: TriggerInfo; onSaved:
     }
   };
   return (
-    <article className={clsx("space-y-2 rounded-xl border bg-card p-4 max-md:p-3", b.off && "opacity-70")}>
+    <article className={clsx("space-y-2 py-3", b.off && "opacity-70")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-[14px] font-medium">
@@ -221,7 +225,7 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
   const last = info?.last;
   const input = "h-8 w-full rounded-md border bg-background px-2 font-mono text-[12px]";
   return (
-    <article className="space-y-3 rounded-xl border bg-card p-4 max-md:p-3">
+    <article className="space-y-3 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-[14px] font-medium">
@@ -255,7 +259,7 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
         )}
       </div>
       {s.enabled && (
-        <div className="grid grid-cols-[7rem_1fr] items-start gap-x-3 gap-y-3 rounded-lg bg-muted/40 p-3 text-[12px] max-md:grid-cols-1 max-md:gap-y-1.5">
+        <div className="grid grid-cols-[7rem_1fr] items-start gap-x-3 gap-y-3 text-[12px] max-md:grid-cols-1 max-md:gap-y-1.5">
           {!!s.scopes?.length && (
             <>
               <span className="pt-1.5 font-medium">只收哪个</span>

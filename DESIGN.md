@@ -43,6 +43,10 @@
 - **列表从上到下**：秘书那一行（状态点、「等你 N」、齿轮）；待办、进行中（等你的排最前、标黄）、待验收、已完成（最近 30 个），
   一行一个任务，行下面是它 worker 最新的一段话；「其他」放不是对话的窗格（终端、文件、网页）；最底下「从 Code 导入」。
   待办排在最前（2026-11-25 用户要的）。⌘1–9、⇧⌘] / ⇧⌘[ 按这份列表的顺序走（`useCodeOrder`），不按 Code 的 Tab。
+- **「进行中」的排序可选**（2026-12-05 用户要的，设置 → 任务列表 → `runningOrder`）：默认「等你的排最前」（等你的标黄、
+  折叠时也显示），另有「按时间，最新的在前」——只按最后有动静的时间排，等你的和在干活的都不再提前。
+  两种方式下等你的行都照样标黄，分组标题上照样有「等你 N」。⌘K 的顺序跟着走（`rank`），手机总览也按列表顺序。
+  之前只有第一种（2026-11-13 用户：「不需要 等你 和 进行中。否则就是会跳来跳去…等我的直接提前，黄色」）。
 - **Code and the task sidebar both load a snapshot and follow changes over Gerdr's socket.** Superagent keeps the tasks
   in its own files. The sidebar reads only the changed parts and takes live worker and helper changes from Code's session
   summaries. Task status changes update the affected rows locally while the write finishes. The panel's session triggers
@@ -937,8 +941,11 @@ Gerdr 的会话列表却是所有项目共用的，按 `superagent: chat` 去捞
 用户的选择分两种，按**谁照着它做**分：
 
 - **只有代码照着做的值**是「设置」（`user/settings.json`，结构和默认值在 `ui/src/lib/settings.ts`）：调度会话和 worker
-  用哪个 agent / 模型、仓库列表、GitLab 地址。
+  用哪个 agent / 模型、仓库列表、GitLab 地址、「进行中」的排序方式（`runningOrder`）。
   有类型、能校验；为什么这么选写在页面上每一项的说明里。只存和默认不同的那些，以后改了默认值，没选过的人能拿到。
+- **设置页的样子跟 Gerdr 自己的设置一致**（2026-12-05 用户：「改成和系统设置的 UI 类似…卡片样式几乎没有」）：
+  一组一行小标题加下划线，下面每项是「名字 + 说明在左、控件在右」的行，**不用卡片框**（`ui/src/settings/Settings.tsx`
+  的 `Section` / `Row`）。触发器、定时任务、去向这些列表页也一样：一项一行，项之间一条分隔线，不再每项一个框。
 - **agent 拿来判断的**是「流程」，用户自己的话（`skills/superagent-panel/`）：怎么交付、review 意见怎么处理、怎么挑仓库、
   要用户亲手做的事怎么交给他。
 - **两边都要的**放在设置里，只有一份，代码把它写进给 agent 的消息：调度会话的第一条消息里有仓库（带说明）和 worker 的默认模型。

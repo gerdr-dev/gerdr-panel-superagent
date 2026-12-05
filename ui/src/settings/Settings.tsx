@@ -3,15 +3,22 @@ import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { AgentPick, ChoicePick, input, PathPick, useAgents, type AgentChoice } from "../components/pickers";
+import { Select } from "../components/ui/select";
 import { run } from "../lib/gerdr";
 import { ACK_TEXT, normalize, type Repo, type Settings, type Who } from "../lib/settings";
 import { PRESETS } from "../lib/repoColor";
+import { cn } from "../lib/utils";
 import { SaveBar } from "../components/SaveBar";
 import { useUnsaved } from "../components/unsaved";
 
 // 设置: the values the code acts on (lib/settings.ts says why they're settings and not prose in the skill). Each field
 // carries its why as its description, which is what the sentence around a {{variable}} used to do. Stored as this
 // person's (user/settings.json), only what differs from the defaults (local/settings.ts).
+//
+// Drawn like Gerdr's own Settings (ui/src/components/SettingsDialog.tsx there: Section and Row): a small muted title
+// over a rule, then rows of label + description on the left and the control on the right. No cards: each group used
+// to be a bordered box of its own, which on a phone left a screen of boxes inside the settings sheet (the person,
+// 2026-12-05).
 
 export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   const [s, setS] = useState<Settings | null>(null);
@@ -66,19 +73,17 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   const put = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((x) => (x ? { ...x, [k]: v } : x));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-6 max-md:p-3">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">设置</h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            代码照着做的值：谁来派活、谁来干活、有哪些工作目录。只存在你这里，不会随面板分享出去。
-            怎么做事（怎么交付、review 意见怎么处理、怎么挑工作目录）是你用自己的话写的，在
-            <button className="mx-0.5 text-brand hover:underline" onClick={onFlow}>
-              流程
-            </button>
-            里。
-          </p>
-        </div>
+    <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
+      <header>
+        <h1 className="text-[22px] font-semibold tracking-tight">设置</h1>
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          代码照着做的值：谁来派活、谁来干活、有哪些工作目录。只存在你这里，不会随面板分享出去。
+          怎么做事（怎么交付、review 意见怎么处理、怎么挑工作目录）是你用自己的话写的，在
+          <button className="mx-0.5 text-brand hover:underline" onClick={onFlow}>
+            流程
+          </button>
+          里。
+        </p>
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
       {broken && <p className="text-[13px] text-warn">user/settings.json 不是合法的 JSON，现在用的是默认值。在这里保存一次就会覆盖它。</p>}
@@ -88,12 +93,12 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
         <>
           <Section title="秘书" note="点任务列表最上面的「秘书」跟它说话；没指定工作目录的任务、外面来的消息，也都由它判断接不接、挑工作目录和 agent 再派出去。它只说话和派活、不写代码；它要听懂你、写简报，别用太弱的模型。">
             <WhoFields who={s.router} onChange={(v) => put("router", v)} />
-            <Field
+            <Row
               label="压缩对话：上下文占比（%）"
               hint={`对话闲了 ${s.compactIdleMinutes} 分钟以上、上下文到了窗口的 ${s.compactPercent}% 时，把早先的聊天压缩成摘要（定时任务「压缩秘书的对话」决定多久看一次）`}
             >
               <input
-                className={input}
+                className={cn(input, "w-24")}
                 type="number"
                 min={1}
                 max={100}
@@ -101,17 +106,17 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
                 value={s.compactPercent}
                 onChange={(e) => put("compactPercent", Math.min(100, Math.max(1, Math.round(Number(e.target.value) || 1))))}
               />
-            </Field>
-            <Field label="压缩对话：闲了多久（分钟）" hint="秘书最后一次说话之后过了这么久才压缩：正在聊的不打断，提示缓存也已经凉了">
+            </Row>
+            <Row label="压缩对话：闲了多久（分钟）" hint="秘书最后一次说话之后过了这么久才压缩：正在聊的不打断，提示缓存也已经凉了">
               <input
-                className={input}
+                className={cn(input, "w-24")}
                 type="number"
                 min={0}
                 step={5}
                 value={s.compactIdleMinutes}
                 onChange={(e) => put("compactIdleMinutes", Math.max(0, Math.round(Number(e.target.value) || 0)))}
               />
-            </Field>
+            </Row>
           </Section>
 
           <Section
@@ -126,7 +131,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             note="派出去真正改代码的会话。任务上单独指定了 agent / 模型的，以任务为准；任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。"
           >
             <WhoFields who={s.worker} onChange={(v) => put("worker", v)} />
-            <Field
+            <Row
               label="自动压缩：上下文占比（%）"
               hint={
                 s.workerCompact.percent > 0
@@ -135,7 +140,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               }
             >
               <input
-                className={input}
+                className={cn(input, "w-24")}
                 type="number"
                 min={0}
                 max={100}
@@ -143,17 +148,17 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
                 value={s.workerCompact.percent}
                 onChange={(e) => put("workerCompact", { ...s.workerCompact, percent: Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0))) })}
               />
-            </Field>
-            <Field label="自动压缩：闲了多久（分钟）" hint="worker 最后一次动静之后过了这么久才压缩：正在等它下一步的对话不打断，提示缓存也已经凉了">
+            </Row>
+            <Row label="自动压缩：闲了多久（分钟）" hint="worker 最后一次动静之后过了这么久才压缩：正在等它下一步的对话不打断，提示缓存也已经凉了">
               <input
-                className={input}
+                className={cn(input, "w-24")}
                 type="number"
                 min={0}
                 step={5}
                 value={s.workerCompact.idleMinutes}
                 onChange={(e) => put("workerCompact", { ...s.workerCompact, idleMinutes: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
               />
-            </Field>
+            </Row>
           </Section>
 
           <Section
@@ -163,38 +168,76 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             <Repos repos={s.repos} onChange={(v) => put("repos", v)} />
           </Section>
 
+          <Section title="任务列表" note="左边列表里「进行中」那一组怎么排。">
+            <Row
+              label="「进行中」的排序"
+              hint={
+                s.runningOrder === "recent"
+                  ? "只按时间：最后有动静的排最前，等你的不再提前（照样标黄、分组标题上照样有「等你 N」）。"
+                  : "等你的排最前（标黄），其余的在干活的排前面，再按最后有动静的时间排。"
+              }
+            >
+              <Select
+                className="w-44"
+                value={s.runningOrder}
+                options={[
+                  { value: "waiting-first", label: "等你的排最前" },
+                  { value: "recent", label: "按时间，最新的在前" },
+                ]}
+                onChange={(v) => put("runningOrder", v as Settings["runningOrder"])}
+              />
+            </Row>
+          </Section>
+
           <Section title="问题卡片" note="worker 问你的问题，在对话里点一个选项后，先等几秒再交给它：点错了可以在这几秒里撤回。交出去之后它就照着做了，只能「改答案」。">
-            <Field label="撤回时间（秒）" hint={s.undoSeconds > 0 ? `点完 ${s.undoSeconds} 秒后提交` : "点了立刻提交，不能撤回"}>
-              <input className={input} type="number" min={0} max={30} step={1} value={s.undoSeconds} onChange={(e) => put("undoSeconds", Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))))} />
-            </Field>
+            <Row label="撤回时间（秒）" hint={s.undoSeconds > 0 ? `点完 ${s.undoSeconds} 秒后提交` : "点了立刻提交，不能撤回"}>
+              <input className={cn(input, "w-24")} type="number" min={0} max={30} step={1} value={s.undoSeconds} onChange={(e) => put("undoSeconds", Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))))} />
+            </Row>
           </Section>
 
           <Section title="归档" note="完成（或放弃）很久的任务移出任务数据，面板和秘书每次就不用再读它们；什么都不删。秘书能搜到它们，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
-            <Field label="完成多少天后归档" hint={s.archiveDays > 0 ? `一个需求里所有任务都结束超过 ${s.archiveDays} 天，而且没有还在进行的任务提到它` : "不归档"}>
-              <input className={input} type="number" min={0} step={1} value={s.archiveDays} onChange={(e) => put("archiveDays", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
-            </Field>
+            <Row label="完成多少天后归档" hint={s.archiveDays > 0 ? `一个需求里所有任务都结束超过 ${s.archiveDays} 天，而且没有还在进行的任务提到它` : "不归档"}>
+              <input className={cn(input, "w-24")} type="number" min={0} step={1} value={s.archiveDays} onChange={(e) => put("archiveDays", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+            </Row>
           </Section>
 
           <Section
             title="外面来的消息"
             note="触发器收进来、找你的消息（私信、@ 你）。闲聊、道谢这类秘书不接，只记在「去向」里。像是活的进不进待办、worker 回话要不要先给你过目，在「Let it go」的策略里定。"
           >
-            <Field
+            <Row
               label="任务对话里的后续"
               hint={{ worker: "已有任务那段对话里又来的消息，直接交给那个任务的 worker。这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）", secretary: "先交给秘书判断：可以不理，交给这个任务，或者交给别的任务" }[s.followUps]}
             >
-              <Choice value={s.followUps} options={[["worker", "交给那个 worker"], ["secretary", "先给秘书判断"]]} onChange={(v) => put("followUps", v)} />
-            </Field>
-            <Field
+              <Select
+                className="w-44"
+                value={s.followUps}
+                options={[
+                  { value: "worker", label: "交给那个 worker" },
+                  { value: "secretary", label: "先给秘书判断" },
+                ]}
+                onChange={(v) => put("followUps", v as Settings["followUps"])}
+              />
+            </Row>
+            <Row
               label="回复对方"
               hint={{ accept: "秘书一接下就回", dispatch: "任务派出去时才回：没过目之前不替你说话。待办任务的「派出去」上面有个框，预先填好下面的回复内容，可以改，留空就不回", never: "不替你回" }[s.ack]}
             >
-              <Choice value={s.ack} options={[["accept", "接下时"], ["dispatch", "派出去时"], ["never", "不回"]]} onChange={(v) => put("ack", v)} />
-            </Field>
+              <Select
+                className="w-44"
+                value={s.ack}
+                options={[
+                  { value: "accept", label: "接下时" },
+                  { value: "dispatch", label: "派出去时" },
+                  { value: "never", label: "不回" },
+                ]}
+                onChange={(v) => put("ack", v as Settings["ack"])}
+              />
+            </Row>
             {s.ack !== "never" && (
-              <Field label="回复内容" hint="{id} {title} 会换成任务号和标题">
-                <input className={input} value={s.ackText} placeholder={ACK_TEXT} onChange={(e) => put("ackText", e.target.value)} />
-              </Field>
+              <Row label="回复内容" hint="{id} {title} 会换成任务号和标题">
+                <input className={cn(input, "w-64 max-md:w-44")} value={s.ackText} placeholder={ACK_TEXT} onChange={(e) => put("ackText", e.target.value)} />
+              </Row>
             )}
           </Section>
         </>
@@ -204,38 +247,47 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   );
 }
 
-export function Section({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+/**
+ * A group of rows, as Gerdr's own Settings draws them: a small muted title over a rule (its description under it),
+ * then the rows. `action` sits at the end of the title line (Let it go's policy name is edited there).
+ */
+export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4">
-      <div>
-        <h2 className="text-[14px] font-medium">{title}</h2>
-        <p className="mt-0.5 text-[12px] text-muted-foreground">{note}</p>
+    <section className="space-y-3">
+      <div className="border-b pb-1.5">
+        <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-muted-foreground">
+          <span className="min-w-0">{title}</span>
+          {action && <div className="ml-auto flex flex-wrap items-center justify-end gap-1">{action}</div>}
+        </div>
+        {note && <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground/80">{note}</p>}
       </div>
       {children}
     </section>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="grid items-start gap-1.5 md:grid-cols-[160px_minmax(0,1fr)]">
-      <span className="pt-1.5 text-[13px]">{label}</span>
-      <div className="space-y-1">
-        {children}
-        {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
-      </div>
+/**
+ * One setting: its name and what it does on the left, the control on the right. `stack` for a control that needs the
+ * whole width (a list, a paragraph): the label goes above it.
+ */
+export function Row({ label, hint, stack, children }: { label: string; hint?: string; stack?: boolean; children: React.ReactNode }) {
+  const head = (
+    <div className="min-w-0">
+      <div className="text-[13px]">{label}</div>
+      {hint && <div className="text-[12px] text-muted-foreground">{hint}</div>}
     </div>
   );
-}
-
-export function Choice<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  if (stack)
+    return (
+      <div className="space-y-1.5">
+        {head}
+        {children}
+      </div>
+    );
   return (
-    <div className="inline-flex rounded-md border p-0.5">
-      {options.map(([v, label]) => (
-        <button key={v} onClick={() => onChange(v)} className={clsx("rounded-sm px-2.5 py-1 text-[12px]", v === value ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}>
-          {label}
-        </button>
-      ))}
+    <div className="flex items-center justify-between gap-4">
+      {head}
+      <div className="shrink-0">{children}</div>
     </div>
   );
 }
@@ -258,29 +310,30 @@ function WhoFields({ who, onChange }: { who: Who; onChange: (w: Who) => void }) 
     const hit = id != null ? list?.find((o) => o.id === id) : undefined;
     return (hit ?? list?.find((o) => o.description?.startsWith("默认")))?.name ?? id;
   };
+  const w = "w-44";
   return (
     <>
-      <Field label="agent">
+      <Row label="agent">
         {/* A different agent: its own models and efforts, so the old ones (claude's names mean nothing to codex) go */}
-        <AgentPick value={who.agent} onChange={(agent) => onChange({ ...who, agent, ...(agent !== who.agent ? { model: "", effort: "", mode: "" } : {}) })} />
-      </Field>
-      <Field label="模型" hint={a?.models?.length ? "默认：Gerdr 设置里给这个 agent 定的。" : "这个 agent 在这台电脑上还没跑过，Gerdr 还不知道它有哪些模型：先手写（claude：sonnet、haiku、fable 这类），跑过一次后这里就能选。"}>
+        <AgentPick className={w} value={who.agent} onChange={(agent) => onChange({ ...who, agent, ...(agent !== who.agent ? { model: "", effort: "", mode: "" } : {}) })} />
+      </Row>
+      <Row label="模型" hint={a?.models?.length ? "默认：Gerdr 设置里给这个 agent 定的。" : "这个 agent 在这台电脑上还没跑过，Gerdr 还不知道它有哪些模型：先手写（claude：sonnet、haiku、fable 这类），跑过一次后这里就能选。"}>
         {a?.models?.length ? (
-          <ChoicePick value={who.model} options={a.models} def={named(a.models, a.defaults?.model)} onChange={(model) => onChange({ ...who, model })} />
+          <ChoicePick className={w} value={who.model} options={a.models} def={named(a.models, a.defaults?.model)} onChange={(model) => onChange({ ...who, model })} />
         ) : (
-          <input className={input} value={who.model} placeholder="默认" onChange={(e) => onChange({ ...who, model: e.target.value })} />
+          <input className={cn(input, w)} value={who.model} placeholder="默认" onChange={(e) => onChange({ ...who, model: e.target.value })} />
         )}
-      </Field>
-      <Field label="思考强度">
+      </Row>
+      <Row label="思考强度">
         {a?.efforts?.length ? (
-          <ChoicePick value={who.effort} options={a.efforts} def={named(a.efforts, a.defaults?.effort)} onChange={(effort) => onChange({ ...who, effort })} />
+          <ChoicePick className={w} value={who.effort} options={a.efforts} def={named(a.efforts, a.defaults?.effort)} onChange={(effort) => onChange({ ...who, effort })} />
         ) : (
-          <input className={input} value={who.effort} placeholder="默认" onChange={(e) => onChange({ ...who, effort: e.target.value })} />
+          <input className={cn(input, w)} value={who.effort} placeholder="默认" onChange={(e) => onChange({ ...who, effort: e.target.value })} />
         )}
-      </Field>
-      <Field label="权限模式" hint="它的会话用什么权限模式开。默认：Gerdr 设置里的（那个默认是全部自动批准时不算）。会话要人批准时会停下来等你：不想它停，就选 auto。">
-        <ChoicePick value={who.mode} options={modes} def={a?.defaults?.mode} onChange={(mode) => onChange({ ...who, mode })} />
-      </Field>
+      </Row>
+      <Row label="权限模式" hint="它的会话用什么权限模式开。默认：Gerdr 设置里的（那个默认是全部自动批准时不算）。会话要人批准时会停下来等你：不想它停，就选 auto。">
+        <ChoicePick className={w} value={who.mode} options={modes} def={a?.defaults?.mode} onChange={(mode) => onChange({ ...who, mode })} />
+      </Row>
     </>
   );
 }
@@ -298,26 +351,31 @@ function Repos({ repos, onChange }: { repos: Repo[]; onChange: (r: Repo[]) => vo
   return (
     <div className="space-y-2">
       {!repos.length && <p className="text-[12px] text-muted-foreground">还没有工作目录。</p>}
-      {repos.map((r, i) => (
-        // The folder's name leads (the full paths mostly share their start, so a cut-off path showed the same few words
-        // on every row); the full path sits under it, wrapped rather than cut
-        // The colour in a column of its own, so the name, the path and the note all start on one line under each other
-        <div key={r.path} className="flex gap-2.5 rounded-lg border bg-background p-2.5">
-          <RepoColor value={r.color} onChange={(color) => at(i, { color })} />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex h-5 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={r.color ? { color: r.color } : undefined} title={r.path}>
-                {r.path.replace(/\/+$/, "").split("/").pop() || r.path}
-              </span>
-              <Button variant="ghost" size="icon" className="-my-1 shrink-0" aria-label={`去掉 ${r.path}`} onClick={() => onChange(repos.filter((_, j) => j !== i))}>
-                <X className="size-3.5" />
-              </Button>
+      {/* One list, a rule between the folders (as Gerdr's Skill / MCP pages list theirs), not a box around each */}
+      {repos.length > 0 && (
+        <div className="divide-y rounded-md border">
+          {repos.map((r, i) => (
+            // The folder's name leads (the full paths mostly share their start, so a cut-off path showed the same few words
+            // on every row); the full path sits under it, wrapped rather than cut
+            // The colour in a column of its own, so the name, the path and the note all start on one line under each other
+            <div key={r.path} className="flex gap-2.5 p-2.5">
+              <RepoColor value={r.color} onChange={(color) => at(i, { color })} />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex h-5 items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={r.color ? { color: r.color } : undefined} title={r.path}>
+                    {r.path.replace(/\/+$/, "").split("/").pop() || r.path}
+                  </span>
+                  <Button variant="ghost" size="icon" className="-my-1 shrink-0" aria-label={`去掉 ${r.path}`} onClick={() => onChange(repos.filter((_, j) => j !== i))}>
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+                <p className="-mt-1 break-all font-mono text-[11px] text-muted-foreground">{r.path}</p>
+                <NoteField value={r.note ?? ""} onChange={(note) => at(i, { note })} />
+              </div>
             </div>
-            <p className="-mt-1 break-all font-mono text-[11px] text-muted-foreground">{r.path}</p>
-            <NoteField value={r.note ?? ""} onChange={(note) => at(i, { note })} />
-          </div>
+          ))}
         </div>
-      ))}
+      )}
       {/* Same height as the field and the folder button beside it (h-8); words only, no icon (the user, 2026-11-27) */}
       <PathPick
         value={add}
