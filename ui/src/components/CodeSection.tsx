@@ -372,10 +372,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const doneOwn = own.filter((r) => stands(r) === "done");
   // A tab with no conversation started in it ("新会话") isn't work in progress, and mostly isn't anyone's doing: Code
   // keeps one in every workspace that has nothing else, so with the workspaces not shown they turned up in 进行中 one
-  // per empty workspace, and closing one only made Code put it back. Not listed, except the one in front (so the
-  // list still says where one is), under 其他.
+  // per empty workspace, and closing one only made Code put it back. Not listed at all, not even the one in front: it
+  // is gone as soon as it's left (Code drops an unused new-conversation page), so its row was only the page on screen
+  // shown a second time (the person, 2026-12-07: 这行都不显示).
   // …and a conversation that isn't a task while it is the one in front, so the list still says where one is
-  const other = rows.filter((r) => (r.kind !== "session" && (r.kind !== "new" || r.current)) || (r.current && importable.includes(r)));
+  const other = rows.filter((r) => (r.kind !== "session" && r.kind !== "new") || (r.current && importable.includes(r)));
   // 从 Code 导入: this project's workspaces (as repositories) and those conversations
   const [importing, setImporting] = useState(false);
   const wsDirs = [...new Map(codeRows.filter((r) => r.workspace.cwd).map((r) => [r.workspace.cwd!.replace(/\/+$/, ""), r.workspace.name])).entries()];
