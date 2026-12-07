@@ -1360,7 +1360,7 @@ function TaskRow({
           }
           current={current}
           label={t.title}
-          icon={agent && AgentIcon ? <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-50")} /> : <span className="size-2 rounded-full bg-muted-foreground/40" />}
+          icon={agent && AgentIcon ? <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-70")} /> : <span className="size-2 rounded-full bg-muted-foreground/40" />}
           onPick={t.session ? undefined : onDetail}
           menu={t.session ? undefined : menu}
           drag={pane ? undefined : { type: TASK_MIME, data: t.id }}
@@ -1388,7 +1388,7 @@ function TaskRow({
           {nth ? (
             <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{nth}</span>
           ) : agent && AgentIcon ? (
-            <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-50")} />
+            <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-70")} />
           ) : (
             <span className="flex size-3.5 shrink-0 items-center justify-center max-md:size-4">
               <span className={clsx("size-2 rounded-full", you ? "bg-warn" : busy ? "animate-pulse bg-ok" : "bg-muted-foreground/40")} />
