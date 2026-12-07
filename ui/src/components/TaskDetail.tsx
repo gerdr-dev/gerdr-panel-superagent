@@ -144,6 +144,15 @@ function colOf(t: Task): Col {
 }
 
 
+/** A box that takes the focus as it mounts (the drawer opening, or switching to another task), caret at the end. */
+function focusOnOpen(el: HTMLTextAreaElement | null) {
+  if (!el || matchMedia("(hover: none)").matches) return;
+  requestAnimationFrame(() => {
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+}
+
 /** 派出去's shortcut, said on the button (it works in the drawer's boxes: the note, the prompt, the reply; AgentCard startKey). */
 const START_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘↵" : "Ctrl+↵";
 function StartKey() {
@@ -482,6 +491,9 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
             </span>
             <textarea
               rows={3}
+              // Focused when the drawer opens, the caret after what's there: what you do with a 待办 first is say how
+              // you want it done (the person, 2026-12-07). Not on a touch screen, where it would pop the keyboard up
+              ref={focusOnOpen}
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
               onBlur={() => void save()}
