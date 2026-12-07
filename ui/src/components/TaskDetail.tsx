@@ -148,12 +148,12 @@ function colOf(t: Task): Col {
 let openChat: (session: string, task?: string) => void = () => {};
 
 /** Everything about one task and what you can do with it, in a panel on the right (full screen on a phone). */
-function Drawer({ t, byId, act, onClose, onGo }: { t: Task; byId: Record<string, Task>; act: Act; onClose: () => void; onGo: (id: string) => void }) {
+function Drawer({ t, byId, act, onClose, onGo, open = true }: { t: Task; byId: Record<string, Task>; act: Act; onClose: () => void; onGo: (id: string) => void; open?: boolean }) {
   const done = t.status === "done" || t.status === "dropped";
   return (
     // Not modal, like the chat drawer: another task's card stays clickable and switches the drawer to it; a click on
     // the board elsewhere closes it
-    <Sheet open modal={false} onOpenChange={(o) => !o && onClose()}>
+    <Sheet open={open} modal={false} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         showCloseButton={false}
         aria-describedby={undefined}
@@ -1150,10 +1150,11 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
 let closeOutside = false;
 
 /** A task's detail, as the board's card opened: for a task with no conversation yet (待办). `onSession`: a conversation it links to was picked. */
-export function TaskDetail({ t, byId, act, onClose, onGo, onSession }: { t: Task; byId: Record<string, Task>; act: Act; onClose: () => void; onGo: (id: string) => void; onSession: (session: string) => void }) {
+/** `open` false: closing. Kept mounted meanwhile, so the sheet slides out; unmounted at once it just vanished (2026-12-07). */
+export function TaskDetail({ t, byId, act, onClose, onGo, onSession, open = true }: { t: Task; byId: Record<string, Task>; act: Act; onClose: () => void; onGo: (id: string) => void; onSession: (session: string) => void; open?: boolean }) {
   openChat = (session) => onSession(session);
   closeOutside = true;
-  return <Drawer t={t} byId={byId} act={act} onClose={onClose} onGo={onGo} />;
+  return <Drawer t={t} byId={byId} act={act} onClose={onClose} onGo={onGo} open={open} />;
 }
 
 /**

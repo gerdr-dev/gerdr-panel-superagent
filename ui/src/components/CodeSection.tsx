@@ -752,6 +752,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const openAsk = (id: string) => (closeCodeDrawer(), setDetail(""), setAsk(id));
   const [creating, setCreating] = useState(false);
   const detailTask = detail ? all.find((t) => t.id === detail) : undefined;
+  // What the drawer shows: the open task, or while it closes the one it last showed (TaskDetail `open`)
+  const lastTask = useRef<Task | undefined>(undefined);
+  if (detailTask) lastTask.current = detailTask;
+  const shownTask = detailTask ?? lastTask.current;
   const closingTask = closing ? all.find((t) => t.id === closing) : undefined;
   const byTask = useMemo(() => Object.fromEntries(all.map((t) => [t.id, t])), [tasks]);
   const openDetail = (id: string) => (closeCodeDrawer(), setDetail(id));
@@ -834,7 +838,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   }, [panelShown]);
   const overlays = (
     <WholeWindow>
-      {detailTask && <TaskDetail t={detailTask} byId={byTask} act={act} onClose={() => setDetail("")} onGo={setDetail} onSession={(id) => (setDetail(""), showInCode(id))} />}
+      {/* The last task shown stays while the drawer closes, so it slides out instead of vanishing */}
+      {shownTask && (
+        <TaskDetail t={shownTask} open={!!detailTask} byId={byTask} act={act} onClose={() => setDetail("")} onGo={setDetail} onSession={(id) => (setDetail(""), showInCode(id))} />
+      )}
       {ask && <AskDialog id={ask} tasks={all} act={act} onClose={() => setAsk("")} onGo={(id) => (/^a\d/.test(id) ? openAsk(id) : (setAsk(""), setDetail(id)))} />}
       {creating && <NewTaskDialog act={act} onClose={() => setCreating(false)} />}
       {closingTask && <CloseDialog t={closingTask} items={taskItems(closingTask)} onClose={() => setClosing("")} />}
