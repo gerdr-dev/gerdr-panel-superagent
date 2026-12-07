@@ -1443,7 +1443,8 @@ function CloseDialog({ t, items, onClose }: { t: Task; items: { id: string; labe
       <DialogContent
         aria-describedby={undefined}
         className="flex w-full flex-col gap-0 p-2 sm:max-w-xs"
-        // No input box: cmdk reads the keys on its own root, so that is what takes the focus, not the dialog's first button (×)
+        // No input box: cmdk reads the keys on its own root, so that is what takes the focus, not the dialog's first button (×).
+        // Once a row is picked cmdk moves it to the list, so both draw no outline: the picked row is the focus mark
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           list.current?.focus();
@@ -1461,7 +1462,7 @@ function CloseDialog({ t, items, onClose }: { t: Task; items: { id: string; labe
           </p>
         </div>
         <Command ref={list} loop className="bg-transparent outline-none">
-          <CommandList className="max-h-none">
+          <CommandList className="max-h-none outline-none">
             {moves.map((it) => row(it, items.indexOf(it)))}
             {rest.length > 0 && <CommandSeparator className="mx-2.5 my-1" />}
             {rest.map((it) => row(it, items.indexOf(it)))}
