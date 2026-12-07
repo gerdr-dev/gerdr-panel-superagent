@@ -1,4 +1,4 @@
-import { Archive, Bot, Code, FolderGit2, Inbox, ListTodo, MessageCircleQuestion, MessagesSquare, Palette, X, type LucideIcon } from "lucide-react";
+import { Bot, Code, FolderGit2, Info, Inbox, ListTodo, MessagesSquare, Palette, X, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
@@ -91,94 +91,45 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
 
       {s && (
         <>
-          <Section icon={Bot} title="秘书" note="点任务列表最上面的「秘书」跟它说话；没指定工作目录的任务、外面来的消息，也都由它判断接不接、挑工作目录和 agent 再派出去。它只说话和派活、不写代码；它要听懂你、写简报，别用太弱的模型。">
+          <Section icon={Bot} title="秘书" note="任务列表最上面那个：接外面的消息、挑工作目录和 agent 派活，不写代码。" more="没指定工作目录的任务、外面来的消息，都由它判断接不接、挑工作目录和 agent 再派出去。它要听懂你、写简报，别用太弱的模型。">
             <WhoFields who={s.router} onChange={(v) => put("router", v)} />
-            <Row
-              label="压缩对话：上下文占比（%）"
-              hint={`对话闲了 ${s.compactIdleMinutes} 分钟以上、上下文到了窗口的 ${s.compactPercent}% 时，把早先的聊天压缩成摘要（定时任务「压缩秘书的对话」决定多久看一次）`}
-            >
-              <input
-                className={cn(input, W_NUM)}
-                type="number"
-                min={1}
-                max={100}
-                step={5}
-                value={s.compactPercent}
-                onChange={(e) => put("compactPercent", Math.min(100, Math.max(1, Math.round(Number(e.target.value) || 1))))}
-              />
+            <Row label="压缩对话：上下文占比" hint="到了窗口的这个比例、又闲了下面这么久，把早先的聊天压缩成摘要" more="定时任务「压缩秘书的对话」决定多久看一次。">
+              <NumField unit="%" min={1} max={100} step={5} value={s.compactPercent} onChange={(v) => put("compactPercent", v)} />
             </Row>
-            <Row label="压缩对话：闲了多久（分钟）" hint="秘书最后一次说话之后过了这么久才压缩：正在聊的不打断，提示缓存也已经凉了">
-              <input
-                className={cn(input, W_NUM)}
-                type="number"
-                min={0}
-                step={5}
-                value={s.compactIdleMinutes}
-                onChange={(e) => put("compactIdleMinutes", Math.max(0, Math.round(Number(e.target.value) || 0)))}
-              />
+            <Row label="压缩对话：闲了多久" hint="正在聊的不打断" more="秘书最后一次说话之后过了这么久才压缩，那时提示缓存也已经凉了。">
+              <NumField unit="分钟" step={5} value={s.compactIdleMinutes} onChange={(v) => put("compactIdleMinutes", v)} />
             </Row>
           </Section>
 
-          <Section
-            icon={MessagesSquare}
-            title="聊天会话"
-            note="秘书下面的聊天会话（点秘书那行的 +，侧栏的实时语音也打到这里）用哪个 agent，和秘书本身分开：秘书可以用一个 agent 派活，聊天用另一个。没单独设过时跟秘书一样。已经开着的聊天不变，要换就在它的菜单里「更换 agent」（接着原来的对话聊）。"
-          >
+          <Section icon={MessagesSquare} title="聊天会话" note="秘书下面的聊天会话用哪个 agent，没单独设过时跟秘书一样。" more="点秘书那行的 + 开聊天，侧栏的实时语音也打到这里。秘书可以用一个 agent 派活，聊天用另一个。已经开着的聊天不变，要换就在它的菜单里「更换 agent」（接着原来的对话聊）。">
             <WhoFields who={s.chat} onChange={(v) => put("chat", v)} />
           </Section>
 
-          <Section
-            icon={Code}
-            title="干活：worker 的默认"
-            note="派出去真正改代码的会话。任务上单独指定了 agent / 模型的，以任务为准；任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。"
-          >
+          <Section icon={Code} title="干活：worker 的默认" note="派出去真正改代码的会话。任务上单独指定的以任务为准。" more="任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。">
             <WhoFields who={s.worker} onChange={(v) => put("worker", v)} />
             <Row
-              label="自动压缩：上下文占比（%）"
-              hint={
-                s.workerCompact.percent > 0
-                  ? `没结束的任务，worker 上下文到了窗口的 ${s.workerCompact.percent}%、又 ${s.workerCompact.idleMinutes} 分钟没动静时，把早先的内容压缩成摘要（定时任务「压缩 worker 的对话」决定多久看一次，摘要留什么在流程 → worker-compact.md）`
-                  : "不自动压缩 worker 的对话"
-              }
+              label="自动压缩：上下文占比"
+              hint={s.workerCompact.percent > 0 ? "没结束的任务，到了这个比例、又闲了下面这么久，压缩成摘要" : "0：不自动压缩 worker 的对话"}
+              more="定时任务「压缩 worker 的对话」决定多久看一次，摘要留什么在流程 → worker-compact.md。"
             >
-              <input
-                className={cn(input, W_NUM)}
-                type="number"
-                min={0}
-                max={100}
-                step={5}
-                value={s.workerCompact.percent}
-                onChange={(e) => put("workerCompact", { ...s.workerCompact, percent: Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0))) })}
-              />
+              <NumField unit="%" max={100} step={5} value={s.workerCompact.percent} onChange={(v) => put("workerCompact", { ...s.workerCompact, percent: v })} />
             </Row>
-            <Row label="自动压缩：闲了多久（分钟）" hint="worker 最后一次动静之后过了这么久才压缩：正在等它下一步的对话不打断，提示缓存也已经凉了">
-              <input
-                className={cn(input, W_NUM)}
-                type="number"
-                min={0}
-                step={5}
-                value={s.workerCompact.idleMinutes}
-                onChange={(e) => put("workerCompact", { ...s.workerCompact, idleMinutes: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
-              />
+            <Row label="自动压缩：闲了多久" hint="正在等它下一步的对话不打断">
+              <NumField unit="分钟" step={5} value={s.workerCompact.idleMinutes} onChange={(v) => put("workerCompact", { ...s.workerCompact, idleMinutes: v })} />
             </Row>
           </Section>
 
-          <Section
-            icon={FolderGit2}
-            title="工作目录"
-            note="worker 在这里开工：可以是仓库，也可以是普通文件夹（「通用」那个给不属于任何仓库的活）。新任务弹窗的工作目录下拉、⌘T 页上的文件夹和秘书都只看这份。说明写给秘书看（这是哪个服务、哪个产品），它靠这个挑工作目录。空着时，拿最近用过的目录当建议。"
-          >
+          <Section icon={FolderGit2} title="工作目录" note="worker 在这里开工。说明写给秘书看，它靠这个挑工作目录。" more="可以是仓库，也可以是普通文件夹（「通用」那个给不属于任何仓库的活）。新任务弹窗的工作目录下拉、⌘T 页上的文件夹和秘书都只看这份。空着时，拿最近用过的目录当建议。">
             <Repos repos={s.repos} onChange={(v) => put("repos", v)} />
           </Section>
 
-          <Section icon={ListTodo} title="任务列表" note="左边列表里「进行中」那一组怎么排。">
+          {/* One group for the task-wide one-liners: each used to be a section of its own (icon, title, a paragraph)
+              over a single control, which made the page long and wordy (the person, 2026-12-07) */}
+          <Section icon={ListTodo} title="任务">
             <Row
               label="「进行中」的排序"
-              hint={
-                s.runningOrder === "recent"
-                  ? "只按时间：最后有动静的排最前，等你的不再提前（照样标黄、分组标题上照样有「等你 N」）。"
-                  : "等你的排最前（标黄），其余的在干活的排前面，再按最后有动静的时间排。"
-              }
+              hint={s.runningOrder === "recent" ? "等你的不再提前，照样标黄" : "等你的最前，其余在干活的在前，再按时间"}
+              more={s.runningOrder === "recent" ? "只按时间：最后有动静的排最前。等你的照样标黄，分组标题上照样有「等你 N」。" : undefined}
             >
               <Select
                 className={W_SEL}
@@ -190,28 +141,19 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
                 onChange={(v) => put("runningOrder", v as Settings["runningOrder"])}
               />
             </Row>
-          </Section>
-
-          <Section icon={MessageCircleQuestion} title="问题卡片" note="worker 问你的问题，在对话里点一个选项后，先等几秒再交给它：点错了可以在这几秒里撤回。交出去之后它就照着做了，只能「改答案」。">
-            <Row label="撤回时间（秒）" hint={s.undoSeconds > 0 ? `点完 ${s.undoSeconds} 秒后提交` : "点了立刻提交，不能撤回"}>
-              <input className={cn(input, W_NUM)} type="number" min={0} max={30} step={1} value={s.undoSeconds} onChange={(e) => put("undoSeconds", Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))))} />
+            <Row label="问题卡片的撤回时间" hint={s.undoSeconds > 0 ? "点了选项先等这么久再交给 worker，点错了能撤回" : "0：点了立刻交出去，不能撤回"} more="交出去之后它就照着做了，只能「改答案」。">
+              <NumField unit="秒" max={30} value={s.undoSeconds} onChange={(v) => put("undoSeconds", v)} />
+            </Row>
+            <Row label="归档" hint={s.archiveDays > 0 ? "一个需求的任务都结束这么久后，移出任务数据" : "0：不归档"} more="条件是需求里所有任务都结束超过这个天数，而且没有还在进行的任务提到它。归档什么都不删，只是面板和秘书每次不用再读；秘书能搜到，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
+              <NumField unit="天" value={s.archiveDays} onChange={(v) => put("archiveDays", v)} />
             </Row>
           </Section>
 
-          <Section icon={Archive} title="归档" note="完成（或放弃）很久的任务移出任务数据，面板和秘书每次就不用再读它们；什么都不删。秘书能搜到它们，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
-            <Row label="完成多少天后归档" hint={s.archiveDays > 0 ? `一个需求里所有任务都结束超过 ${s.archiveDays} 天，而且没有还在进行的任务提到它` : "不归档"}>
-              <input className={cn(input, W_NUM)} type="number" min={0} step={1} value={s.archiveDays} onChange={(e) => put("archiveDays", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
-            </Row>
-          </Section>
-
-          <Section
-            icon={Inbox}
-            title="外面来的消息"
-            note="触发器收进来、找你的消息（私信、@ 你）。闲聊、道谢这类秘书不接，只记在「去向」里。像是活的进不进待办、worker 回话要不要先给你过目，在「Let it go」的策略里定。"
-          >
+          <Section icon={Inbox} title="外面来的消息" note="触发器收进来、找你的消息（私信、@ 你）。" more="闲聊、道谢这类秘书不接，只记在「去向」里。像是活的进不进待办、worker 回话要不要先给你过目，在「Let it go」的策略里定。">
             <Row
               label="任务对话里的后续"
-              hint={{ worker: "已有任务那段对话里又来的消息，直接交给那个任务的 worker。这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）", secretary: "先交给秘书判断：可以不理，交给这个任务，或者交给别的任务" }[s.followUps]}
+              hint={{ worker: "已有任务的对话里又来的消息，直接交给它的 worker", secretary: "先给秘书判断：不理、交给这个任务或别的任务" }[s.followUps]}
+              more={s.followUps === "worker" ? "这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）。" : undefined}
             >
               <Select
                 className={W_SEL}
@@ -225,7 +167,8 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             </Row>
             <Row
               label="回复对方"
-              hint={{ accept: "秘书一接下就回", dispatch: "任务派出去时才回：没过目之前不替你说话。待办任务的「派出去」上面有个框，预先填好下面的回复内容，可以改，留空就不回", never: "不替你回" }[s.ack]}
+              hint={{ accept: "秘书一接下就回", dispatch: "派出去时才回：没过目之前不替你说话", never: "不替你回" }[s.ack]}
+              more={s.ack === "dispatch" ? "待办任务的「派出去」上面有个框，预先填好下面的回复内容，可以改，留空就不回。" : undefined}
             >
               <Select
                 className={W_SEL}
@@ -259,12 +202,17 @@ const W_TEXT = "w-64 max-md:w-full";
 
 /**
  * A group of rows: a title with its icon, its description under it, then the rows, each row separated from the one
- * above by a hairline. No rule under the title: three kinds of line (the title's, the rows', each row's own
+ * above by space. No rule under the title: three kinds of line (the title's, the rows', each row's own
  * description) stacked on one screen are what made the page read as one block of text (the person, 2026-12-05:
  * 「还是像全部砸在了一起」). What separates the groups is space and the title's weight, not lines. `action` sits at
  * the end of the title line (Let it go's policy name is edited there).
+ *
+ * `note` is one sentence: what the group is for. The exceptions and the mechanism go in `more`, shown when the ⓘ
+ * after it is clicked: a paragraph above every group, then the rows' own descriptions saying it again, was the
+ * other half of the wall of text (2026-12-07). A click, not a hover title: a phone has no hover.
  */
-export function Section({ title, note, icon: Icon, action, children }: { title: string; note?: string; icon?: LucideIcon; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, note, more, icon: Icon, action, children }: { title: string; note?: string; more?: string; icon?: LucideIcon; action?: React.ReactNode; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
     <section className="space-y-3">
       <div>
@@ -273,11 +221,27 @@ export function Section({ title, note, icon: Icon, action, children }: { title: 
           <span className="min-w-0">{title}</span>
           {action && <div className="ml-auto flex flex-wrap items-center justify-end gap-1">{action}</div>}
         </div>
-        {note && <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{note}</p>}
+        {note && (
+          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+            {note}
+            {more && <MoreToggle open={open} onClick={() => setOpen((o) => !o)} />}
+          </p>
+        )}
+        {more && open && <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground/80">{more}</p>}
       </div>
-      {/* The rows as a list, a hairline between them: its own gap + rule, so the hairline never doubles the row's padding */}
-      <div className="divide-y divide-border/50 [&>*+*]:pt-3">{children}</div>
+      {/* The rows apart by space alone: a hairline between every two rows was one line too many on a page of short
+          rows (the person, 2026-12-07: 「下划线也太多了吧」) */}
+      <div className="space-y-4">{children}</div>
     </section>
+  );
+}
+
+/** The ⓘ after a description that shows the rest of it (Section, Row) */
+function MoreToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={open ? "收起说明" : "详细说明"} aria-expanded={open} className={clsx("ml-1 inline-flex translate-y-[2px] hover:text-foreground", open ? "text-foreground" : "text-muted-foreground/70")} onClick={onClick}>
+      <Info className="size-3.5" />
+    </button>
   );
 }
 
@@ -285,13 +249,20 @@ export function Section({ title, note, icon: Icon, action, children }: { title: 
  * One setting: its name and what it does on the left, the control on the right — from `md` up. On a phone the
  * control goes under its label instead: beside it, the label and its description were squeezed into a column of two
  * or three characters (the person, 2026-12-05). `stack` for a control that needs the whole width at any size (a
- * list, a paragraph).
+ * list, a paragraph). `hint` is a short line; the rest goes in `more`, behind an ⓘ (Section says why).
  */
-export function Row({ label, hint, stack, children }: { label: string; hint?: string; stack?: boolean; children: React.ReactNode }) {
+export function Row({ label, hint, more, stack, children }: { label: string; hint?: string; more?: string; stack?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
   const head = (
     <div className="min-w-0">
       <div className="text-[13px]">{label}</div>
-      {hint && <div className="text-[12px] text-muted-foreground">{hint}</div>}
+      {hint && (
+        <div className="text-[12px] text-muted-foreground">
+          {hint}
+          {more && <MoreToggle open={open} onClick={() => setOpen((o) => !o)} />}
+        </div>
+      )}
+      {more && open && <div className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground/80">{more}</div>}
     </div>
   );
   if (stack)
@@ -306,6 +277,29 @@ export function Row({ label, hint, stack, children }: { label: string; hint?: st
       {head}
       <div className="shrink-0 max-md:w-full">{children}</div>
     </div>
+  );
+}
+
+/**
+ * A whole number with its unit inside the field (「3 秒」): the label used to carry the unit in brackets and the
+ * description under it repeated the number back (「点完 3 秒后提交」, 2026-12-07). The browser's spin buttons are
+ * hidden, as they sat on top of the unit.
+ */
+function NumField({ value, onChange, unit, min = 0, max, step = 1 }: { value: number; onChange: (v: number) => void; unit: string; min?: number; max?: number; step?: number }) {
+  const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min, Math.round(n)));
+  return (
+    <label className={cn("relative block", W_NUM)}>
+      <input
+        className={cn(input, "pr-10 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(clamp(Number(e.target.value) || min))}
+      />
+      <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[12px] text-muted-foreground">{unit}</span>
+    </label>
   );
 }
 
@@ -348,7 +342,7 @@ function WhoFields({ who, onChange }: { who: Who; onChange: (w: Who) => void }) 
           <input className={cn(input, w)} value={who.effort} placeholder="默认" onChange={(e) => onChange({ ...who, effort: e.target.value })} />
         )}
       </Row>
-      <Row label="权限模式" hint="它的会话用什么权限模式开。默认：Gerdr 设置里的（那个默认是全部自动批准时不算）。会话要人批准时会停下来等你：不想它停，就选 auto。">
+      <Row label="权限模式" hint="要人批准时会停下来等你，不想它停就选 auto" more="它的会话用这个权限模式开。默认：Gerdr 设置里的（那个默认是全部自动批准时不算）。">
         <ChoicePick className={w} value={who.mode} options={modes} def={a?.defaults?.mode} onChange={(mode) => onChange({ ...who, mode })} />
       </Row>
     </>
