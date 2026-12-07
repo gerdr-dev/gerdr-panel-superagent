@@ -1,11 +1,10 @@
-import { Bot, Code, FolderGit2, Info, Inbox, ListTodo, MessagesSquare, Palette, X, type LucideIcon } from "lucide-react";
+import { Bot, Code, FolderGit2, Inbox, ListTodo, MessagesSquare, Palette, X, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { AgentPick, ChoicePick, input, PathPick, useAgents, type AgentChoice } from "../components/pickers";
 import { Select } from "../components/ui/select";
-import { Popover } from "radix-ui";
-import { usePortalContainer } from "../lib/portal";
+import { InfoTip } from "../components/InfoTip";
 import { run } from "../lib/gerdr";
 import { ACK_TEXT, normalize, type Repo, type Settings, type Who } from "../lib/settings";
 import { PRESETS } from "../lib/repoColor";
@@ -210,7 +209,7 @@ const W_TEXT = "w-64 max-md:w-full";
  * the end of the title line (Let it go's policy name is edited there).
  *
  * `note` is one sentence: what the group is for. The exceptions and the mechanism go in `more`, a bubble on the ⓘ
- * after it (More): a paragraph above every group, then the rows' own descriptions saying it again, was the
+ * after it (InfoTip): a paragraph above every group, then the rows' own descriptions saying it again, was the
  * other half of the wall of text (2026-12-07).
  */
 export function Section({ title, note, more, icon: Icon, action, children }: { title: string; note?: string; more?: string; icon?: LucideIcon; action?: React.ReactNode; children: React.ReactNode }) {
@@ -225,7 +224,7 @@ export function Section({ title, note, more, icon: Icon, action, children }: { t
         {note && (
           <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
             {note}
-            {more && <More text={more} />}
+            {more && <InfoTip text={more} className="ml-1 translate-y-[2px]" />}
           </p>
         )}
       </div>
@@ -233,60 +232,6 @@ export function Section({ title, note, more, icon: Icon, action, children }: { t
           rows (the person, 2026-12-07: 「下划线也太多了吧」) */}
       <div className="space-y-4">{children}</div>
     </section>
-  );
-}
-
-/**
- * The ⓘ after a description: the rest of it in a bubble, open while the pointer is over the icon or the bubble (the
- * person, 2026-12-07: it first unfolded under the row and pushed the page down). A tap toggles it, as a phone has
- * no hover. Portaled into the panel's own area (usePortalContainer), so it hides with the panel.
- */
-function More({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const container = usePortalContainer();
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const mouse = useRef(false);
-  // A short grace on leaving, so the pointer can cross the gap from the icon into the bubble
-  const hover = (on: boolean) => (e: React.PointerEvent) => {
-    if (e.pointerType !== "mouse") return;
-    clearTimeout(timer.current);
-    if (on) setOpen(true);
-    else timer.current = setTimeout(() => setOpen(false), 120);
-  };
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          aria-label="详细说明"
-          className={clsx("ml-1 inline-flex translate-y-[2px] hover:text-foreground", open ? "text-foreground" : "text-muted-foreground/70")}
-          onPointerEnter={hover(true)}
-          onPointerLeave={hover(false)}
-          // With a mouse, hovering already opened it: a click mustn't toggle it shut under the pointer
-          onPointerDown={(e) => (mouse.current = e.pointerType === "mouse")}
-          onClick={(e) => mouse.current && open && e.preventDefault()}
-        >
-          <Info className="size-3.5" />
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal container={container ?? undefined}>
-        <Popover.Content
-          side="top"
-          align="start"
-          sideOffset={6}
-          collisionPadding={8}
-          // No focus moves either way: closing put focus back on the icon (a ring on it), and that focus landing
-          // outside the next bubble, opened by moving straight from one ⓘ to another, closed that one at once
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          onPointerEnter={hover(true)}
-          onPointerLeave={hover(false)}
-          className="z-50 max-w-72 rounded-lg border bg-popover px-3 py-2 text-[12px] leading-relaxed text-popover-foreground shadow-lg"
-        >
-          {text}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }
 
@@ -303,7 +248,7 @@ export function Row({ label, hint, more, stack, children }: { label: string; hin
       {hint && (
         <div className="text-[12px] text-muted-foreground">
           {hint}
-          {more && <More text={more} />}
+          {more && <InfoTip text={more} className="ml-1 translate-y-[2px]" />}
         </div>
       )}
     </div>
