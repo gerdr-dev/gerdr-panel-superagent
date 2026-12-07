@@ -606,11 +606,20 @@ function askLeft(k: any, sess: any) {
  * Sessions a task's workers handed work to that are still going (running, starting, or waiting for the user): the
  * ones reporting back to a worker, started by one, or carrying the task's tag — here or on another computer.
  */
+/**
+ * Another task's worker: a task a worker started with new_task gets that worker's session as its Gerdr `parent` (the
+ * default when a tool call starts a session, kept so who-started-whom stays traceable), but it is a task of its own —
+ * its own row and status, not a helper: not waited on, not listed under the starter, not closed with it (t589 → t598,
+ * 2026-12-07: the starter was told to wait_for it, and closing t589 would have closed t598).
+ */
+const otherTask = (t: Task, x: { tags?: Record<string, string> }) => !!x.tags?.task && x.tags.task !== t.id;
+
 function helpers(t: Task, all: (Session & { parent?: string; reportTo?: string })[]) {
   const mine = new Set([t.session, ...(t.sessions ?? [])].filter(Boolean) as string[]);
   return all.filter(
     (x) =>
       !mine.has(x.id) &&
+      !otherTask(t, x) &&
       (x.status === "running" || x.status === "starting" || x.status === "waiting") &&
       ((x.reportTo && mine.has(x.reportTo)) || (x.parent && mine.has(x.parent)) || x.tags?.task === t.id),
   );
@@ -627,7 +636,7 @@ function helperSessions(ctx: Ctx, t: Task): string[] {
   for (let depth = 0, grew = true; grew && depth < 4; depth++) {
     grew = false;
     for (const x of all)
-      if (!mine.has(x.id) && ((x.reportTo && mine.has(x.reportTo)) || (x.parent && mine.has(x.parent)))) {
+      if (!mine.has(x.id) && !otherTask(t, x) && ((x.reportTo && mine.has(x.reportTo)) || (x.parent && mine.has(x.parent)))) {
         mine.add(x.id);
         out.push(x.id);
         grew = true;

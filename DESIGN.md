@@ -691,6 +691,10 @@ for its id.
 - Each worker's helpers (sessions whose `reportTo` or `parent` is the worker, still in Gerdr's list) are rows indented
   under the task's row (`CodeSection.tsx` helperRow): agent icon, title, folder (and computer for `--host`), status dot.
   A click opens it in a pane like any conversation; with a pane it is Code's own row.
+- A task a worker made with `new_task` is never one of its helpers, though Gerdr records the worker as its `parent`
+  (the default for a session a tool call starts; kept so the who-started-whom tree stays whole): a session tagged with
+  another task's id is that task's (`otherTask` in tasks.ts). Before this the starter was nudged to `wait_for` it,
+  showed it in its wait card, and would have closed it on finishing (t589 → t598, 2026-12-07).
 - Still not a task: no status, no moves, not in ⌘1–9's order, not offered by 从 Code 导入. Its pane's tag says
   「tN 的 subagent」 and leads back to the worker (it said 不是任务 → 导入为任务… before). It closes with its task as before.
 - **One word: subagent** (same day). The person: 「要不就叫 subagent 就行了，不要太多概念」. task.md had 子 agent and 帮手会话
