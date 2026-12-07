@@ -567,14 +567,14 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
           <div className="flex items-end gap-2">
             <Composer busy={busy === "reroute"} placeholder="哪里不对？跟秘书说，它来重排" onSend={(feedback) => go("reroute", "reroute", { id: t.id, feedback })} before={save} />
             <Button className="h-9 shrink-0" disabled={stepBusy || (!quoted && !draft.trim())} title="在上面的输入框里按 Ctrl/⌘+Enter 也能派出去" onClick={() => void start()}>
-              {busy === "start" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}派出去
+              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}派出去
               <StartKey />
             </Button>
           </div>
         ) : (
           <div className="flex justify-end">
             <Button className="h-9" disabled={stepBusy} title="在上面的输入框里按 Ctrl/⌘+Enter 也能派出去" onClick={() => void start()}>
-              {busy === "start" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}派出去
+              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}派出去
               <StartKey />
             </Button>
           </div>
