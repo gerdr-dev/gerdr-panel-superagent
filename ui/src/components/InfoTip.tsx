@@ -44,6 +44,8 @@ export function InfoTip({ text, className }: { text: React.ReactNode; className?
         align="start"
         sideOffset={6}
         collisionPadding={8}
+        // Keeps the arrow off the bubble's rounded corner
+        arrowPadding={8}
         // No focus moves either way: closing put focus back on the icon (a ring on it), and that focus landing
         // outside the next bubble, opened by moving straight from one ⓘ to another, closed that one at once
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -53,7 +55,9 @@ export function InfoTip({ text, className }: { text: React.ReactNode; className?
         className="w-fit max-w-72 rounded-md border-0 bg-foreground px-3 py-1.5 text-xs leading-relaxed text-balance text-background shadow-none"
       >
         {text}
-        <PopoverArrow className="fill-foreground" width={10} height={5} />
+        {/* Gerdr's tooltip arrow: a rounded square turned 45° and half tucked under the bubble. Radix's own SVG
+            triangle drew a dark notch here, as the bubble's colour didn't reach its fill. */}
+        <PopoverArrow className="size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />
       </PopoverContent>
     </Popover>
   );
