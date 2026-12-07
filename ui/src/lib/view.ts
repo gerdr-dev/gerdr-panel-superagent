@@ -14,6 +14,8 @@ export type CodeRowInfo = {
   cwd?: string;
   workspace: { id: string; name: string; cwd?: string };
   current: boolean;
+  /** A pane that isn't a conversation: the conversation in its tab, the one it belongs to (unset on an older Gerdr). */
+  owner?: string;
 };
 type Core = {
   CodeView?: (props: { sidebar?: ReactNode; list?: "add" | "replace" }) => ReactNode;

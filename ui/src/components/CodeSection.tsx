@@ -354,7 +354,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // The rest of Code's panes: the person's own conversations (and ours no task has: a helper, an old secretary). In
   // the same groups as the tasks and moved the same way, not told apart from them (the person's call): 进行中 until
   // they move one, 等你 while its agent waits on them. What isn't a conversation (a terminal, a file, a browser page)
-  // has no standing: 其他.
+  // has no standing: 其他. Unless it sits in a conversation's tab (a page a worker opened with `gerdr browser open`):
+  // then it is that conversation's, opened with it, not a row of its own (the person, 2026-12-07: 浏览器就应该归属于打开它的任务).
   const isMain = (id?: string) => !!id && (id === main?.id || byId[id]?.tags?.superagent === "main");
   const isChat = (id?: string) => !!id && chatSet.has(id);
   // Before the tasks are known at all (the very first load), a worker's pane is told by its tag and waits for its
@@ -377,7 +378,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // is gone as soon as it's left (Code drops an unused new-conversation page), so its row was only the page on screen
   // shown a second time (the person, 2026-12-07: 这行都不显示).
   // …and a conversation that isn't a task while it is the one in front, so the list still says where one is
-  const other = rows.filter((r) => (r.kind !== "session" && r.kind !== "new") || (r.current && importable.includes(r)));
+  const other = rows.filter((r) => (r.kind !== "session" && r.kind !== "new" && !r.owner) || (r.current && importable.includes(r)));
   // 从 Code 导入: this project's workspaces (as repositories) and those conversations
   const [importing, setImporting] = useState(false);
   const wsDirs = [...new Map(codeRows.filter((r) => r.workspace.cwd).map((r) => [r.workspace.cwd!.replace(/\/+$/, ""), r.workspace.name])).entries()];
