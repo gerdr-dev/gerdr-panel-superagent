@@ -1329,6 +1329,8 @@ function TaskRow({
   const line = wait || lineOf(t) || (t.status === "todo" ? "还没派出去" : "");
   // ⌘N's number while ⌘ is held, in the icon's place (as Code's rows; CodeRow numbers itself)
   const nth = useCodeNumber(t.session);
+  // 待办 not handed out: the icon is the agent it would go to, not one that has it, so it's drawn faint (the person, 2026-12-07)
+  const planned = t.status === "todo" && !t.session;
   const text = <TaskLine t={t} line={line} you={you} busy={busy} waiting={!!wait} />;
   // Its conversation has a pane: Code's own row with our line inside it (core CodeRow `below`), so the whole of it is
   // one item — hovered, clicked, right-clicked and dragged as one. The line used to be a box of ours under Code's
@@ -1338,7 +1340,10 @@ function TaskRow({
   // group lit green for a row that showed nothing (2026-12-01). group/task: the ▶ shows on hover
   if (pane || rowLoose)
     return (
-      <div className="group/task">
+      // data-task-card: a 待办 not handed out opens in TaskDetail's drawer, and a click on another one switches the
+      // drawer to it instead of counting as a click outside that closes it (TaskDetail.tsx Drawer). It was only on our
+      // own row below, so once Code's row drew 待办 too, clicking b while a was open just closed a (2026-12-07)
+      <div className="group/task" data-task-card={t.session ? undefined : ""}>
         <CodeRow
           pane={pane?.pane}
           session={t.session}
@@ -1355,7 +1360,7 @@ function TaskRow({
           }
           current={current}
           label={t.title}
-          icon={agent && AgentIcon ? <AgentIcon agent={agent} className="size-3.5 shrink-0 max-md:size-4" /> : <span className="size-2 rounded-full bg-muted-foreground/40" />}
+          icon={agent && AgentIcon ? <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-50")} /> : <span className="size-2 rounded-full bg-muted-foreground/40" />}
           onPick={t.session ? undefined : onDetail}
           menu={t.session ? undefined : menu}
           drag={pane ? undefined : { type: TASK_MIME, data: t.id }}
@@ -1383,7 +1388,7 @@ function TaskRow({
           {nth ? (
             <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{nth}</span>
           ) : agent && AgentIcon ? (
-            <AgentIcon agent={agent} className="size-3.5 shrink-0 max-md:size-4" />
+            <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-50")} />
           ) : (
             <span className="flex size-3.5 shrink-0 items-center justify-center max-md:size-4">
               <span className={clsx("size-2 rounded-full", you ? "bg-warn" : busy ? "animate-pulse bg-ok" : "bg-muted-foreground/40")} />
