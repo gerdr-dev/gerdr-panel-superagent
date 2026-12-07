@@ -9,6 +9,7 @@ import { useSearchItems } from "../lib/search";
 import { AskDialog, NewTaskDialog, TaskDetail } from "./TaskDetail";
 import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, type CodePaneTag } from "../lib/view";
@@ -1412,8 +1413,8 @@ function TaskRow({
  * ⌘W's question on a task alone on screen: where it goes now. Its menu's own moves, as menu rows rather than
  * buttons (three outlined bold buttons read as three equal big decisions, the first one ringed): the statuses by
  * their names and the list's own icons and colours, since the title already says "move"; 放弃任务 apart below a
- * line, so the destructive one isn't a peer of the moves. Numbered: 1–9 picks without the mouse, Enter takes the
- * first (focused), Esc leaves it where it is.
+ * line, so the destructive one isn't a peer of the moves. A cmdk list like ⌘K's, so ↑ / ↓ (wrapping), hover and Enter
+ * work as there; 1–9 picks without the mouse, Esc leaves it where it is.
  */
 function CloseDialog({ t, items, onClose }: { t: Task; items: { id: string; label: string; icon?: React.ReactNode; danger?: boolean; onSelect: () => void }[]; onClose: () => void }) {
   const pick = (i: number) => {
@@ -1423,27 +1424,30 @@ function CloseDialog({ t, items, onClose }: { t: Task; items: { id: string; labe
     it.onSelect();
   };
   const row = (it: (typeof items)[number], i: number) => (
-    <button
+    <CommandItem
       key={it.id}
-      autoFocus={i === 0}
-      className={clsx(
-        "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] outline-none hover:bg-accent focus-visible:bg-accent [&_svg]:size-4 [&_svg]:shrink-0",
-        it.danger ? "text-bad" : "text-foreground",
-      )}
-      onClick={() => pick(i)}
+      value={it.id}
+      className={clsx("h-9 gap-2.5 rounded-md px-2.5 text-[13px] [&_svg]:size-4", it.danger ? "text-bad data-[selected=true]:text-bad [&_svg]:text-bad" : "text-foreground")}
+      onSelect={() => pick(i)}
     >
       <span className="flex">{it.icon}</span>
       <span className="flex-1 truncate">{it.label.replace(/^移到/, "")}</span>
       <kbd className="font-mono text-[11px] text-muted-foreground">{i + 1}</kbd>
-    </button>
+    </CommandItem>
   );
   const moves = items.filter((x) => !x.danger);
   const rest = items.filter((x) => x.danger);
+  const list = useRef<HTMLDivElement>(null);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         aria-describedby={undefined}
         className="flex w-full flex-col gap-0 p-2 sm:max-w-xs"
+        // No input box: cmdk reads the keys on its own root, so that is what takes the focus, not the dialog's first button (×)
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          list.current?.focus();
+        }}
         onKeyDown={(e) => {
           if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
           e.preventDefault();
@@ -1456,9 +1460,13 @@ function CloseDialog({ t, items, onClose }: { t: Task; items: { id: string; labe
             {t.id} · {t.title || "（无标题）"}
           </p>
         </div>
-        {moves.map((it) => row(it, items.indexOf(it)))}
-        {rest.length > 0 && <div className="mx-2.5 my-1 border-t" />}
-        {rest.map((it) => row(it, items.indexOf(it)))}
+        <Command ref={list} loop className="bg-transparent outline-none">
+          <CommandList className="max-h-none">
+            {moves.map((it) => row(it, items.indexOf(it)))}
+            {rest.length > 0 && <CommandSeparator className="mx-2.5 my-1" />}
+            {rest.map((it) => row(it, items.indexOf(it)))}
+          </CommandList>
+        </Command>
       </DialogContent>
     </Dialog>
   );
