@@ -1475,8 +1475,12 @@ function CloseDialog({ t, items, onClose }: { t: Task; items: { id: string; labe
             {t.id} · {t.title || "（无标题）"}
           </p>
         </div>
-        <Command ref={list} loop className="bg-transparent outline-none">
-          <CommandList className="max-h-none outline-none">
+        {/* Neither box clips nor scrolls (overflow-visible, no scroll padding): cmdk scrolls the picked row into view
+            on ↑ / ↓, and with the list (overflow-y-auto, scroll-py-1) or the root (overflow-hidden) still a scroll
+            container, picking the 2nd row scrolled it by a pixel and both rows jumped (the person, 2026-12-07). The
+            rows always fit, so there is nothing to scroll. */}
+        <Command ref={list} loop className="overflow-visible bg-transparent outline-none">
+          <CommandList className="max-h-none scroll-py-0 overflow-visible outline-none">
             {moves.map((it) => row(it, items.indexOf(it)))}
             {rest.length > 0 && <CommandSeparator className="mx-2.5 my-1" />}
             {rest.map((it) => row(it, items.indexOf(it)))}
