@@ -144,6 +144,12 @@ function colOf(t: Task): Col {
 }
 
 
+/** 派出去's shortcut, said on the button (it works in the drawer's boxes: the note, the prompt, the reply; AgentCard startKey). */
+const START_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘↵" : "Ctrl+↵";
+function StartKey() {
+  return <span className="ml-0.5 text-[11px] opacity-60 max-md:hidden">{START_KEY}</span>;
+}
+
 /** Opens a conversation in the drawer, from anywhere on the page (set by BoardPage). */
 let openChat: (session: string, task?: string) => void = () => {};
 
@@ -548,14 +554,16 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
           // secretary about the card before it is (2026-11-16: a button opening a box mid-drawer felt odd)
           <div className="flex items-end gap-2">
             <Composer busy={busy === "reroute"} placeholder="哪里不对？跟秘书说，它来重排" onSend={(feedback) => go("reroute", "reroute", { id: t.id, feedback })} before={save} />
-            <Button className="h-9 shrink-0" disabled={stepBusy || (!quoted && !draft.trim())} title="Ctrl/⌘+Enter" onClick={() => void start()}>
+            <Button className="h-9 shrink-0" disabled={stepBusy || (!quoted && !draft.trim())} title="在上面的输入框里按 Ctrl/⌘+Enter 也能派出去" onClick={() => void start()}>
               {busy === "start" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}派出去
+              <StartKey />
             </Button>
           </div>
         ) : (
           <div className="flex justify-end">
-            <Button className="h-9" disabled={stepBusy} title="Ctrl/⌘+Enter" onClick={() => void start()}>
+            <Button className="h-9" disabled={stepBusy} title="在上面的输入框里按 Ctrl/⌘+Enter 也能派出去" onClick={() => void start()}>
               {busy === "start" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}派出去
+              <StartKey />
             </Button>
           </div>
         )}
