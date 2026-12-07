@@ -156,7 +156,7 @@ function focusOnOpen(el: HTMLTextAreaElement | null) {
 /** 派出去's shortcut, said on the button (it works in the drawer's boxes: the note, the prompt, the reply; AgentCard startKey). */
 const START_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘↵" : "Ctrl+↵";
 function StartKey() {
-  return <span className="ml-0.5 text-[11px] opacity-60 max-md:hidden">{START_KEY}</span>;
+  return <span className="ml-0.5 text-[12px] max-md:hidden">{START_KEY}</span>;
 }
 
 /** Opens a conversation in the drawer, from anywhere on the page (set by BoardPage). */
