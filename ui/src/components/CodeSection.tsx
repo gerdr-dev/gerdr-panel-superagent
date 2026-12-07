@@ -736,8 +736,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     ) : null;
   };
 
-  // A folded 待验收 / 已完成 says how many of its tasks wait on the person, as 进行中's title does (its 等你 rows stay
-  // shown when folded, these don't: they are sorted by time, not put first)
+  // A folded 待验收 says how many of its tasks wait on the person, as 进行中's title does (its 等你 rows stay shown when
+  // folded, these don't: they are sorted by time, not put first). Not 已完成: see there
   const youHint = (open: boolean, ts: Task[]) => {
     const n = open ? 0 : ts.filter(waitsOn).length;
     return n > 0 ? <span className="rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">等你 {n}</span> : null;
@@ -971,7 +971,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         </Drop>
         <Drop to="done" onMove={onMove}>
           <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={`已完成 ${done.length + doneOwn.length}`}>
-            {youHint(doneOpen, done)}
+            {/* No 等你 here (the person, 2026-12-07): a finished task's question left open is moot, not something to
+                go and answer — it lit the folded group for a task nobody needs to look at again */}
             {busyHint(doneOpen, done, doneOwn)}
           </FoldTitle>
           {doneOpen && sorted(done, doneOwn)}
