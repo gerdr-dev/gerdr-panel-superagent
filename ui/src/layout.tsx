@@ -6,13 +6,19 @@ import { SettingsSheet } from "./components/SettingsSheet";
 import { project, run } from "./lib/gerdr";
 import { WholeWindow } from "./lib/portal";
 import { usePanelVisible } from "./lib/visible";
-import { CodeView, canHostCode, openSettings, showInCode, useSettingsTab } from "./lib/view";
+import { CodeView, canHostCode, openSettings, showInCode, usePanelPlace, useSettingsTab } from "./lib/view";
 
 // The panel is a Code of its own: Gerdr's own panes and tabs (the same layout Code mode shows) beside a list we draw
 // (components/CodeSection.tsx): the secretary, then the tasks grouped by where they stand (待办, 进行中, 待验收, 已完成).
 // No board (2026-11-25, the person: no fallback to it on an older Gerdr either), no workspace groups. The settings sheet takes
 // Code's place while it's open: the panel's own overlays aren't drawn over Code.
+// Put into a composed panel's block or a pane (usePanelPlace), it is one of the parts ui.json offers (pages/part/: the
+// secretary's chat, 去向), on its own: Code and our list are the panel's own screen's.
 export default function Layout() {
+  return usePanelPlace() ? <Outlet /> : <Own />;
+}
+
+function Own() {
   const tab = useSettingsTab();
   // The sheet is on the whole window, so nothing hides it with the panel: leaving the panel closes it
   const visible = usePanelVisible();

@@ -1,4 +1,14 @@
 {
   "icon": "orbit",
-  "title": "Superagent"
+  "title": "Superagent",
+  "parts": [
+    {
+      "path": "/part/secretary",
+      "title": "秘书"
+    },
+    {
+      "path": "/part/log",
+      "title": "去向"
+    }
+  ]
 }

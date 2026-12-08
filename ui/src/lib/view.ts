@@ -38,6 +38,7 @@ type Core = {
   showInCodeView?: (session: string, replace?: string) => void;
   useCodeSession?: () => string | undefined;
   useCodeCloseFallback?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => void;
+  usePanelPane?: () => { id: string; place: "pane" | "side" } | null;
 };
 const c = core as unknown as Core;
 
@@ -140,3 +141,10 @@ export function useSettingsTab(): SettingsTab | null {
     () => settings,
   );
 }
+
+/**
+ * Where this page is drawn when it isn't the panel's own screen (null there): a block of a composed panel (another
+ * panel made of parts, Gerdr's lib/compose.ts) or a pane on the right. There it is one of the parts ui.json offers
+ * (pages/part/), not Code with our list. An older Gerdr has no such places.
+ */
+export const usePanelPlace: () => { id: string; place: "pane" | "side" } | null = c.usePanelPane ?? (() => null);
