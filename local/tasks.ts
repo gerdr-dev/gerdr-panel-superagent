@@ -850,8 +850,9 @@ export async function start(
 
 /** Tells the person whose message a task came from that it's taken, in the words of 设置 → 回复对方. */
 export function ackOrigin(ctx: Ctx, t: Task) {
-  if (!t.origin?.reply) return;
-  const text = workflow(ctx).ackText.split("{id}").join(t.id).split("{title}").join(t.title);
+  const ackText = workflow(ctx).ackText;
+  if (!t.origin?.reply || !ackText) return; // 回复内容 emptied: nothing to send
+  const text = ackText.split("{id}").join(t.id).split("{title}").join(t.title);
   try {
     (ctx as any).events.reply({ ...t.origin, at: 0 }, text);
   } catch (err: any) {

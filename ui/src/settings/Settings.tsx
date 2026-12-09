@@ -6,7 +6,7 @@ import { AgentPick, ChoicePick, input, PathPick, useAgents, type AgentChoice } f
 import { Select } from "../components/ui/select";
 import { InfoTip } from "../components/InfoTip";
 import { run } from "../lib/gerdr";
-import { ACK_TEXT, normalize, type Repo, type Settings, type Who } from "../lib/settings";
+import { normalize, type Repo, type Settings, type Who } from "../lib/settings";
 import { PRESETS } from "../lib/repoColor";
 import { cn } from "../lib/utils";
 import { SaveBar } from "../components/SaveBar";
@@ -183,8 +183,8 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
               />
             </Row>
             {s.ack !== "never" && (
-              <Row label="回复内容" hint="{id} {title} 会换成任务号和标题">
-                <input className={cn(input, W_TEXT)} value={s.ackText} placeholder={ACK_TEXT} onChange={(e) => put("ackText", e.target.value)} />
+              <Row label="回复内容" hint="{id} {title} 会换成任务号和标题；留空就不回">
+                <input className={cn(input, W_TEXT)} value={s.ackText} placeholder="留空就不回" onChange={(e) => put("ackText", e.target.value)} />
               </Row>
             )}
           </Section>

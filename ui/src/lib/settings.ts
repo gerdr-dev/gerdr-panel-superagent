@@ -143,7 +143,8 @@ export function normalize(raw: any): Settings {
     runningOrder: oneOf(r.runningOrder, ["waiting-first", "recent"] as const, d.runningOrder),
     followUps: oneOf(r.followUps, ["worker", "secretary"] as const, d.followUps),
     ack: oneOf(r.ack, ["accept", "dispatch", "never"] as const, d.ack),
-    ackText: str(r.ackText, "") || d.ackText,
+    // Emptied on purpose means say nothing: falling back to the default here put "收到。" back on every save (t725)
+    ackText: str(r.ackText, d.ackText),
     // The old compactTokens (a token count) can't be turned into a share without the window: it falls back to the default
     compactPercent: Math.min(100, count(r.compactPercent, d.compactPercent)) || d.compactPercent,
     compactIdleMinutes: count(r.compactIdleMinutes, d.compactIdleMinutes),
