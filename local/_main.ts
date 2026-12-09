@@ -48,8 +48,8 @@ export type Ev = {
   /** Display name, when the source gives one (data.userName). */
   who?: string;
   /**
-   * Where it was said, in words, when the source gives it (data.place: "私聊", "#whale-ai-dev 的消息列"). Without it an
-   * answer's card read "回给 slack-me · 乔巴", taken for a DM to him when it went to a channel's thread (t202, 2026-11-23).
+   * Where it was said, in words, when the source gives it (data.place: "私聊", "#dev 的消息列"). Without it an
+   * answer's card read "回给 slack-me · 张三", taken for a DM to him when it went to a channel's thread (t202, 2026-11-23).
    */
   place?: string;
   title?: string;
@@ -313,7 +313,7 @@ function who(e: Ev) {
   return e.who || e.actor || "";
 }
 
-/** Where an answer to it goes, for people: "slack-me · #whale-ai-dev 的消息列 · 乔巴 (Li Maoqun)". */
+/** Where an answer to it goes, for people: "slack-me · #dev 的消息列 · 张三 (Zhang San)". */
 export function placeOf(e: Pick<Ev, "source" | "place" | "who" | "title">) {
   return [e.source, e.place, e.who || (e.place ? "" : e.title)].filter(Boolean).join(" · ");
 }
