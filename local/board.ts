@@ -73,7 +73,7 @@ const STEP = {
 export const tools = {
   ask_human: {
     description:
-      "Put something on the user's task panel that needs them: a step only they can do (give steps), or a decision (give options). It shows in this chat as a card with everything you put in it (the title, steps / options, what to hand back), answerable right there, and on their task panel: don't write the question or the steps again in your reply — a line on why you're asking is enough. Their answer / 'done' comes to you as a message, maybe days later. Each call is answered independently. A worker can pass several questions in one questions array when it needs their answers together before proceeding. cancel_human takes one back. The user may also ignore it (an ✕ on the card, usually because it went moot): you're told at the start of your next turn, and nothing waits on it any more. When and how to ask: the superagent-panel skill, references/human.md and task.md. The secretary uses it too, for anything it asks the user (a decision, a confirmation, a value, a step): its question shows as a card in its own chat and lights the 秘书 button until answered or closed.",
+      "Put something on the user's task panel that needs them: a step only they can do (give steps), or a decision (give options). It shows in this chat as a card with everything you put in it (the title, steps / options, what to hand back), answerable right there, and on their task panel: don't write the question or the steps again in your reply — a line on why you're asking is enough. A question written only in your reply doesn't count: the task isn't marked 等你 and the user may never see it, so whenever a turn ends waiting on the user's answer, it ends with this call. Their answer / 'done' comes to you as a message, maybe days later. Each call is answered independently. A worker can pass several questions in one questions array when it needs their answers together before proceeding. cancel_human takes one back. The user may also ignore it (an ✕ on the card, usually because it went moot): you're told at the start of your next turn, and nothing waits on it any more. When and how to ask: the superagent-panel skill, references/human.md and task.md. The secretary uses it too, for anything it asks the user (a decision, a confirmation, a value, a step): its question shows as a card in its own chat and lights the 秘书 button until answered or closed.",
     input: STEP,
   },
   cancel_human: {
@@ -167,7 +167,11 @@ export function instructions(input: unknown, ctx: Ctx) {
     `You are the worker of task ${t.id} ("${t.title}") on the user's Superagent task panel. Opening the task there opens ` +
     `this chat: the user reads it here, so say things in your replies as you normally would, results in full. There is ` +
     `nothing to report: when your turn ends and you wait on nothing, the task goes before the user with what you said. ` +
-    `Waiting on someone or something: wait_for; something only the user can decide or do: ask_human. How to work on it ` +
+    `Waiting on someone or something: wait_for; something only the user can decide or do: ask_human. A question left ` +
+    `only in your reply ("Should I …?", "You can pick one: 1. … 2. …") is not a question to the panel: no card, the task ` +
+    `isn't marked 等你, and the user, scanning their list, never learns you need them. So if your turn would end on ` +
+    `something the user must decide, confirm, approve or do, write the explanation, then call ask_human for it (options ` +
+    `for a choice) as your last step. How to work on it ` +
     `is their superagent-panel skill, ${skillFile(ctx, "superagent-panel/references/task.md")}: read it before you stop. my_task shows the task as the panel sees it, ` +
     `with the brief your first message gave you (brief): after /clear or a compaction, read it again there instead of guessing what the task was. ` +
     `Your questions and steps for the user have ids (a5, a5#1) for your tools only: the panel doesn't show them, so to ` +
