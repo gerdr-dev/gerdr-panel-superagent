@@ -1,6 +1,7 @@
 {
   "icon": "orbit",
   "title": "Superagent",
+  "assistant": "/part/secretary",
   "parts": [
     {
       "path": "/part/secretary",
