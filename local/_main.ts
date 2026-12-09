@@ -348,8 +348,12 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
     how: e.reply ? `${by || "有人"}回复了` : e.title || `${e.source}/${e.kind}`,
     fold: `[${e.source}] ${by}${e.reply ? "接着说" : ""}：${cutLine(text, 50)}`,
     text:
-      // How to handle it is in task.md「任务面板发给你的消息」(the worker's skill), not repeated in every message
-      `[${head}]（任务 ${id}，消息 ${e.id}）\n\n${mine ? `用户本人在那里先说了：\n${mine}\n\n${by || "对方"}接着说：\n` : ""}${text}${stale}`,
+      // How to handle it is in task.md「任务面板发给你的消息」(the worker's skill). The hand_back line is repeated here
+      // anyway: a worker that hadn't read task.md since its last compaction judged two such messages "not mine" and
+      // only said so in its reply (t210, 2026-12-09, replies to questions the user had asked there about other things),
+      // so the conversation stayed on its task and the secretary never saw them
+      `[${head}]（任务 ${id}，消息 ${e.id}）\n\n${mine ? `用户本人在那里先说了：\n${mine}\n\n${by || "对方"}接着说：\n` : ""}${text}${stale}` +
+      `\n\n（不是这个任务的事，包括用户本人在那里聊的别的事：用 hand_back 交回这条消息，不要只在回复里说不接。）`,
     files: files.map((f) => f.path),
     // The wait_for that waited on this conversation came (all its items end, _wake.ts); any other it waits on stays
     // open (it takes those back itself)
