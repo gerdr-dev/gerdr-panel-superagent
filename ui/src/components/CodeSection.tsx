@@ -1,5 +1,6 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
+import { DropdownMenu } from "radix-ui";
 import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
@@ -398,6 +399,26 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const you = running.filter(needsPerson).length + youOwn.length;
 
   const move = (t: Task, to: Status) => act("setStatus", { id: t.id, status: to }).catch((e) => toast?.error?.(String(e?.message ?? e)));
+  // 忽略所有: everything these tasks wait on the person for, set aside as each card's ✕ would (tasks.ignore) and each
+  // held reply not sent (outbox.skip). One at a time: an ask's questions are set aside one by one, so answers already
+  // given to some of them still reach the worker (a whole-ask ignore would drop them), as the cards do it
+  const ignoreAll = async (ts: Task[], sec: SecOpen[] = []) => {
+    const ids: string[] = [];
+    for (const t of ts)
+      for (const a of openAsks(t)) {
+        const qs = (a.questions ?? []).filter((q) => !q.answer && !q.dropped && !q.skipped);
+        if (a.handBack.kind === "questions" && qs.length) ids.push(...qs.map((q) => `${a.id}#${q.id}`));
+        else ids.push(a.id);
+      }
+    ids.push(...sec.map((a) => a.id));
+    try {
+      for (const id of ids) await act("ignore", { id });
+      for (const t of ts) for (const o of heldOut(t)) await run("outbox.skip", { ref: `${t.id}~${o.id}` });
+    } catch (e: any) {
+      toast?.error?.(String(e?.message ?? e));
+    }
+  };
+  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, onSelect: fn });
   // A row dragged onto a group (Code's row: by its conversation; ours: by the task's id), or 移到… in a menu: it takes
   // that status. Only the person moves things (DESIGN.md), and this is them doing it. A task and a conversation of
   // their own move alike; only where it's written differs
@@ -489,7 +510,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
             tone: "warn",
             title: L("秘书在等你的事：点一条跳过去", "What the secretary needs from you: click one to jump there"),
             // Each with an arrow: bare titles in the menu didn't read as something that goes anywhere (the person, 2026-11-26)
-            items: mine.map((a) => ({ id: `sec-${a.id}`, label: a.title, icon: <ArrowRight />, onSelect: () => jumpInCode(session, a.id) })),
+            items: [...mine.map((a) => ({ id: `sec-${a.id}`, label: a.title, icon: <ArrowRight />, onSelect: () => jumpInCode(session, a.id) })), ignoreItem(() => void ignoreAll([], mine))],
           }
         : null;
       if (!chat) return wait;
@@ -547,7 +568,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       tone: "warn",
       title: L("在等你的事：点一条跳过去", "What needs you: click one to jump there"),
       items: things.length
-        ? things.map((x, i) => ({ id: `wait-${i}`, label: x.label, icon: <ArrowRight />, onSelect: () => (x.own ? openAsk(x.own) : jumpInCode(session, x.ref)) }))
+        ? [...things.map((x, i) => ({ id: `wait-${i}`, label: x.label, icon: <ArrowRight />, onSelect: () => (x.own ? openAsk(x.own) : jumpInCode(session, x.ref)) })), ignoreItem(() => void ignoreAll([t]))]
         : [{ id: "wait-0", label: (t.live?.status === "error" && t.live.error) || t.live?.waiting || L("等你审批", "Needs your approval"), icon: <ArrowRight />, onSelect: () => showInCode(session) }],
     };
     return with_([status, wait]);
@@ -952,7 +973,31 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               the secretary, and read as something of the secretary's rather than work in progress. In 按时间 order they
               are still amber and counted here, just not first (设置 → 任务列表) */}
           {busyHint(activeOpen, activeTasks, activeOwn)}
-          {you > 0 && <span className="rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: you })}</span>}
+          {/* A tap on it offers 忽略所有: every running task's questions and held replies set aside at once */}
+          {you > 0 && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <span
+                  role="button"
+                  className="rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums hover:opacity-80"
+                  title={L("点一下可以忽略所有等你的事", "Click to ignore everything that needs you")}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {L("等你 {n}", "Needs you {n}", { n: you })}
+                </span>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content align="end" sideOffset={4} className="pointer-events-auto visible z-50 min-w-40 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md" onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu.Item
+                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none select-none data-[highlighted]:bg-accent max-md:py-2.5 max-md:text-[15px] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+                    onSelect={() => void ignoreAll(running.filter(needsPerson))}
+                  >
+                    <X /> {L("忽略所有", "Ignore all")}
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          )}
           <span
             role="button"
             className="flex size-5 items-center justify-center rounded-sm hover:bg-muted hover:text-foreground"
