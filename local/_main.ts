@@ -63,6 +63,11 @@ export type Ev = {
    * gives them as data.context: only others' messages are events, and a reply alone often means nothing).
    */
   context?: { who: string; me?: boolean; text: string; at?: number }[];
+  /**
+   * The user said it themselves (data.me: a source's `mine` kind, slack-me's since 2026-12-10). Never new work: it only
+   * tells the tasks following the conversation that the user spoke there (onMine).
+   */
+  me?: boolean;
 };
 
 /** The conversation before a message, as lines for whoever judges or handles it; "" when the source gave none. */
@@ -228,6 +233,7 @@ export function compact(e: GerdrEvent): Ev {
     reply: e.reply,
     ...(files.length ? { files } : {}),
     ...(context.length ? { context } : {}),
+    ...(e.data?.me === true ? { me: true } : {}),
   };
 }
 
@@ -370,6 +376,51 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       }
     },
   });
+}
+
+/**
+ * What the user said themselves in a conversation (Ev.me). 2026-12-10, t588: a colleague asked in a DM, the user
+ * answered right there in Slack, and the card sat in 待办 for hours: nothing told the board, as sources passed on only
+ * others' messages. Never new work, never answered:
+ * - nothing live follows the conversation: only logged (去向);
+ * - a worker follows it: told, so a draft it still holds for the other side, or an answer it is working out, doesn't
+ *   go out after the user's own;
+ * - a card still in 待办 follows it: the secretary judges whether the user's words settled it (stop), add to it (attach)
+ *   or are about something else (ignore). A card can't tell "this isn't mine" itself (routeOf, 2026-11-25).
+ */
+export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
+  const text = (ev.text ?? "").trim() || ev.title || "";
+  // A worker's own message as the user (send_message, the "taken" ack): the source skips only what it just posted
+  const by = sentBy(ctx, tasks, ev)(text);
+  if (by) return record(ctx, ev, { state: "filtered", reason: L("是 {t} 的 worker 以你的名义发的", "Sent as you by {t}'s worker", { t: by }) });
+  const live = subscribers(tasks, ev);
+  if (!live.length)
+    return record(ctx, ev, {
+      state: "filtered",
+      reason: sharers(tasks, ev).length ? L("你自己说的；跟着这段对话的任务都结束了", "Your own words; the tasks of this conversation have ended") : L("你自己说的，没有任务跟着这段对话", "Your own words; no task follows this conversation"),
+    });
+  const workers = live.filter((t) => t.session);
+  const cards = live.filter((t) => !t.session);
+  for (const t of workers) {
+    const drafts = ev.reply ? pendingFor(t, ev) : [];
+    await wake(ctx, t.id, {
+      how: L("你在那里自己说了", "You spoke there yourself"),
+      fold: `[${ev.source}] ${L("用户本人", "The user")}：${cutLine(text, 50)}`,
+      text:
+        `[${ev.source} 上用户本人说了]（任务 ${t.id}，消息 ${ev.id}${ev.place ? `，${ev.place}` : ""}）\n\n${text}\n\n` +
+        `这是用户自己在这段对话里说的，不是对方的新消息：不用回对方，也不用 hand_back。他可能已经答了对方、或者换了说法，接下来按这个调整：` +
+        `别再把他说过的话发一遍。` +
+        (drafts.length ? `\n\n你写给这段对话、还在等用户发的草稿：\n${draftLines(drafts)}\n过时了就 drop_reply 撤掉，要换个说法就 send_message 带 replaces。` : ""),
+      on: ev.key ? { source: ev.source, key: ev.key } : undefined,
+      followup: ev.id,
+      also: (x) => note(x, L("你在那里自己说：", "You said there: ") + text),
+    });
+  }
+  const via = workers.map((t) => ({ task: t.id, why: followWhy(t, ev) }));
+  if (!cards.length) return record(ctx, ev, { state: "delivered", tasks: workers.map((t) => t.id), via });
+  const it = record(ctx, ev, { state: "pending", sentAt: Date.now(), ...(via.length ? { via } : {}) });
+  await evaluate(ctx, [it.id], tasks);
+  return it;
 }
 
 // ---- the main session ----
@@ -792,6 +843,12 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
   // the secretary looks tasks up when a message is about one (dispatch: attach / stop)
   return [
     `[消息 ${it.id}] ${e.source}/${e.kind}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`,
+    // onMine: only cards still in 待办 get here
+    e.me
+      ? `这是**用户本人**在这段对话里说的话，不是对方的新消息，不开新任务、不回对方。看跟着这段对话、还在待办的卡片：` +
+        `用户这句已经把它答掉 / 办掉了 → stop（reason 写他怎么答的，比如「用户在私聊里直接答了：找佳成、逆风」）；` +
+        `还要做、这句给了新的方向 → attach（prompt 把这句并进说明）；和卡片无关 → ignore（不带 reply）。拿不准就留着（ignore），别替用户关`
+      : "",
     e.context?.length
       ? `这段对话之前说的（「用户本人」是用户自己说的；「tN 的 worker 代发」是那个任务的 worker 以用户的名义发的：任务还在做、正是它在跟对方谈，判断这条是在回什么）：\n${contextLines(e, undefined, sentBy(ctx, tasks, e))}\n\n这一条：`
       : "",

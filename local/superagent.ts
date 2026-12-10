@@ -55,6 +55,7 @@ async function one(d: Decision, ctx: Ctx) {
   }
   switch (d.decision) {
     case "accept": {
+      if (e.me) throw new Error("这是用户本人说的话，不开新任务：对跟着这段对话的待办卡片用 stop / attach，和它无关就 ignore");
       if (!d.parts?.length) throw new Error("accept 要给 parts");
       return accept(ctx, it, d.title, d.parts, d.dispatch === true);
     }
@@ -115,7 +116,7 @@ async function one(d: Decision, ctx: Ctx) {
           `${t.id} 已经派出去了（${t.status}），不能从消息停掉：用 attach 把这条交给它，worker 看完会自己说清楚，停不停由用户定。` +
             `对方确实说了不用做了，就在 attach 的 reason 里写明`,
         );
-      await drop({ id: t.id, reason: L("{who} 说停：", "{who} said stop: ", { who: e.who ?? e.source }) + d.reason }, ctx);
+      await drop({ id: t.id, reason: (e.me ? L("你在对话里自己答了：", "You answered it there yourself: ") : L("{who} 说停：", "{who} said stop: ", { who: e.who ?? e.source })) + d.reason }, ctx);
       settle({ state: "stopped", tasks: [t.id], reason: d.reason });
       // Nothing is said back in the conversation: the task is the user's bookkeeping, not the other side's. Telling a
       // colleague "好，t492「千一问：…」停了。" (2026-12-02, c1686) leaked the board's ids and titles into his DM, after a
@@ -142,7 +143,8 @@ async function one(d: Decision, ctx: Ctx) {
     case "ignore": {
       if (!d.reason) throw new Error("ignore 要写 reason");
       settle({ state: "ignored", reason: d.reason });
-      if (d.reply?.trim()) answer(ctx, it, d.reply.trim());
+      // The user's own words are never answered back to themselves
+      if (d.reply?.trim() && !e.me) answer(ctx, it, d.reply.trim());
       return { item: it.id, ignored: true };
     }
     default:

@@ -7,7 +7,7 @@
 // trigger's `allow`), a task following its conversation, or the main session's judgement.
 
 import { load } from "./_store";
-import { compact, evaluate, followUp, followWhy, record, routeOf, state } from "./_main";
+import { compact, evaluate, followUp, followWhy, onMine, record, routeOf, state } from "./_main";
 import { onAssignEvent } from "./assign";
 import { L, setLang } from "./_i18n";
 
@@ -187,6 +187,11 @@ export async function onEvent(input: { event: GerdrEvent; trigger?: string; allo
     return { item: it.id, assign: as };
   }
   const ev = compact(e);
+  // The user's own words there: never new work, only for the tasks following the conversation
+  if (ev.me) {
+    const it = await onMine(ctx, ev, store.tasks);
+    return { item: it.id, mine: true, state: it.state };
+  }
   // A conversation some task is in: straight to the task(s) following it, or to the secretary (routeOf says which, and why)
   const { owners, known, straight } = routeOf(ctx, store.tasks, ev);
   if (!straight && known.length) {
