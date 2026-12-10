@@ -2,6 +2,7 @@ import { FileText, Loader2, Paperclip, X } from "lucide-react";
 import clsx from "clsx";
 import { useRef } from "react";
 import { upload } from "../lib/upload";
+import { L } from "../lib/i18n";
 
 // Images and files for a task, like Gerdr's chat input: paste (onPaste on the text box), drop (onDrop on the area),
 // or pick. Each is uploaded to Gerdr's machine at once; the task keeps the path, and the worker gets an image as the
@@ -53,14 +54,14 @@ export function AttachmentBar({ items, onChange, onPick }: { items: Attachment[]
               <Loader2 className="size-4 animate-spin" />
             </span>
           )}
-          <button aria-label={`去掉 ${a.name}`} onClick={() => onChange((cur) => cur.filter((_, j) => j !== i))} className="absolute top-0.5 right-0.5 rounded-full bg-background/80 p-0.5 text-muted-foreground hover:text-foreground">
+          <button aria-label={L("去掉 {name}", "Remove {name}", { name: a.name })} onClick={() => onChange((cur) => cur.filter((_, j) => j !== i))} className="absolute top-0.5 right-0.5 rounded-full bg-background/80 p-0.5 text-muted-foreground hover:text-foreground">
             <X className="size-3" />
           </button>
         </div>
       ))}
       <button onClick={() => input.current?.click()} className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
         <Paperclip className="size-3.5" />
-        {items.length ? "再加" : "图片、文件（也可以粘贴、拖进来）"}
+        {items.length ? L("再加", "Add more") : L("图片、文件（也可以粘贴、拖进来）", "Images, files (or paste / drop them here)")}
       </button>
       <input ref={input} type="file" multiple hidden onChange={(e) => (onPick([...(e.target.files ?? [])]), (e.target.value = ""))} />
     </div>

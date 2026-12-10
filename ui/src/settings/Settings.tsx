@@ -11,6 +11,7 @@ import { PRESETS } from "../lib/repoColor";
 import { cn } from "../lib/utils";
 import { SaveBar } from "../components/SaveBar";
 import { useUnsaved } from "../components/unsaved";
+import { L } from "../lib/i18n";
 
 // 设置: the values the code acts on (lib/settings.ts says why they're settings and not prose in the skill). Each field
 // carries its why as its description, which is what the sentence around a {{variable}} used to do. Stored as this
@@ -76,115 +77,117 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
   return (
     <div className="mx-auto max-w-3xl space-y-9 p-6 max-md:p-3">
       <header>
-        <h1 className="text-[22px] font-semibold tracking-tight">设置</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">{L("设置", "Settings")}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          代码照着做的值：谁来派活、谁来干活、有哪些工作目录。只存在你这里，不会随面板分享出去。
-          怎么做事（怎么交付、review 意见怎么处理、怎么挑工作目录）是你用自己的话写的，在
+          {L(
+            "代码照着做的值：谁来派活、谁来干活、有哪些工作目录。只存在你这里，不会随面板分享出去。怎么做事（怎么交付、review 意见怎么处理、怎么挑工作目录）是你用自己的话写的，在",
+            "Values the code follows: who assigns, who works, which working folders. They stay with you and aren't shared with the panel. How to work (delivering, handling review comments, picking folders) is in your own words under",
+          )}
           <button className="mx-0.5 text-brand hover:underline" onClick={onFlow}>
-            流程
+            {L("流程", "Workflow")}
           </button>
-          里。
+          {L("里。", ".")}
         </p>
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
-      {broken && <p className="text-[13px] text-warn">user/settings.json 不是合法的 JSON，现在用的是默认值。在这里保存一次就会覆盖它。</p>}
-      {!s && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
+      {broken && <p className="text-[13px] text-warn">{L("user/settings.json 不是合法的 JSON，现在用的是默认值。在这里保存一次就会覆盖它。", "user/settings.json isn't valid JSON, so the defaults are in use. Saving here once overwrites it.")}</p>}
+      {!s && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">{L("正在加载…", "Loading…")}</p>}
 
       {s && (
         <>
-          <Section icon={Bot} title="秘书" note="任务列表最上面那个：接外面的消息、挑工作目录和 agent 派活，不写代码。" more="没指定工作目录的任务、外面来的消息，都由它判断接不接、挑工作目录和 agent 再派出去。它要听懂你、写简报，别用太弱的模型。">
+          <Section icon={Bot} title={L("秘书", "Secretary")} note={L("任务列表最上面那个：接外面的消息、挑工作目录和 agent 派活，不写代码。", "The one at the top of the task list: takes messages from outside, picks a working folder and agent, and assigns. It writes no code.")} more={L("没指定工作目录的任务、外面来的消息，都由它判断接不接、挑工作目录和 agent 再派出去。它要听懂你、写简报，别用太弱的模型。", "Tasks with no working folder and messages from outside: it decides whether to take them, picks a folder and agent, and assigns. It has to understand you and write briefings, so don't give it a weak model.")}>
             <WhoFields who={s.router} onChange={(v) => put("router", v)} />
-            <Row label="压缩对话：上下文占比" hint="到了窗口的这个比例、又闲了下面这么久，把早先的聊天压缩成摘要" more="定时任务「压缩秘书的对话」决定多久看一次。">
+            <Row label={L("压缩对话：上下文占比", "Compact: context used")} hint={L("到了窗口的这个比例、又闲了下面这么久，把早先的聊天压缩成摘要", "At this share of the window, idle for the time below, earlier chat is compacted into a summary")} more={L("定时任务「压缩秘书的对话」决定多久看一次。", "The schedule “Compact the secretary's conversation” decides how often it checks.")}>
               <NumField unit="%" min={1} max={100} step={5} value={s.compactPercent} onChange={(v) => put("compactPercent", v)} />
             </Row>
-            <Row label="压缩对话：闲了多久" hint="正在聊的不打断" more="秘书最后一次说话之后过了这么久才压缩，那时提示缓存也已经凉了。">
-              <NumField unit="分钟" step={5} value={s.compactIdleMinutes} onChange={(v) => put("compactIdleMinutes", v)} />
+            <Row label={L("压缩对话：闲了多久", "Compact: idle for")} hint={L("正在聊的不打断", "A conversation in progress isn't interrupted")} more={L("秘书最后一次说话之后过了这么久才压缩，那时提示缓存也已经凉了。", "Compacts only this long after the secretary last spoke, when the prompt cache has gone cold anyway.")}>
+              <NumField unit={L("分钟", "min")} step={5} value={s.compactIdleMinutes} onChange={(v) => put("compactIdleMinutes", v)} />
             </Row>
           </Section>
 
-          <Section icon={MessagesSquare} title="聊天会话" note="秘书下面的聊天会话用哪个 agent，没单独设过时跟秘书一样。" more="点秘书那行的 + 开聊天，侧栏的实时语音也打到这里。秘书可以用一个 agent 派活，聊天用另一个。已经开着的聊天不变，要换就在它的菜单里「更换 agent」（接着原来的对话聊）。">
+          <Section icon={MessagesSquare} title={L("聊天会话", "Chats")} note={L("秘书下面的聊天会话用哪个 agent，没单独设过时跟秘书一样。", "The agent for the chats under the secretary; the same as the secretary's unless set.")} more={L("点秘书那行的 + 开聊天，侧栏的实时语音也打到这里。秘书可以用一个 agent 派活，聊天用另一个。已经开着的聊天不变，要换就在它的菜单里「更换 agent」（接着原来的对话聊）。", "The + on the secretary's row starts a chat, and the sidebar's live voice calls go here too. The secretary can assign with one agent and chat with another. Open chats keep theirs; to switch one, use Change agent in its menu (the conversation carries on).")}>
             <WhoFields who={s.chat} onChange={(v) => put("chat", v)} />
           </Section>
 
-          <Section icon={Code} title="干活：worker 的默认" note="派出去真正改代码的会话。任务上单独指定的以任务为准。" more="任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。">
+          <Section icon={Code} title={L("干活：worker 的默认", "Workers: defaults")} note={L("派出去真正改代码的会话。任务上单独指定的以任务为准。", "The conversations sent out to do the work. What a task sets for itself wins.")} more={L("任务换成别的 agent 时，这里的模型不套用（claude 的模型名对 codex 没意义），用那个 agent 自己的默认。", "When a task switches to another agent, the model here doesn't carry over (a claude model name means nothing to codex): that agent's own default is used.")}>
             <WhoFields who={s.worker} onChange={(v) => put("worker", v)} />
             <Row
-              label="自动压缩：上下文占比"
-              hint={s.workerCompact.percent > 0 ? "没结束的任务，到了这个比例、又闲了下面这么久，压缩成摘要" : "0：不自动压缩 worker 的对话"}
-              more="定时任务「压缩 worker 的对话」决定多久看一次，摘要留什么在流程 → worker-compact.md。"
+              label={L("自动压缩：上下文占比", "Auto-compact: context used")}
+              hint={s.workerCompact.percent > 0 ? L("没结束的任务，到了这个比例、又闲了下面这么久，压缩成摘要", "An unfinished task at this share, idle for the time below, is compacted into a summary") : L("0：不自动压缩 worker 的对话", "0: workers' conversations aren't compacted")}
+              more={L("定时任务「压缩 worker 的对话」决定多久看一次，摘要留什么在流程 → worker-compact.md。", "The schedule “Compact workers' conversations” decides how often it checks; what the summary keeps is in Workflow → worker-compact.md.")}
             >
               <NumField unit="%" max={100} step={5} value={s.workerCompact.percent} onChange={(v) => put("workerCompact", { ...s.workerCompact, percent: v })} />
             </Row>
-            <Row label="自动压缩：闲了多久" hint="正在等它下一步的对话不打断">
-              <NumField unit="分钟" step={5} value={s.workerCompact.idleMinutes} onChange={(v) => put("workerCompact", { ...s.workerCompact, idleMinutes: v })} />
+            <Row label={L("自动压缩：闲了多久", "Auto-compact: idle for")} hint={L("正在等它下一步的对话不打断", "A conversation waiting on its next step isn't interrupted")}>
+              <NumField unit={L("分钟", "min")} step={5} value={s.workerCompact.idleMinutes} onChange={(v) => put("workerCompact", { ...s.workerCompact, idleMinutes: v })} />
             </Row>
           </Section>
 
-          <Section icon={FolderGit2} title="工作目录" note="worker 在这里开工。说明写给秘书看，它靠这个挑工作目录。" more="可以是仓库，也可以是普通文件夹（「通用」那个给不属于任何仓库的活）。新任务弹窗的工作目录下拉、⌘T 页上的文件夹和秘书都只看这份。空着时，拿最近用过的目录当建议。">
+          <Section icon={FolderGit2} title={L("工作目录", "Working folders")} note={L("worker 在这里开工。说明写给秘书看，它靠这个挑工作目录。", "Where workers start. The notes are for the secretary, which picks folders by them.")} more={L("可以是仓库，也可以是普通文件夹（「通用」那个给不属于任何仓库的活）。新任务弹窗的工作目录下拉、⌘T 页上的文件夹和秘书都只看这份。空着时，拿最近用过的目录当建议。", "A repository or a plain folder (a “general” one for work that belongs to no repository). The new task dialog's folder list, the folders on the ⌘T page and the secretary all read only this. When empty, recently used folders are suggested.")}>
             <Repos repos={s.repos} onChange={(v) => put("repos", v)} />
           </Section>
 
           {/* One group for the task-wide one-liners: each used to be a section of its own (icon, title, a paragraph)
               over a single control, which made the page long and wordy (the person, 2026-12-07) */}
-          <Section icon={ListTodo} title="任务">
+          <Section icon={ListTodo} title={L("任务", "Tasks")}>
             <Row
-              label="「进行中」的排序"
-              hint={s.runningOrder === "recent" ? "等你的不再提前，照样标黄" : "等你的最前，其余在干活的在前，再按时间"}
-              more={s.runningOrder === "recent" ? "只按时间：最后有动静的排最前。等你的照样标黄，分组标题上照样有「等你 N」。" : undefined}
+              label={L("「进行中」的排序", "Order of “In progress”")}
+              hint={s.runningOrder === "recent" ? L("等你的不再提前，照样标黄", "Ones that need you aren't moved up, still marked yellow") : L("等你的最前，其余在干活的在前，再按时间", "Ones that need you first, then the working ones, then by time")}
+              more={s.runningOrder === "recent" ? L("只按时间：最后有动静的排最前。等你的照样标黄，分组标题上照样有「等你 N」。", "By time only: the latest activity first. Ones that need you are still yellow, and the group's title still says “Needs you N”.") : undefined}
             >
               <Select
                 className={W_SEL}
                 value={s.runningOrder}
                 options={[
-                  { value: "waiting-first", label: "等你的排最前" },
-                  { value: "recent", label: "按时间，最新的在前" },
+                  { value: "waiting-first", label: L("等你的排最前", "Needs you first") },
+                  { value: "recent", label: L("按时间，最新的在前", "By time, newest first") },
                 ]}
                 onChange={(v) => put("runningOrder", v as Settings["runningOrder"])}
               />
             </Row>
-            <Row label="问题卡片的撤回时间" hint={s.undoSeconds > 0 ? "点了选项先等这么久再交给 worker，点错了能撤回" : "0：点了立刻交出去，不能撤回"} more="交出去之后它就照着做了，只能「改答案」。">
-              <NumField unit="秒" max={30} value={s.undoSeconds} onChange={(v) => put("undoSeconds", v)} />
+            <Row label={L("问题卡片的撤回时间", "Undo time on question cards")} hint={s.undoSeconds > 0 ? L("点了选项先等这么久再交给 worker，点错了能撤回", "A picked option waits this long before going to the worker, so a wrong click can be undone") : L("0：点了立刻交出去，不能撤回", "0: goes at once, no undo")} more={L("交出去之后它就照着做了，只能「改答案」。", "Once handed over it acts on it; you can only Change answer.")}>
+              <NumField unit={L("秒", "s")} max={30} value={s.undoSeconds} onChange={(v) => put("undoSeconds", v)} />
             </Row>
-            <Row label="归档" hint={s.archiveDays > 0 ? "一个需求的任务都结束这么久后，移出任务数据" : "0：不归档"} more="条件是需求里所有任务都结束超过这个天数，而且没有还在进行的任务提到它。归档什么都不删，只是面板和秘书每次不用再读；秘书能搜到，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。">
-              <NumField unit="天" value={s.archiveDays} onChange={(v) => put("archiveDays", v)} />
+            <Row label={L("归档", "Archive")} hint={s.archiveDays > 0 ? L("一个需求的任务都结束这么久后，移出任务数据", "A requirement's tasks leave the task data this long after all of them ended") : L("0：不归档", "0: never archive")} more={L("条件是需求里所有任务都结束超过这个天数，而且没有还在进行的任务提到它。归档什么都不删，只是面板和秘书每次不用再读；秘书能搜到，按编号查一个就放回来，它的 worker 又干起活来也会自己回来。", "When every task of a requirement ended more than this many days ago and no running task mentions it. Archiving deletes nothing: the panel and the secretary just stop reading it each time. The secretary can search it, looking one up by id brings it back, and it comes back by itself when its worker gets busy again.")}>
+              <NumField unit={L("天", "d")} value={s.archiveDays} onChange={(v) => put("archiveDays", v)} />
             </Row>
           </Section>
 
-          <Section icon={Inbox} title="外面来的消息" note="触发器收进来、找你的消息（私信、@ 你）。" more="闲聊、道谢这类秘书不接，只记在「去向」里。像是活的进不进待办、worker 回话要不要先给你过目，在「Let it go」的策略里定。">
+          <Section icon={Inbox} title={L("外面来的消息", "Messages from outside")} note={L("触发器收进来、找你的消息（私信、@ 你）。", "Messages for you that triggers take in (DMs, @ you).")} more={L("闲聊、道谢这类秘书不接，只记在「去向」里。像是活的进不进待办、worker 回话要不要先给你过目，在「Let it go」的策略里定。", "Small talk and thanks aren't taken, only logged under Log. Whether likely work goes to To do, and whether workers' replies wait for you to review, is set in Let it go's policies.")}>
             <Row
-              label="任务对话里的后续"
-              hint={{ worker: "已有任务的对话里又来的消息，直接交给它的 worker", secretary: "先给秘书判断：不理、交给这个任务或别的任务" }[s.followUps]}
-              more={s.followUps === "worker" ? "这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）。" : undefined}
+              label={L("任务对话里的后续", "Follow-ups in a task's conversation")}
+              hint={{ worker: L("已有任务的对话里又来的消息，直接交给它的 worker", "New messages in a conversation a task has go straight to its worker"), secretary: L("先给秘书判断：不理、交给这个任务或别的任务", "The secretary decides first: ignore, this task or another") }[s.followUps]}
+              more={s.followUps === "worker" ? L("这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）。", "These still go to the secretary first: the conversation has had more than one task, the task is done, or the worker gave a message back (it then no longer follows that conversation).") : undefined}
             >
               <Select
                 className={W_SEL}
                 value={s.followUps}
                 options={[
-                  { value: "worker", label: "交给那个 worker" },
-                  { value: "secretary", label: "先给秘书判断" },
+                  { value: "worker", label: L("交给那个 worker", "To that worker") },
+                  { value: "secretary", label: L("先给秘书判断", "Secretary first") },
                 ]}
                 onChange={(v) => put("followUps", v as Settings["followUps"])}
               />
             </Row>
             <Row
-              label="回复对方"
-              hint={{ accept: "秘书一接下就回", dispatch: "派出去时才回：没过目之前不替你说话", never: "不替你回" }[s.ack]}
-              more={s.ack === "dispatch" ? "待办任务的「派出去」上面有个框，预先填好下面的回复内容，可以改，留空就不回。" : undefined}
+              label={L("回复对方", "Reply to the sender")}
+              hint={{ accept: L("秘书一接下就回", "As soon as the secretary takes it"), dispatch: L("派出去时才回：没过目之前不替你说话", "Only when assigned: nothing is said for you before you've looked"), never: L("不替你回", "Never reply for you") }[s.ack]}
+              more={s.ack === "dispatch" ? L("待办任务的「派出去」上面有个框，预先填好下面的回复内容，可以改，留空就不回。", "Above a to-do task's Assign there is a box filled with the reply below; edit it, or empty it to send nothing.") : undefined}
             >
               <Select
                 className={W_SEL}
                 value={s.ack}
                 options={[
-                  { value: "accept", label: "接下时" },
-                  { value: "dispatch", label: "派出去时" },
-                  { value: "never", label: "不回" },
+                  { value: "accept", label: L("接下时", "On taking") },
+                  { value: "dispatch", label: L("派出去时", "On assigning") },
+                  { value: "never", label: L("不回", "Never") },
                 ]}
                 onChange={(v) => put("ack", v as Settings["ack"])}
               />
             </Row>
             {s.ack !== "never" && (
-              <Row label="回复内容" hint="{id} {title} 会换成任务号和标题；留空就不回">
-                <input className={cn(input, W_TEXT)} value={s.ackText} placeholder="留空就不回" onChange={(e) => put("ackText", e.target.value)} />
+              <Row label={L("回复内容", "Reply text")} hint={L("{id} {title} 会换成任务号和标题；留空就不回", "{id} {title} become the task's id and title; empty sends nothing")}>
+                <input className={cn(input, W_TEXT)} value={s.ackText} placeholder={L("留空就不回", "Empty: no reply")} onChange={(e) => put("ackText", e.target.value)} />
               </Row>
             )}
           </Section>
@@ -307,7 +310,7 @@ function WhoFields({ who, onChange }: { who: Who; onChange: (w: Who) => void }) 
   // What 默认 is: Gerdr's default for this agent, else the one the agent's own list marks (claude: "默认 · …")
   const named = (list: AgentChoice[] | undefined, id: string | undefined) => {
     const hit = id != null ? list?.find((o) => o.id === id) : undefined;
-    return (hit ?? list?.find((o) => o.description?.startsWith("默认")))?.name ?? id;
+    return (hit ?? list?.find((o) => /^(默认|Default)/.test(o.description ?? "")))?.name ?? id;
   };
   const w = W_SEL;
   return (
@@ -316,21 +319,21 @@ function WhoFields({ who, onChange }: { who: Who; onChange: (w: Who) => void }) 
         {/* A different agent: its own models and efforts, so the old ones (claude's names mean nothing to codex) go */}
         <AgentPick className={w} value={who.agent} onChange={(agent) => onChange({ ...who, agent, ...(agent !== who.agent ? { model: "", effort: "", mode: "" } : {}) })} />
       </Row>
-      <Row label="模型" hint={a?.models?.length ? "默认：Gerdr 设置里给这个 agent 定的。" : "这个 agent 在这台电脑上还没跑过，Gerdr 还不知道它有哪些模型：先手写（claude：sonnet、haiku、fable 这类），跑过一次后这里就能选。"}>
+      <Row label={L("模型", "Model")} hint={a?.models?.length ? L("默认：Gerdr 设置里给这个 agent 定的。", "Default: what Gerdr's settings set for this agent.") : L("这个 agent 在这台电脑上还没跑过，Gerdr 还不知道它有哪些模型：先手写（claude：sonnet、haiku、fable 这类），跑过一次后这里就能选。", "This agent hasn't run on this computer yet, so Gerdr doesn't know its models: type one for now (claude: sonnet, haiku, fable…); after a run you can pick here.")}>
         {a?.models?.length ? (
           <ChoicePick className={w} value={who.model} options={a.models} def={named(a.models, a.defaults?.model)} onChange={(model) => onChange({ ...who, model })} />
         ) : (
-          <input className={cn(input, w)} value={who.model} placeholder="默认" onChange={(e) => onChange({ ...who, model: e.target.value })} />
+          <input className={cn(input, w)} value={who.model} placeholder={L("默认", "Default")} onChange={(e) => onChange({ ...who, model: e.target.value })} />
         )}
       </Row>
-      <Row label="思考强度">
+      <Row label={L("思考强度", "Effort")}>
         {a?.efforts?.length ? (
           <ChoicePick className={w} value={who.effort} options={a.efforts} def={named(a.efforts, a.defaults?.effort)} onChange={(effort) => onChange({ ...who, effort })} />
         ) : (
-          <input className={cn(input, w)} value={who.effort} placeholder="默认" onChange={(e) => onChange({ ...who, effort: e.target.value })} />
+          <input className={cn(input, w)} value={who.effort} placeholder={L("默认", "Default")} onChange={(e) => onChange({ ...who, effort: e.target.value })} />
         )}
       </Row>
-      <Row label="权限模式" hint="要人批准时会停下来等你，不想它停就选 auto" more="它的会话用这个权限模式开。默认：Gerdr 设置里的（那个默认是全部自动批准时不算）。">
+      <Row label={L("权限模式", "Permission mode")} hint={L("要人批准时会停下来等你，不想它停就选 auto", "It stops for you when something needs approving; pick auto if you don't want it to stop")} more={L("它的会话用这个权限模式开。默认：Gerdr 设置里的（那个默认是全部自动批准时不算）。", "Its conversations open in this mode. Default: Gerdr's setting (not when that default approves everything).")}>
         <ChoicePick className={w} value={who.mode} options={modes} def={a?.defaults?.mode} onChange={(mode) => onChange({ ...who, mode })} />
       </Row>
     </>
@@ -349,7 +352,7 @@ function Repos({ repos, onChange }: { repos: Repo[]; onChange: (r: Repo[]) => vo
   };
   return (
     <div className="space-y-2">
-      {!repos.length && <p className="text-[12px] text-muted-foreground">还没有工作目录。</p>}
+      {!repos.length && <p className="text-[12px] text-muted-foreground">{L("还没有工作目录。", "No working folders yet.")}</p>}
       {/* One list, a rule between the folders (as Gerdr's Skill / MCP pages list theirs), not a box around each */}
       {repos.length > 0 && (
         <div className="divide-y rounded-md border">
@@ -364,7 +367,7 @@ function Repos({ repos, onChange }: { repos: Repo[]; onChange: (r: Repo[]) => vo
                   <span className="min-w-0 flex-1 truncate text-[13px] font-medium" style={r.color ? { color: r.color } : undefined} title={r.path}>
                     {r.path.replace(/\/+$/, "").split("/").pop() || r.path}
                   </span>
-                  <Button variant="ghost" size="icon" className="-my-1 shrink-0" aria-label={`去掉 ${r.path}`} onClick={() => onChange(repos.filter((_, j) => j !== i))}>
+                  <Button variant="ghost" size="icon" className="-my-1 shrink-0" aria-label={L("去掉 {path}", "Remove {path}", { path: r.path })} onClick={() => onChange(repos.filter((_, j) => j !== i))}>
                     <X className="size-3.5" />
                   </Button>
                 </div>
@@ -380,10 +383,10 @@ function Repos({ repos, onChange }: { repos: Repo[]; onChange: (r: Repo[]) => vo
         value={add}
         onChange={setAdd}
         onEnter={push}
-        placeholder="加一个工作目录的绝对路径，或输入名字找最近用过的项目"
+        placeholder={L("加一个工作目录的绝对路径，或输入名字找最近用过的项目", "Add a working folder's absolute path, or type a name to find a recent project")}
         action={
           <Button variant="outline" className="shrink-0" disabled={!add.trim()} onClick={push}>
-            添加
+            {L("添加", "Add")}
           </Button>
         }
       />
@@ -409,11 +412,11 @@ function NoteField({ value, onChange }: { value: string; onChange: (v: string) =
     return (
       <button
         type="button"
-        title="改说明"
+        title={L("改说明", "Edit note")}
         className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md border border-transparent px-1.5 py-0.5 text-left text-[12px] leading-relaxed break-words whitespace-pre-wrap text-muted-foreground hover:bg-accent/60"
         onClick={() => setEdit(true)}
       >
-        {value || <span className="italic opacity-70">加一句说明，写给秘书看：比如「行情服务的后端」</span>}
+        {value || <span className="italic opacity-70">{L("加一句说明，写给秘书看：比如「行情服务的后端」", "Add a note for the secretary: e.g. “the market data service's backend”")}</span>}
       </button>
     );
   return (
@@ -425,7 +428,7 @@ function NoteField({ value, onChange }: { value: string; onChange: (v: string) =
       // The page's viewport has maximum-scale=1 (Gerdr's uisite), which already stops that zoom.
       className="-mx-1.5 block w-[calc(100%+0.75rem)] resize-none rounded-md border bg-background px-1.5 py-0.5 text-[12px] leading-relaxed outline-none focus:ring-2 focus:ring-ring"
       value={value}
-      placeholder="说明：比如「行情服务的后端」"
+      placeholder={L("说明：比如「行情服务的后端」", "Note: e.g. “the market data service's backend”")}
       onChange={(e) => onChange(e.target.value)}
       onBlur={() => setEdit(false)}
     />
@@ -450,7 +453,7 @@ function RepoColor({ value, onChange }: { value?: string; onChange: (c: string |
     <div ref={ref} className="relative">
       <button
         type="button"
-        title="颜色：列表里这个工作目录的名字、⌘T 页上它的文件夹按钮用它"
+        title={L("颜色：列表里这个工作目录的名字、⌘T 页上它的文件夹按钮用它", "Color: for this folder's name in the list and its folder button on the ⌘T page")}
         className={clsx(dot, "flex items-center justify-center", !value && "border-dashed text-muted-foreground")}
         style={value ? { background: value, borderColor: value } : undefined}
         onClick={() => setOpen((o) => !o)}
@@ -476,11 +479,11 @@ function RepoColor({ value, onChange }: { value?: string; onChange: (c: string |
             <label className="flex flex-1 cursor-pointer items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
               {/* The system's picker: any colour, kept as #rrggbb */}
               <input type="color" className="size-5 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0" value={value ?? "#8b8d98"} onChange={(e) => onChange(e.target.value)} />
-              自定义
+              {L("自定义", "Custom")}
             </label>
             {value && (
               <button type="button" className="py-1 text-muted-foreground hover:text-foreground" onClick={() => (onChange(undefined), setOpen(false))}>
-                不要颜色
+                {L("不要颜色", "No color")}
               </button>
             )}
           </div>

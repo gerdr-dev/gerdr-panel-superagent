@@ -11,6 +11,7 @@ import { workflow } from "./_config";
 import { set as setSettings } from "./settings";
 import { allAgents } from "./_agents";
 import { add, drop, start } from "./tasks";
+import { L, setLang } from "./_i18n";
 
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 
@@ -19,6 +20,7 @@ const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
  * (it can't be carried on mid-turn): import it once it stops.
  */
 export async function run(input: { repos?: string[]; sessions?: string[] }, ctx: Ctx) {
+  setLang(ctx);
   const out: { repos: string[]; tasks: { session: string; task: string; worker?: string }[]; failed: { session: string; why: string }[] } = { repos: [], tasks: [], failed: [] };
   const have = workflow(ctx).repos;
   const fresh = [...new Set((input?.repos ?? []).map((p) => p.replace(/\/+$/, "")).filter(Boolean))].filter((p) => !have.some((r) => r.path.replace(/\/+$/, "") === p));
@@ -30,10 +32,10 @@ export async function run(input: { repos?: string[]; sessions?: string[] }, ctx:
   for (const id of input?.sessions ?? []) {
     try {
       const s = ctx.sessions.get(id);
-      if (!s) throw new Error("这个对话不在了");
-      if ((s as any).tags?.panel === ctx.workspace.project) throw new Error("已经是这个面板的对话了");
-      if (s.status === "running" || s.status === "starting") throw new Error("还在跑：等它这一轮停下再导入");
-      if (s.status === "waiting") throw new Error("它在等你审批 / 回答：先在 Code 里处理掉再导入");
+      if (!s) throw new Error(L("这个对话不在了", "This conversation is gone"));
+      if ((s as any).tags?.panel === ctx.workspace.project) throw new Error(L("已经是这个面板的对话了", "It's this panel's conversation already"));
+      if (s.status === "running" || s.status === "starting") throw new Error(L("还在跑：等它这一轮停下再导入", "Still running: import it once this turn stops"));
+      if (s.status === "waiting") throw new Error(L("它在等你审批 / 回答：先在 Code 里处理掉再导入", "It waits for your approval / answer: deal with it in Code first, then import"));
       const title = s.title || base(s.cwd);
       // The agent it ran on, when that one still exists (a role since removed: the workers' default carries it on)
       const agent = known.has(s.agent) ? s.agent : undefined;

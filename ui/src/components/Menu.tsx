@@ -2,6 +2,7 @@ import { MoreHorizontal } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./Button";
+import { L } from "../lib/i18n";
 
 /** An item of the ⋯ menu. confirm: the first click asks (the label becomes this), the second does it. */
 export type ChatAction = { id: string; label: string; kind?: "primary" | "danger"; confirm?: string; /** Drawn before the label in the ⋯ menu. */ icon?: ReactNode };
@@ -21,7 +22,7 @@ export function Menu({ actions, armed, onPick, onClose }: { actions: ChatAction[
   }, [open]);
   return (
     <div ref={box} className="relative">
-      <Button variant="ghost" size="icon" className="size-7" title="更多" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" size="icon" className="size-7" title={L("更多", "More")} aria-expanded={open} onClick={() => setOpen(!open)}>
         <MoreHorizontal className="size-4" />
       </Button>
       {open && (

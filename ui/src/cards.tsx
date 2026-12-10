@@ -5,6 +5,7 @@ import { run } from "./lib/gerdr";
 import { jumpInCode } from "./lib/view";
 import { boardFresh, cardState, onCardStates } from "./lib/cardstates";
 import { Md } from "./lib/markdown";
+import { L } from "./lib/i18n";
 
 // Cards the board's panel tools put in a worker's chat (local/board.ts). Gerdr loads this file at start, so they're drawn
 // this way wherever the chat is shown: the board's drawer, or the worker's tab in Code.
@@ -191,9 +192,9 @@ export function TaskStep({ card, session }: CardProps) {
     return (
       <div>
         {/* Its own ref: the first answer's pick (sent) is kept under the card's ref, and would show here as already made */}
-        <DefaultCard card={{ ...card, ref: `${id}:change:${changing}`, kicker: `改答案 · ${id} · 现在是「${changing}」`, choose }} undoMs={undoMs} />
+        <DefaultCard card={{ ...card, ref: `${id}:change:${changing}`, kicker: L("改答案 · {id} · 现在是「{now}」", "Change answer · {id} · now \"{now}\"", { id, now: changing }), choose }} undoMs={undoMs} />
         <button className="mb-1.5 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setChanging(false)}>
-          不改了
+          {L("不改了", "Never mind")}
         </button>
       </div>
     );
@@ -210,11 +211,11 @@ export function TaskStep({ card, session }: CardProps) {
           value: done ? st.handedBack : undefined,
           dropped: !done,
           // Answered, but its ask has other questions open: held until they're answered, the worker not told yet
-          note: done && st.rest?.length ? <Held rest={st.rest} session={session} /> : done ? "已处理" : st.reason?.startsWith("你") ? st.reason : st.reason ? `已撤回：${st.reason}` : "已撤回",
+          note: done && st.rest?.length ? <Held rest={st.rest} session={session} /> : done ? L("已处理", "Handled") : /^(你|You )/.test(st.reason ?? "") ? st.reason : st.reason ? L("已撤回：{reason}", "Withdrawn: {reason}", { reason: st.reason }) : L("已撤回", "Withdrawn"),
           action: changeable && (
-            <button className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title="答错了？改成别的，worker 会收到新旧两个答案" onClick={() => setChanging(st.handedBack ?? "")}>
+            <button className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => setChanging(st.handedBack ?? "")}>
               <Pencil className="size-3" />
-              改答案
+              {L("改答案", "Change answer")}
             </button>
           ),
         }}
@@ -242,10 +243,10 @@ export function TaskStep({ card, session }: CardProps) {
 function Held({ rest, session }: { rest: { ref: string; title: string }[]; session: string }) {
   return (
     <span>
-      回答后一起提交：
+      {L("回答后一起提交：", "Sent together once these are answered: ")}
       {rest.map((q) => (
-        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title="跳到这个问题" onClick={() => jumpInCode(session, q.ref.split("#")[0])}>
-          「{q.title}」
+        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title={L("跳到这个问题", "Jump to this question")} onClick={() => jumpInCode(session, q.ref.split("#")[0])}>
+          {L("「{t}」", "\"{t}\"", { t: q.title })}
         </button>
       ))}
     </span>
@@ -257,8 +258,8 @@ function IgnoreButton({ id, board, onDone }: { id: string; board: string; onDone
   const [busy, setBusy] = useState(false);
   return (
     <button
-      title="忽略：尽快通知 Agent，空闲时随下条消息送达"
-      aria-label="忽略"
+      title={L("忽略：尽快通知 Agent，空闲时随下条消息送达", "Ignore: the agent is told soon, with its next message when idle")}
+      aria-label={L("忽略", "Ignore")}
       disabled={busy}
       onClick={() => {
         setBusy(true);
@@ -342,8 +343,8 @@ function TaskEvent({ card }: CardProps) {
         <Icon className="size-3 shrink-0 translate-y-0.5" />
         <span className="min-w-0 line-clamp-2">
           <span className="text-foreground/80">{e.kicker}</span>
-          {e.title ? `：${e.title}` : ""}
-          {e.body ? `（${e.body}）` : ""}
+          {e.title ? L("：{t}", ": {t}", { t: e.title }) : ""}
+          {e.body ? L("（{b}）", " ({b})", { b: e.body }) : ""}
         </span>
       </div>
     );
@@ -363,7 +364,7 @@ function TaskEvent({ card }: CardProps) {
               <Md chat>{replyMd(e.title, /slack/i.test(e.kicker ?? ""))}</Md>
             </div>
             <div className="mt-1.5 flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
-              <span className="text-ok">{["已发送", e.at ? new Date(e.at).toTimeString().slice(0, 5) : ""].filter(Boolean).join(" · ")}</span>
+              <span className="text-ok">{[L("已发送", "Sent"), e.at ? new Date(e.at).toTimeString().slice(0, 5) : ""].filter(Boolean).join(" · ")}</span>
             </div>
           </>
         ) : (
@@ -433,7 +434,7 @@ function TaskWait({ card }: CardProps) {
   const body = st?.body ?? c.body;
   const wakes: Wake[] = st?.wakes ?? (st?.body ? undefined : c.wakes) ?? (body ? body.split("；").map((text) => ({ kind: text.includes("回来看") ? "time" : "", text })) : []);
   const mins = c.since ? Math.max(0, Math.round((Date.now() - c.since) / 60000)) : 0;
-  const waited = mins < 1 ? "刚开始" : mins < 60 ? `等了 ${mins} 分钟` : `等了 ${Math.floor(mins / 60)} 小时 ${mins % 60} 分`;
+  const waited = mins < 1 ? L("刚开始", "Just started") : mins < 60 ? L("等了 {m} 分钟", "Waited {m} min", { m: mins }) : L("等了 {h} 小时 {m} 分", "Waited {h} h {m} min", { h: Math.floor(mins / 60), m: mins % 60 });
   return (
     // Over: the same card, green, its last line saying how — not a one-line record, whose change of height moved the
     // chat being read (2026-11-19)
@@ -448,11 +449,11 @@ function TaskWait({ card }: CardProps) {
           <Check className="size-3.5 shrink-0 text-ok" />
         )}
         <span>
-          {on ? "在等" : "等完了"} · {c.task}
+          {on ? L("在等", "Waiting") : L("等完了", "Done waiting")} · {c.task}
         </span>
         <span className="ml-auto shrink-0">{on ? waited : st?.at ? new Date(st.at).toTimeString().slice(0, 5) : ""}</span>
         {on && st && c.task && (
-          <button className="-my-1 -mr-1.5 shrink-0 rounded-md p-1 hover:bg-accent hover:text-foreground disabled:opacity-50" title="不等了：关掉这个等待，通知 worker，空闲时随下条消息送达" disabled={stopping} onClick={stop}>
+          <button className="-my-1 -mr-1.5 shrink-0 rounded-md p-1 hover:bg-accent hover:text-foreground disabled:opacity-50" title={L("不等了：关掉这个等待，通知 worker，空闲时随下条消息送达", "Stop waiting: close this wait; the worker is told with its next message when idle")} disabled={stopping} onClick={stop}>
             <X className="size-3.5" />
           </button>
         )}
@@ -469,7 +470,7 @@ function TaskWait({ card }: CardProps) {
       </p>
       {wakes.length > 0 && (
         <div className="space-y-0.5 text-[12px] text-muted-foreground">
-          <p>{wakes.length > 1 ? "哪个先到都会叫醒它：" : "叫醒它："}</p>
+          <p>{wakes.length > 1 ? L("哪个先到都会叫醒它：", "Whichever comes first wakes it:") : L("叫醒它：", "Wakes it:")}</p>
           <ul className="space-y-0.5">
             {wakes.map((w, i) => {
               const Icon = WAKE_ICON[w.kind] ?? Hourglass;
@@ -492,19 +493,19 @@ function TaskWait({ card }: CardProps) {
       )}
       {st?.check && (
         <p className="line-clamp-2 font-mono text-[11px] text-muted-foreground">
-          {new Date(st.check.at).toTimeString().slice(0, 5)} 查：{st.check.out || `exit ${st.check.code}`}
+          {L("{time} 查：{out}", "{time} check: {out}", { time: new Date(st.check.at).toTimeString().slice(0, 5), out: st.check.out || `exit ${st.check.code}` })}
         </p>
       )}
       {st?.woke && (
         <p className="text-[12px] text-muted-foreground">
-          上次叫醒：{st.woke.how} · {new Date(st.woke.at).toTimeString().slice(0, 5)}
+          {L("上次叫醒：{how} · {time}", "Last woken: {how} · {time}", { how: st.woke.how, time: new Date(st.woke.at).toTimeString().slice(0, 5) })}
         </p>
       )}
       {/* While on, no hint line: the same sentence on every card told the user nothing (2026-12-04) */}
       {!on && (
         // `how` can be a whole MR condition (onState's title): one line, cut
         <p className="truncate text-[11px] text-ok" title={st?.how}>
-          {st?.how ?? "不等了"}
+          {st?.how ?? L("不等了", "Stopped waiting")}
         </p>
       )}
     </div>
@@ -582,7 +583,9 @@ function TaskOutgoing({ card }: CardProps) {
     setErr("");
     try {
       await run(`outbox.${fn}`, fn === "send" ? { ref: c.ref, text: value } : { ref: c.ref }, { project: c.project });
-      setDraft(null);
+      // The edit stays: until get() answers, st still holds the worker's words and state "pending", so clearing the
+      // draft here flashed the original text back into the box for a moment after 发送 (2026-12-10). Once sent, the
+      // draft is the very text that went out.
       await get();
     } catch (e) {
       setErr(String((e as Error)?.message ?? e));
@@ -596,20 +599,20 @@ function TaskOutgoing({ card }: CardProps) {
   const sent = st?.state === "sent";
   const edge = !over ? "border-l-warn" : sent ? "border-l-ok" : "border-l-muted-foreground/40";
   const head = !over
-    ? "待发送"
+    ? L("待发送", "To send")
     : st!.state === "missing"
-      ? "这条待发送的消息不在了"
+      ? L("这条待发送的消息不在了", "This message to send is gone")
       : sent
-        ? "已发送给"
+        ? L("已发送给", "Sent to")
         : st!.state === "withdrawn"
-          ? "worker 撤回了"
-          : "没发";
+          ? L("worker 撤回了", "The worker withdrew it")
+          : L("没发", "Not sent");
   return (
     <div className={`my-1.5 space-y-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${edge}`}>
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         {!over ? <MessageSquare className="size-3.5 shrink-0 text-warn" /> : sent ? <Send className="size-3.5 shrink-0 text-ok" /> : <Undo2 className="size-3.5 shrink-0" />}
         {/* Once it ended, only whom it was for: how it ended is the last row's (sent and when, not sent, why) */}
-        <span className="min-w-0 truncate">{!over ? `${head} · 回给 ${where}${c.task ? ` · ${c.task}` : ""}` : st!.state === "missing" ? head : `发给 ${where}`}</span>
+        <span className="min-w-0 truncate">{!over ? `${head} · ${L("回给 {where}", "reply to {where}", { where })}${c.task ? ` · ${c.task}` : ""}` : st!.state === "missing" ? head : L("发给 {where}", "To {where}", { where })}</span>
       </div>
       {!over ? (
         <textarea
@@ -642,7 +645,7 @@ function TaskOutgoing({ card }: CardProps) {
           {/* How it ended and when, on the left (the user, 2026-12-02); who it went to is in the heading, as on a message
               the worker sent itself (TaskEvent "reply", which ends with the same row) */}
           <span className={sent ? "text-ok" : ""}>
-            {[st!.state === "missing" ? "找不到了" : sent ? (st!.edited ? "改过后发了" : "已发送") : st!.state === "withdrawn" ? `过时了，没发：${st!.reason ?? ""}` : "没发", st!.doneAt ? new Date(st!.doneAt).toTimeString().slice(0, 5) : ""]
+            {[st!.state === "missing" ? L("找不到了", "Not found") : sent ? (st!.edited ? L("改过后发了", "Sent after editing") : L("已发送", "Sent")) : st!.state === "withdrawn" ? L("过时了，没发：{reason}", "Out of date, not sent: {reason}", { reason: st!.reason ?? "" }) : L("没发", "Not sent"), st!.doneAt ? new Date(st!.doneAt).toTimeString().slice(0, 5) : ""]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -651,18 +654,18 @@ function TaskOutgoing({ card }: CardProps) {
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <button className="inline-flex items-center gap-1 rounded-md border border-transparent bg-brand px-2.5 py-1 font-medium text-background disabled:opacity-50" disabled={!!busy || !value.trim()} onClick={() => act("send")}>
             <Send className="size-3" />
-            {busy === "send" ? "发送中…" : edited ? "发送改好的" : "发送"}
+            {busy === "send" ? L("发送中…", "Sending…") : edited ? L("发送改好的", "Send edited") : L("发送", "Send")}
           </button>
           <button className="rounded-md border px-2.5 py-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50" disabled={!!busy} onClick={() => act("skip")}>
-            不发
+            {L("不发", "Don't send")}
           </button>
           {edited && (
             <button className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent hover:text-foreground" disabled={!!busy} onClick={() => setDraft(null)}>
               <Undo2 className="size-3" />
-              恢复原文
+              {L("恢复原文", "Restore original")}
             </button>
           )}
-          <span className="ml-auto text-muted-foreground/70">⌘↵ 发送</span>
+          <span className="ml-auto text-muted-foreground/70">{L("⌘↵ 发送", "⌘↵ to send")}</span>
           {err && <span className="w-full text-bad">{err}</span>}
         </div>
       )}

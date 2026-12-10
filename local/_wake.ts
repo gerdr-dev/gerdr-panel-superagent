@@ -10,6 +10,7 @@
 
 import { activity, find, ignoredLead, update, type Task } from "./_store";
 import { endWaits, isOutside, open, type Wait } from "./_waits";
+import { L } from "./_i18n";
 
 export type Wake = {
   /** What came, in a few words, said to the user (the default fold line): "石石 回复了", "你答了：用方案 B". */
@@ -64,7 +65,7 @@ export async function wake(ctx: Ctx, id: string, m: Wake): Promise<Task> {
     // next line). Only the world's answers: the user's are logged as theirs (feed), a teammate's as its tell, and
     // "time's up" is no result.
     const came = ended.find((w) => w.kind === "reply" || w.kind === "check");
-    if (came) activity(s, x, { kind: "got", by: x.id, text: `等到了：${came.what.replace(/^等待?\s*/, "")}（${m.how}）` });
+    if (came) activity(s, x, { kind: "got", by: x.id, text: L("等到了：{w}（{how}）", "Came: {w} ({how})", { w: came.what.replace(/^等待?\s*/, "").replace(/^wait(ing)? (for )?/i, ""), how: m.how }) });
     const now = Date.now();
     if (m.on) for (const w of open(x)) if (w.on && w.on.source === m.on.source && w.on.key === m.on.key) w.woke = { how: m.how, at: now };
     m.also?.(x);

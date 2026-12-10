@@ -25,12 +25,13 @@
 import { activity, going, load, memberName, members, note, noticeAgent, reqOf, teamOf, update, type Task } from "./_store";
 import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGroups, sessionWakes, waitOn, wakeItem, wakeText, type Wait, type WakeOn } from "./_waits";
 
-const sessionTitle = (w: Wait) => w.what.replace(/^它派出的「(.*?)」.*$/, "$1");
+const sessionTitle = (w: Wait) => w.what.replace(/^它派出的「(.*?)」.*$/, "$1").replace(/^Its "(.*?)".*$/, "$1");
 import { cutLine, wake } from "./_wake";
 import { waitsState } from "./_cardstate";
 import { evaluate, followUp, follows, record, sharers, subscribers, compact, type Ev } from "./_main";
 import { mine, staleAsks } from "./board";
 import { USER } from "./_user";
+import { L, setLang } from "./_i18n";
 
 const DIR = `${USER}/triggers`;
 const PREFIX = "follow-";
@@ -139,6 +140,7 @@ type WakeIn = { type?: string; conversation?: string; until?: string; command?: 
 
 /** { what, wake: [{ type: message | check | time, … }], replaces?: ["w3"] }. */
 export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: string[] | string }, ctx: Ctx) {
+  setLang(ctx);
   const what = (input?.what ?? "").trim();
   if (!what) throw new Error("what 写清在等什么");
   const items: WakeIn[] = Array.isArray(input.wake) ? [...input.wake] : [];
@@ -192,11 +194,11 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
       // Already over (what it waited for came while it worked, often what woke it): nothing to take back
       if (!w && endedOutside(t, id)) continue;
       if (!w) throw new Error(`没有在等的 ${id}（my_task 的 waits 里有你还在等的）`);
-      endGroups(t, (x) => x.since === w.since, "换成了新的等待");
+      endGroups(t, (x) => x.since === w.since, L("换成了新的等待", "Replaced by a new wait"));
     }
     const ws = waitOn(t, what, on);
     const others = outsideGroups(t).filter((g) => g.since !== ws[0]?.since);
-    note(t, `等：${what}（${ws.map((w) => wakeText(w)).join("；")}）`);
+    note(t, L("等：{w}（{how}）", "Waiting: {w} ({how})", { w: what, how: ws.map((w) => wakeText(w)).join(L("；", "; ")) }));
     // Its own part is done and it waits on something it doesn't control (CI, a teammate, a colleague): a fact for the
     // requirement's feed, like a part done. The same wait again (woken, still waiting) isn't news.
     const root = reqOf(s, t);
@@ -231,6 +233,7 @@ function endedOutside(t: Task, id: string): Wait | undefined {
 
 /** Takes back a wait_for (any of its waits' ids: the whole wait_for goes): { id, reason }. */
 export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
+  setLang(ctx);
   const id = String(input?.id ?? "").trim();
   const reason = String(input?.reason ?? "").trim();
   if (!reason) throw new Error("reason 写一句为什么不等了");
@@ -248,8 +251,8 @@ export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
       const left = outsideGroups(t);
       throw new Error(`没有在等的 ${id}。${left.length ? `你还在等：${left.map((g) => `${g.id}「${g.what}」`).join("、")}` : "你现在什么都没在等"}`);
     }
-    const ended = endGroups(t, (x) => x.since === w.since, `不等了：${reason}`);
-    note(t, `不等「${w.what}」了：${reason}`);
+    const ended = endGroups(t, (x) => x.since === w.since, L("不等了：", "Stopped waiting: ") + reason);
+    note(t, L("不等「{w}」了：", "Stopped waiting for \"{w}\": ", { w: w.what }) + reason);
     t.updatedAt = Date.now();
     const left = outsideGroups(t);
     return { ok: true, ended: ended.length, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
@@ -262,13 +265,14 @@ export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
  * next message.
  */
 export function stop(input: { id: string; waits?: string[]; since?: number }, ctx: Ctx) {
+  setLang(ctx);
   const ended = update(ctx, (s) => {
     const t = s.tasks.find((x) => x.id === input?.id);
-    if (!t) throw new Error(`没有任务 ${input?.id}`);
+    if (!t) throw new Error(L("没有任务 {id}", "No task {id}", { id: input?.id ?? "" }));
     const pick = input.waits?.length ? (w: Wait) => input.waits!.includes(w.id) : (w: Wait) => w.since === input.since;
-    const ws = endGroups(t, pick, "你关掉了，不等了");
-    if (!ws.length) throw new Error("这个等待已经结束了");
-    note(t, `用户关掉了等待「${ws[0].what}」`);
+    const ws = endGroups(t, pick, L("你关掉了，不等了", "You closed it: no more waiting"));
+    if (!ws.length) throw new Error(L("这个等待已经结束了", "This wait is over already"));
+    note(t, L("用户关掉了等待「{w}」", "The user closed the wait \"{w}\"", { w: ws[0].what }));
     t.updatedAt = Date.now();
     return { session: t.session, id: ws[0].id, what: ws[0].what };
   });
@@ -286,13 +290,14 @@ export function stop(input: { id: string; waits?: string[]; since?: number }, ct
  * wait_for (and older workers' task_update delivering: a wait_for on the MR).
  */
 export function waitCard(ctx: Ctx, t: Task, ws: Wait[]) {
+  setLang(ctx);
   return {
     type: "task-wait",
     ref: `${t.id}:${ws.map((w) => w.id).join(",")}`,
     project: ctx.workspace.project,
     task: t.id,
     waits: ws.map((w) => w.id),
-    kicker: `在等 · ${t.id}`,
+    kicker: `${L("在等", "Waiting")} · ${t.id}`,
     title: ws[0]?.what ?? "",
     body: ws.map((w) => wakeText(w)).join("；"),
     wakes: [...ws.map(wakeItem), ...sessionWakes(t)],
@@ -307,6 +312,7 @@ export function waitCard(ctx: Ctx, t: Task, ws: Wait[]) {
  * before waits had ids, { id, since, kind? }.
  */
 export function status(input: { id: string; waits?: string[]; since?: number; kind?: string }, ctx: Ctx) {
+  setLang(ctx);
   const t = load(ctx).store.tasks.find((x) => x.id === input?.id);
   if (!t) return { state: "gone" };
   const all = t.waits ?? [];
@@ -359,6 +365,7 @@ function newFromNow(ctx: Ctx, key: string) {
  * it get it as a follow-up, and the trigger goes (it ran once; the worker waits again with wait_for if it must).
  */
 export async function onState(input: { state: Record<string, unknown>; detail?: string; url?: string; source: string; key: string; until: string; trigger: string }, ctx: Ctx) {
+  setLang(ctx);
   if (!input?.key || !input.state) throw new Error("没有状态（这个函数由 user/triggers/follow-*.json 里带 until 的触发器调用）");
   const own = `${DIR}/${input.trigger}.json`;
   if (input.trigger && ctx.fs.stat(own)) ctx.fs.trash(own);
@@ -421,6 +428,7 @@ function inboxTakes(ctx: Ctx, e: GerdrEvent) {
 
 /** A trigger's run (user/triggers/follow-*.json): a message in a conversation a task follows, to that task's worker. */
 export async function onFollowed(input: { event: GerdrEvent }, ctx: Ctx) {
+  setLang(ctx);
   const e = input?.event;
   if (!e?.id) throw new Error("没有事件（这个函数由 user/triggers/follow-*.json 调用）");
   if (inboxTakes(ctx, e)) return { inbox: true };
@@ -453,6 +461,7 @@ export async function onFollowed(input: { event: GerdrEvent }, ctx: Ctx) {
  * and removes follow triggers no live task needs.
  */
 export async function tick(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const now = Date.now();
   const due = load(ctx)
     .store.tasks.filter(going)
@@ -463,10 +472,10 @@ export async function tick(input: unknown, ctx: Ctx) {
       // Work it handed out that hasn't come back by now: the timeout it set. Say so, and what to do about it
       const out = open(t).filter((x) => x.kind === "session");
       const late = out.length
-        ? `\n你派出的还没回报：${out.map((x) => x.what.replace(/^它派出的/, "")).join("；")}。用 gerdr session read 看它卡在哪：在等批准就 ask_human 让用户批；卡住了、那台电脑下线了、做偏了，就换个做法、自己接手或 ask_human，别再原样干等。`
+        ? `\n你派出的还没回报：${out.map((x) => x.what.replace(/^(它派出的|Its )/, "")).join("；")}。用 gerdr session read 看它卡在哪：在等批准就 ask_human 让用户批；卡住了、那台电脑下线了、做偏了，就换个做法、自己接手或 ask_human，别再原样干等。`
         : "";
       await wake(ctx, t.id, {
-        how: "到点了，回来看",
+        how: L("到点了，回来看", "Time's up, back to look"),
         fold: `[面板] 到点了，回来看：${cutLine(w.what, 50)}`,
         text: `[任务面板] 到时间了，回来看一下（任务 ${t.id}）：${w.what}。先自己查有没有结果；等的人一直没回就在原对话里催一句再等，已经催过还没动静就别再催，ask_human 交给用户（见 task.md「到点了还没动静」）。${late}`,
         // That wait_for ends (all its items): it looks again and waits again if it must. Others stay open
@@ -512,7 +521,7 @@ async function runChecks(ctx: Ctx): Promise<string[]> {
     const fails = broke ? (c.fails ?? 0) + 1 : 0;
     const last = { at: Date.now(), code, out: lastLine(tail) };
     if (code === 0 || fails >= 3) {
-      const how = code === 0 ? `检查到了：${last.out || "exit 0"}` : `检查命令连着 3 次出错：${lastLine(broke)}`;
+      const how = code === 0 ? L("检查到了：", "Check passed: ") + (last.out || "exit 0") : L("检查命令连着 3 次出错：", "The check failed 3 times in a row: ") + lastLine(broke);
       try {
         await wake(ctx, t.id, {
           how,
@@ -552,6 +561,7 @@ function lastLine(s: string) {
  * says of each where its events go. One row each: { id, on, key, fn, name, tasks: the live tasks waiting on it }.
  */
 export function followed(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   if (!ctx.fs.stat(DIR)) return [];
   const live = load(ctx).store.tasks.filter((t) => t.status !== "done" && t.status !== "dropped");
   const out: { id: string; on: string; key?: string; fn: string; name?: string; where?: string; tasks: { id: string; title: string }[] }[] = [];

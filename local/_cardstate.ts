@@ -5,6 +5,7 @@
 
 import { type Ask, type Outgoing, type Task } from "./_store";
 import { isOutside, sessionWakes, wakeItem, wakeText, type Wait } from "./_waits";
+import { L } from "./_i18n";
 
 /** A held reply (outbox.status). */
 export function outgoingState(o: Outgoing | undefined) {
@@ -43,7 +44,7 @@ export function waitsState(t: Task, ws: Wait[]) {
   const check = ws.find((w) => w.check?.last)?.check?.last;
   const end = ws.map((w) => w.end).filter(Boolean).sort((a, b) => a!.at - b!.at)[0];
   if (end) return { state: "ended", how: end.how, at: end.at, woke, check };
-  return { state: "ended", how: t.status === "done" ? "任务完成了" : t.status === "dropped" ? "任务放弃了" : "接着做了", woke, check };
+  return { state: "ended", how: t.status === "done" ? L("任务完成了", "Task done") : t.status === "dropped" ? L("任务放弃了", "Task dropped") : L("接着做了", "Carried on"), woke, check };
 }
 
 /**

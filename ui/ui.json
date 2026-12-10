@@ -5,11 +5,13 @@
   "parts": [
     {
       "path": "/part/secretary",
-      "title": "秘书"
+      "title": "秘书",
+      "titles": { "en": "Secretary" }
     },
     {
       "path": "/part/log",
-      "title": "去向"
+      "title": "去向",
+      "titles": { "en": "Log" }
     }
   ]
 }

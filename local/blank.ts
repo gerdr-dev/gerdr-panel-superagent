@@ -5,21 +5,23 @@
 // (continueFrom, with fork / forkText / forkBefore: Gerdr's fork dialog, which may fork a running conversation or fork from a reply, ending there). Here it becomes a task whose worker starts with the panel's tools and rules, sends nothing, and
 // waits for the person's first message.
 
-import { add, drop, start, BLANK_TITLE } from "./tasks";
+import { add, drop, start, blankTitle } from "./tasks";
+import { L, setLang } from "./_i18n";
 
 /** { cwd, agent?, mode?, continueFrom?, fork?, forkText?, forkBefore? } → { task, session }: the worker Code shows. */
 export async function run(input: { cwd: string; agent?: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }, ctx: Ctx) {
+  setLang(ctx);
   const cwd = String(input?.cwd ?? "").trim();
-  if (!cwd) throw new Error("要给目录（cwd）");
+  if (!cwd) throw new Error(L("要给目录（cwd）", "A folder (cwd) is needed"));
   const agent = input?.agent || undefined;
   const from = input?.continueFrom ? ctx.sessions.get(input.continueFrom) : undefined;
-  if (input?.continueFrom && !from) throw new Error("要分出来的那个对话不在了");
+  if (input?.continueFrom && !from) throw new Error(L("要分出来的那个对话不在了", "The conversation to branch from is gone"));
   const was = String(from?.title ?? "").trim();
   // A fresh one is named by Gerdr's auto title of the first message (autoTitle); a fork after the one it came from
   const t = await add(
     (from
-      ? { title: `${was || "对话"}（分支）`, prompt: `从对话「${was || input.continueFrom}」分出来的：之前的内容都在上面，接下来做什么看你的下一条消息。` }
-      : { title: BLANK_TITLE, autoTitle: true, blank: true, prompt: "你自己新开的对话：要做什么看你的第一条消息。" }) as any,
+      ? { title: L("{t}（分支）", "{t} (branch)", { t: was || L("对话", "Conversation") }), prompt: `从对话「${was || input.continueFrom}」分出来的：之前的内容都在上面，接下来做什么看你的下一条消息。` }
+      : { title: blankTitle(), autoTitle: true, blank: true, prompt: "你自己新开的对话：要做什么看你的第一条消息。" }) as any,
     ctx,
   );
   try {

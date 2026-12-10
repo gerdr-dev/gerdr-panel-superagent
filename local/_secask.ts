@@ -8,6 +8,7 @@ import { isChat } from "./_chats";
 import { findAsk, load as loadBoard, noteIgnored, noticeAgent, optionTexts, type Store } from "./_store";
 import { logDone, NOTE, opens } from "./_letgo";
 import { skillFile } from "./_user";
+import { L } from "./_i18n";
 
 const SHOWN = "这个问题已经作为卡片显示在你的对话里，用户能直接在卡片上答，任务列表里「秘书」那一行也会亮着「等你」计数：回复里不要再把问题、选项写一遍，一句话说为什么要问就够了。";
 
@@ -64,7 +65,7 @@ export function secAsk(input: any, ctx: Ctx) {
     x.asks ??= [];
     for (const id of replaced) {
       const old = x.asks.find((y) => y.id === id && y.status === "open");
-      if (old) Object.assign(old, { status: "dropped", reason: "换成了新的问题", doneAt: Date.now() });
+      if (old) Object.assign(old, { status: "dropped", reason: L("换成了新的问题", "Replaced by a new question"), doneAt: Date.now() });
     }
     const n = x.nextAsk ?? 1;
     // Messages waiting on a replaced question wait on this one (decide's wait links them by id)
@@ -95,7 +96,7 @@ export function secAsk(input: any, ctx: Ctx) {
       ? { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: a.options, multi: a.multi, other: true }
       : kind === "value"
         ? { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [], other: true }
-        : { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: ["做完了"], other: false };
+        : { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [L("做完了", "Done")], other: false };
   return {
     id: a.id,
     title: a.title,
@@ -105,7 +106,7 @@ export function secAsk(input: any, ctx: Ctx) {
       ref: a.id,
       project,
       // 等你, as a worker's cards say (local/board.ts): whose it is, the conversation it's in says
-      kicker: "等你",
+      kicker: L("等你", "Needs you"),
       title: a.title,
       body: a.steps || undefined,
       tone: kind === "none" ? "warn" : "info",
@@ -117,20 +118,20 @@ export function secAsk(input: any, ctx: Ctx) {
 /** cancel_human from the secretary's conversation: { id, reason }. */
 export function secCancel(input: { id: string; reason: string }, ctx: Ctx) {
   const id = String(input?.id ?? "").split("#")[0];
-  const reason = String(input?.reason ?? "").trim() || "撤回";
+  const reason = String(input?.reason ?? "").trim() || L("撤回", "Taken back");
   const a = updateState(ctx, (x) => {
     const a = findSec(x.asks, id);
     if (a.status === "done") throw new Error(`${id} 用户已经答了：${a.answer ?? "做完了"}`);
     if (a.status === "open") Object.assign(a, { status: "dropped", reason, doneAt: Date.now() });
     return a;
   });
-  return { id: a.id, status: "dropped", gerdrCard: { type: "task-taken-back", ref: `${a.id}:taken-back`, title: `撤回了「${a.title}」`, body: reason, tone: "info" } };
+  return { id: a.id, status: "dropped", gerdrCard: { type: "task-taken-back", ref: `${a.id}:taken-back`, title: L("撤回了「{t}」", "Took back \"{t}\"", { t: a.title }), body: reason, tone: "info" } };
 }
 
 /** Where one stands, the shape cards.tsx TaskStep reads (as _cardstate.ts askState). */
 export function secAskState(a: SecAsk | undefined) {
   if (!a) return { status: "missing" };
-  return { status: a.status === "open" ? "todo" : a.status, title: a.title, handedBack: a.answer, kind: a.kind, reason: a.closedByUser ? "你忽略了" : a.reason };
+  return { status: a.status === "open" ? "todo" : a.status, title: a.title, handedBack: a.answer, kind: a.kind, reason: a.closedByUser ? L("你忽略了", "You ignored it") : a.reason };
 }
 
 export function secStatus(id: string, ctx: Ctx) {
@@ -153,9 +154,9 @@ export async function answerSec(input: { id: string; value?: string }, ctx: Ctx)
   const value = String(input?.value ?? "").trim();
   const a = updateState(ctx, (x) => {
     const a = findSec(x.asks, String(input?.id ?? ""));
-    if (a.status === "done") throw new Error(`已经答了：${a.answer ?? "做完了"}`);
-    if (a.status === "dropped") throw new Error(`「${a.title}」已经${a.closedByUser ? "忽略" : "撤回"}了`);
-    if (a.kind !== "none" && !value) throw new Error(a.kind === "choice" ? "选一个，或者写下你的决定" : `写下${a.label || "你的回答"}`);
+    if (a.status === "done") throw new Error(L("已经答了：", "Already answered: ") + (a.answer ?? L("做完了", "Done")));
+    if (a.status === "dropped") throw new Error(a.closedByUser ? L("「{t}」已经忽略了", "\"{t}\" was ignored", { t: a.title }) : L("「{t}」已经撤回了", "\"{t}\" was taken back", { t: a.title }));
+    if (a.kind !== "none" && !value) throw new Error(a.kind === "choice" ? L("选一个，或者写下你的决定", "Pick one, or write your decision") : L("写下{x}", "Write {x}", { x: a.label || L("你的回答", "your answer") }));
     Object.assign(a, { status: "done", answer: value || undefined, doneAt: Date.now() });
     return a;
   });
@@ -173,7 +174,7 @@ export async function answerSec(input: { id: string; value?: string }, ctx: Ctx)
 export function closeSec(input: { id: string }, ctx: Ctx) {
   const { session, ask, waiting } = updateState(ctx, (x) => {
     const a = findSec(x.asks, String(input?.id ?? ""));
-    if (a.status !== "open") throw new Error(`「${a.title}」已经不在等你了`);
+    if (a.status !== "open") throw new Error(L("「{t}」已经不在等你了", "\"{t}\" no longer waits for you", { t: a.title }));
     const waiting = (x.items ?? []).filter((y) => y.state === "waiting" && y.ask === a.id).map((y) => y.id);
     Object.assign(a, { status: "dropped", closedByUser: true, told: true, doneAt: Date.now() });
     return { session: a.session ?? x.main, ask: a, waiting };

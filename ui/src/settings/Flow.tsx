@@ -7,6 +7,7 @@ import { run } from "../lib/gerdr";
 import { isSubmitEnter } from "../lib/utils";
 import { SaveBar } from "../components/SaveBar";
 import { useUnsaved } from "../components/unsaved";
+import { L } from "../lib/i18n";
 
 // 流程: the user's skills (skills/<name>/SKILL.md + references/). Prose in their own words, which Gerdr gives the panel
 // agent and every session the panel starts as a skill (they read what they need). Only prose: values the code acts
@@ -105,23 +106,24 @@ export default function FlowPage() {
     <div className="mx-auto max-w-6xl space-y-4 p-6 max-md:p-3">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">流程</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">{L("流程", "Workflow")}</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            秘书和它派出去的 worker 读的 skill：面板自带的默认做法，按你的习惯改，也可以加你自己的 skill。改动和你加的只存在你这里，不会随面板分享出去
-            （实心点是你改过的，圈是只有你有的；改过的能「对比默认」看哪些是你的）。
-            代码照着做的值（用哪个模型、有哪些工作目录、MR 自动合不合）在「设置」里，不写在这里。
+            {L(
+              "秘书和它派出去的 worker 读的 skill：面板自带的默认做法，按你的习惯改，也可以加你自己的 skill。改动和你加的只存在你这里，不会随面板分享出去（实心点是你改过的，圈是只有你有的；改过的能「对比默认」看哪些是你的）。代码照着做的值（用哪个模型、有哪些工作目录、MR 自动合不合）在「设置」里，不写在这里。",
+              "The skills the secretary and its workers read: the panel's default way of working, to change to how you work, and skills of your own. Your changes and additions stay with you and aren't shared with the panel (a filled dot: changed by you; a ring: only you have it; \"Compare with default\" shows what's yours in a changed one). Values the code follows (which model, which working folders, whether MRs merge by themselves) are in Settings, not here.",
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {base !== undefined && (
-            <Button variant={compare ? "default" : "outline"} title="和面板自带的默认内容比：绿的是你加的，划掉的是你删的" onClick={() => setCompare((c) => !c)}>
+            <Button variant={compare ? "default" : "outline"} title={L("和面板自带的默认内容比：绿的是你加的，划掉的是你删的", "Compare with the panel's default: green is what you added, struck through what you removed")} onClick={() => setCompare((c) => !c)}>
               <GitCompare className="size-3.5" />
-              对比默认
+              {L("对比默认", "Compare with default")}
             </Button>
           )}
           {!dirty && files?.find((f) => f.name === name)?.changed && (
-            <Button variant="outline" disabled={busy} title="这份你改过：去掉你的修改，用面板自带的默认内容" onClick={reset}>
-              恢复默认
+            <Button variant="outline" disabled={busy} title={L("这份你改过：去掉你的修改，用面板自带的默认内容", "You changed this one: drop your changes and use the panel's default")} onClick={reset}>
+              {L("恢复默认", "Restore default")}
             </Button>
           )}
         </div>
@@ -138,9 +140,9 @@ export default function FlowPage() {
                 .map((f) => (
                   <button key={f.name} onClick={() => open(f.name)} className={clsx("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent", f.name === name && "bg-accent font-medium")}>
                     <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{f.index ? "索引（SKILL.md）" : f.name.split("/").pop()!.replace(/\.md$/, "")}</span>
-                    {f.changed && <span className="size-1.5 shrink-0 rounded-full bg-brand" title="你改过（只在你这里）" />}
-                    {f.own && <span className="size-1.5 shrink-0 rounded-full border border-brand" title="只有你有（你加的）" />}
+                    <span className="min-w-0 flex-1 truncate">{f.index ? L("索引（SKILL.md）", "Index (SKILL.md)") : f.name.split("/").pop()!.replace(/\.md$/, "")}</span>
+                    {f.changed && <span className="size-1.5 shrink-0 rounded-full bg-brand" title={L("你改过（只在你这里）", "Changed by you (only here)")} />}
+                    {f.own && <span className="size-1.5 shrink-0 rounded-full border border-brand" title={L("只有你有（你加的）", "Only you have it (you added it)")} />}
                   </button>
                 ))}
               <NewRef skill={skill} onCreate={async (n, when) => { const r = await run<{ name: string }>("playbooks.addReference", { skill, name: n, when }); await loadList(); await open(r.name); }} />
@@ -175,7 +177,7 @@ function NewRef({ skill, onCreate }: { skill: string; onCreate: (name: string, w
     return (
       <button onClick={() => setOpen(true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-accent">
         <Plus className="size-3.5" />
-        新参考
+        {L("新参考", "New reference")}
       </button>
     );
   const go = async () => {
@@ -190,15 +192,15 @@ function NewRef({ skill, onCreate }: { skill: string; onCreate: (name: string, w
   };
   return (
     <div className="space-y-1.5 rounded-md border p-2">
-      <input autoFocus className={input} placeholder="名字（比如 weekly）" value={n} onChange={(e) => setN(e.target.value)} />
-      <input className={input} placeholder="什么时候看（写进索引）" value={when} onChange={(e) => setWhen(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && n.trim() && go()} />
+      <input autoFocus className={input} placeholder={L("名字（比如 weekly）", "Name (e.g. weekly)")} value={n} onChange={(e) => setN(e.target.value)} />
+      <input className={input} placeholder={L("什么时候看（写进索引）", "When to read it (goes into the index)")} value={when} onChange={(e) => setWhen(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && n.trim() && go()} />
       {err && <p className="text-[11px] text-bad">{err}</p>}
       <div className="flex justify-end gap-1">
         <Button variant="ghost" onClick={() => setOpen(false)}>
-          取消
+          {L("取消", "Cancel")}
         </Button>
         <Button disabled={!n.trim()} onClick={go}>
-          加
+          {L("加", "Add")}
         </Button>
       </div>
     </div>
@@ -228,7 +230,7 @@ function DiffView({ base, text }: { base: string; text: string }) {
       for (let k = i; k < i + head; k++) out.push(<DiffRow key={k} row={rows[k]} />);
       out.push(
         <div key={`f${i}`} className="px-3 py-0.5 text-[11px] text-muted-foreground/70">
-          … {j - i - head - tail} 行没改 …
+          {L("… {n} 行没改 …", "… {n} unchanged lines …", { n: j - i - head - tail })}
         </div>,
       );
       for (let k = j - tail; k < j; k++) out.push(<DiffRow key={k} row={rows[k]} />);
@@ -238,7 +240,7 @@ function DiffView({ base, text }: { base: string; text: string }) {
   const same = rows.every((r) => r.op === "=");
   return (
     <div className="h-[70vh] overflow-auto rounded-lg border bg-card py-2 text-[13px] leading-6 max-md:h-[50vh]">
-      {same ? <p className="px-3 text-muted-foreground">和默认的一样：没有你的改动。可以「恢复默认」去掉这份副本。</p> : out}
+      {same ? <p className="px-3 text-muted-foreground">{L("和默认的一样：没有你的改动。可以「恢复默认」去掉这份副本。", "Same as the default: no changes of yours. \"Restore default\" removes this copy.")}</p> : out}
     </div>
   );
 }
@@ -282,7 +284,7 @@ function NewSkill({ onCreate }: { onCreate: (name: string, description: string) 
     return (
       <button onClick={() => setOpen(true)} className="flex w-full items-center gap-2 rounded-md border-t px-2 pb-1.5 pt-2.5 text-left text-[12px] text-muted-foreground hover:bg-accent">
         <Plus className="size-3.5" />
-        新 skill
+        {L("新 skill", "New skill")}
       </button>
     );
   const go = async () => {
@@ -297,15 +299,15 @@ function NewSkill({ onCreate }: { onCreate: (name: string, description: string) 
   };
   return (
     <div className="space-y-1.5 rounded-md border p-2">
-      <input autoFocus className={input} placeholder="名字（比如 weekly-report）" value={n} onChange={(e) => setN(e.target.value)} />
-      <input className={input} placeholder="什么时候该读它（agent 照这句决定读不读）" value={desc} onChange={(e) => setDesc(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && n.trim() && go()} />
+      <input autoFocus className={input} placeholder={L("名字（比如 weekly-report）", "Name (e.g. weekly-report)")} value={n} onChange={(e) => setN(e.target.value)} />
+      <input className={input} placeholder={L("什么时候该读它（agent 照这句决定读不读）", "When to read it (agents decide from this line)")} value={desc} onChange={(e) => setDesc(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && n.trim() && go()} />
       {err && <p className="text-[11px] text-bad">{err}</p>}
       <div className="flex justify-end gap-1">
         <Button variant="ghost" onClick={() => setOpen(false)}>
-          取消
+          {L("取消", "Cancel")}
         </Button>
         <Button disabled={!n.trim()} onClick={go}>
-          加
+          {L("加", "Add")}
         </Button>
       </div>
     </div>

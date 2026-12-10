@@ -16,6 +16,7 @@ import { diff, FILE, stored, workflow } from "./_config";
 import { normalize } from "../ui/src/lib/settings";
 import { DATA } from "./_user";
 import { writeChatSystem } from "./_main";
+import { L } from "./_i18n";
 
 const STATE = `${DATA}/chats.json`;
 /** Quiet this long, the sidebar's call starts a new chat rather than carry on the last one. */
@@ -160,11 +161,11 @@ export async function freshChat(ctx: Ctx): Promise<string> {
  */
 export async function switchChat(ctx: Ctx, id: string, agent: string): Promise<string> {
   const c = read(ctx).s.chats?.find((x) => x.id === id);
-  if (!c || c.closedAt) throw new Error("不是这个项目秘书开着的聊天会话");
+  if (!c || c.closedAt) throw new Error(L("不是这个项目秘书开着的聊天会话", "Not an open chat of this project's secretary"));
   const from = ctx.sessions.get(id);
-  if (!from) throw new Error("找不到这条聊天会话");
-  if (!agent || agent === from.agent) throw new Error("请选择另一个 agent");
-  if (from.status === "running" || from.status === "waiting") throw new Error("请先等它这一轮说完，再更换 agent");
+  if (!from) throw new Error(L("找不到这条聊天会话", "This chat isn't there"));
+  if (!agent || agent === from.agent) throw new Error(L("请选择另一个 agent", "Pick another agent"));
+  if (from.status === "running" || from.status === "waiting") throw new Error(L("请先等它这一轮说完，再更换 agent", "Wait for it to finish this turn before switching agents"));
   const cur = workflow(ctx).chat;
   const st = stored(ctx);
   if (cur.agent !== agent && !st.broken) {
@@ -189,7 +190,7 @@ export async function closeChat(ctx: Ctx, id: string) {
     if (c) c.closedAt = Date.now();
     return !!c;
   });
-  if (!ok) throw new Error("不是这个项目秘书的聊天会话");
+  if (!ok) throw new Error(L("不是这个项目秘书的聊天会话", "Not a chat of this project's secretary"));
   await ctx.sessions.close(id).catch(() => {});
 }
 
@@ -225,7 +226,7 @@ export async function syncChats(ctx: Ctx): Promise<{ home: string; wrote: boolea
   const r = await ctx
     .exec("gerdr", ["addon", "config", ADDON, `homeSession=${home}`, "--project", projectOf(ctx)], { timeout: 20_000 })
     .catch((e: any) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }) as ExecResult);
-  const error = r.code === 0 ? undefined : (r.stderr || r.stdout || "gerdr addon config 失败").trim().slice(0, 300);
+  const error = r.code === 0 ? undefined : (r.stderr || r.stdout || L("gerdr addon config 失败", "gerdr addon config failed")).trim().slice(0, 300);
   if (error) ctx.log(`没能更新 ${ADDON} 的设置：${error}`);
   update(ctx, (x) => Object.assign(x, { home, error }));
   return { home, wrote: !error, error };

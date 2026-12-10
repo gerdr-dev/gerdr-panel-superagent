@@ -5,6 +5,7 @@ import { Button } from "./Button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { AttachmentBar, useAttach, type Attachment } from "./Attachments";
 import { isSubmitEnter } from "../lib/utils";
+import { L } from "../lib/i18n";
 
 // The 新任务 box on its own, so a panel built on this one copies this file as it is instead of rewriting the box:
 // the dialog's frame, and the text with its images and files (paste, drop, pick) and @ agents. What a panel asks
@@ -26,7 +27,7 @@ export function TaskDialog({ title, onClose, busy, err, children }: { title: str
       >
         <div className="flex items-center justify-between">
           <DialogTitle className="text-[15px] font-medium">{title}</DialogTitle>
-          <Button variant="ghost" size="icon" aria-label="关闭" onClick={onClose}>
+          <Button variant="ghost" size="icon" aria-label={L("关闭", "Close")} onClick={onClose}>
             <X className="size-4" />
           </Button>
         </div>

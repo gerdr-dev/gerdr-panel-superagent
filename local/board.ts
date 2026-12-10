@@ -15,6 +15,7 @@ import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
 import { agentText, confirmFor, logDone, NOTE, opens, policyFor } from "./_letgo";
 import { newFrom } from "./tasks";
+import { L, setLang } from "./_i18n";
 
 const STEP = {
   type: "object",
@@ -160,6 +161,7 @@ export const tools = {
  * isn't a task's worker (a helper a worker started).
  */
 export function instructions(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const who = ctx.caller.session;
   const t = who && load(ctx).store.tasks.find((x) => x.session === who || x.sessions?.includes(who));
   if (!t) return "";
@@ -210,6 +212,7 @@ export function instructions(input: unknown, ctx: Ctx) {
 
 /** The task whose worker is the calling conversation. */
 export function mine(s: Store, ctx: Ctx): Task {
+  setLang(ctx);
   const who = ctx.caller.session;
   const t = who && s.tasks.find((x) => x.session === who || x.sessions?.includes(who));
   if (!t) throw new Error("这个对话不是任务面板上任何任务的 worker（只有任务面板派出去的会话能用这些工具）");
@@ -217,6 +220,7 @@ export function mine(s: Store, ctx: Ctx): Task {
 }
 
 export async function closeSessions(ctx: Ctx, ids: string[]) {
+  setLang(ctx);
   for (const id of ids) if ((ctx.sessions as any).close) await (ctx.sessions as any).close(id).catch(() => {});
 }
 
@@ -224,7 +228,7 @@ export async function closeSessions(ctx: Ctx, ids: string[]) {
 function addAsk(s: Store, t: Task, h: any): Ask {
   if (h.handBack?.kind === "choice" || h.handBack?.kind === "value") {
     return newQuestionAsk(s, t, [{
-      title: String(h.title || "要你决定"),
+      title: String(h.title || L("要你决定", "For you to decide")),
       kind: h.handBack.kind,
       options: h.handBack.kind === "choice" ? h.handBack.options : undefined,
       multi: h.handBack.kind === "choice" ? h.handBack.multi : undefined,
@@ -234,7 +238,7 @@ function addAsk(s: Store, t: Task, h: any): Ask {
   }
   return newAsk(s, t, {
     expiresAt: Number(h.expires) > 0 ? Date.now() + Number(h.expires) * 60_000 : undefined,
-    title: String(h.title || "人工步骤"),
+    title: String(h.title || L("人工步骤", "A step for you")),
     steps: h.steps ? String(h.steps) : undefined,
     handBack: h.handBack?.kind ? { kind: h.handBack.kind, name: h.handBack.name, label: h.handBack.label, options: h.handBack.options, multi: h.handBack.multi } : { kind: "none" },
     verify: h.verify ? String(h.verify) : undefined,
@@ -246,7 +250,7 @@ function addAsk(s: Store, t: Task, h: any): Ask {
 function newQuestionAsk(s: Store, t: Task, questions: Omit<Question, "id" | "at">[]): Ask {
   const at = Date.now();
   return newAsk(s, t, {
-    title: questions.length === 1 ? questions[0].title : `${t.title}：${questions.length} 个问题要你定`,
+    title: questions.length === 1 ? questions[0].title : L("{t}：{n} 个问题要你定", "{t}: {n} questions for you to decide", { t: t.title, n: questions.length }),
     handBack: { kind: "questions" },
     questions: questions.map((q, i) => ({ ...q, id: String(i + 1), at })),
     urgent: false,
@@ -257,6 +261,7 @@ function newQuestionAsk(s: Store, t: Task, questions: Omit<Question, "id" | "at"
 const SHOWN = "这一项已经作为卡片显示在这个对话里，内容和你写的一样，用户能直接在卡片上答：回复里不要再把问题、步骤写一遍，一句话说为什么要问就够了。";
 
 export function ask_human(input: any, ctx: Ctx) {
+  setLang(ctx);
   // The secretary has no task: its questions are its own (_secask.ts), counted on the 秘书 button
   // …and its chat conversations (_chats.ts): the same secretary
   input = askInput(input, Object.keys(STEP.properties));
@@ -267,21 +272,21 @@ export function ask_human(input: any, ctx: Ctx) {
     const t = mine(s, ctx);
     // What this one replaces goes first: a question changed since is asked anew, not left beside the old one
     const replaced = (Array.isArray(input.replaces) ? input.replaces : input.replaces ? [input.replaces] : []).map(String);
-    for (const id of replaced) takeBack(s, t, id, "换成了新的问题");
+    for (const id of replaced) takeBack(s, t, id, L("换成了新的问题", "Replaced by a new question"));
     input = { ...input, replaces: undefined };
     if (input.split) return askSeveral(s, t, input.split, ctx);
     input = { ...input, options: optionTexts(input.options) };
     const decision = input.options.length > 0;
     // Let it go (decide): the worker's own pick stands and is recorded; nobody is asked
     if (decision && opens(ctx, "decide", t.repo)) return decideAlone(s, t, input, ctx);
-    const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options, multi: input.multi === true || undefined, label: "你的决定" } } : input;
+    const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options, multi: input.multi === true || undefined, label: L("你的决定", "Your decision") } } : input;
     const reviewed = t.status === "review";
     const h = addAsk(s, t, human);
     // Asked right after reporting a result to look at: the result wasn't the end, the choice is. Its feed line stops
     // saying "等你看" (t52, 2026-11-05)
     const root = reqOf(s, t);
     const last = root?.activity?.[root.activity.length - 1];
-    if (reviewed && last?.kind === "review" && last.by === t.id) Object.assign(last, { kind: "progress", text: last.text.replace(/^有结论了，等你看：?/, "") || "有结论了" });
+    if (reviewed && last?.kind === "review" && last.by === t.id) Object.assign(last, { kind: "progress", text: last.text.replace(/^有结论了，等你看：?/, "") || L("有结论了", "Has a result") });
     Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
     if (h.questions) {
       const gerdrCard = questionCard(h, ctx, h.questions[0]);
@@ -289,8 +294,8 @@ export function ask_human(input: any, ctx: Ctx) {
     }
     if (decision) h.urgent = false; // a decision can wait: no warning mark, it just sits under 等你
     // gerdrCard: Gerdr draws this result as a card in the chat, so the user sees the step where they are too
-    const back = h.handBack.kind === "secret" ? `\n\n做完要交回：密钥「${h.handBack.label || h.handBack.name}」（点对话标题栏上的「等你」里这一项存，不经过对话）` : h.handBack.kind === "value" ? `\n\n做完要交回：${h.handBack.label || "一个值"}` : "";
-    const left = h.expiresAt ? `（${Math.round((h.expiresAt - Date.now()) / 60000)} 分钟内有效）` : "";
+    const back = h.handBack.kind === "secret" ? "\n\n" + L("做完要交回：密钥「{k}」（点对话标题栏上的「等你」里这一项存，不经过对话）", "Hand back when done: the key \"{k}\" (saved from this item under \"Needs you\" in the chat's title bar, never through the chat)", { k: h.handBack.label || h.handBack.name || "" }) : h.handBack.kind === "value" ? "\n\n" + L("做完要交回：", "Hand back when done: ") + (h.handBack.label || L("一个值", "a value")) : "";
+    const left = h.expiresAt ? L("（{m} 分钟内有效）", " (valid for {m} min)", { m: Math.round((h.expiresAt - Date.now()) / 60000) }) : "";
     return {
       id: h.id,
       title: h.title,
@@ -306,7 +311,7 @@ export function ask_human(input: any, ctx: Ctx) {
             // One word on every card that needs the person, 等你 (2026-11-24): it was 等你决定 / 要你给 / 要你做 by the kind
             // of thing asked, which the title and the controls under it already say, plus 「不急，之后在任务面板上选也行」
             // on every card, which was noise
-            kicker: `等你`,
+            kicker: L("等你", "Needs you"),
             title: h.title,
             body: h.steps || undefined,
             tone: "info",
@@ -316,16 +321,16 @@ export function ask_human(input: any, ctx: Ctx) {
             type: "task-step",
             ref: h.id,
             project: ctx.workspace.project,
-            kicker: `等你${left}`,
+            kicker: L("等你", "Needs you") + left,
             title: h.title,
-            body: `${h.steps ?? ""}${back}${h.handBack.kind === "secret" ? `\n\n做完点对话标题栏上的「等你」里这一项，在弹出的框里存密钥。` : ""}`,
+            body: `${h.steps ?? ""}${back}${h.handBack.kind === "secret" ? "\n\n" + L("做完点对话标题栏上的「等你」里这一项，在弹出的框里存密钥。", "When done, click this item under \"Needs you\" in the chat's title bar and save the key in the box that opens.") : ""}`,
             tone: "warn",
             choose:
               h.handBack.kind === "secret"
                 ? undefined
                 : h.handBack.kind === "value"
                   ? { project: ctx.workspace.project, fn: "tasks.complete", input: { id: h.id }, field: "value", options: [], other: true }
-                  : { project: ctx.workspace.project, fn: "tasks.complete", input: { id: h.id }, field: "value", options: ["做完了"], other: false },
+                  : { project: ctx.workspace.project, fn: "tasks.complete", input: { id: h.id }, field: "value", options: [L("做完了", "Done")], other: false },
           },
     };
   });
@@ -349,18 +354,19 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     };
   const why = String(input.why ?? "").trim() || undefined;
   t.decided = [...(t.decided ?? []), { title, options, pick, why, at: Date.now() }];
-  note(t, `按策略替用户定了「${title}」：${pick}${why ? `（${why}）` : ""}`);
-  activity(s, t, { kind: "progress", by: t.id, text: `按策略替你定了「${title}」：${pick}${why ? `（${why}）` : ""}` });
+  note(t, L("按策略替用户定了「{t}」：", "Decided \"{t}\" for the user by policy: ", { t: title }) + pick + (why ? L("（{w}）", " ({w})", { w: why }) : ""));
+  activity(s, t, { kind: "progress", by: t.id, text: L("按策略替你定了「{t}」：", "Decided \"{t}\" for you by policy: ", { t: title }) + pick + (why ? L("（{w}）", " ({w})", { w: why }) : "") });
   t.updatedAt = Date.now();
   logDone(ctx, { kind: "decided", task: t.id, text: `${title}：${pick}` });
   return {
     asked: false,
     note: "记下了，用户回来会看到。照你选的接着做；回复里一句话带过就行。",
-    gerdrCard: eventCard(ctx, t.id, "decided", `${title}：${pick}`, { body: [why, `可选的：${options.join(" / ")}`].filter(Boolean).join("\n") }),
+    gerdrCard: eventCard(ctx, t.id, "decided", `${title}：${pick}`, { body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
   };
 }
 
 export function cancel_human(input: { id: string; reason: string }, ctx: Ctx) {
+  setLang(ctx);
   if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secCancel(input, ctx);
   return update(ctx, (s) => takeBack(s, mine(s, ctx), String(input.id), input.reason));
 }
@@ -374,9 +380,9 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
     const q = h.questions.find((x) => x.id === qid);
     if (!q) throw new Error(`${h.id} 没有第 ${qid} 个问题`);
     if (q.answer != null) throw new Error(`${id} 用户已经答了：${q.answer}`);
-    q.dropped = reason || "撤回";
-    note(t, `worker 撤回了「${q.title}」：${reason}`);
-    activity(s, t, { kind: "join", by: t.id, text: `撤回了要你决定的「${q.title}」${reason ? `：${reason}` : ""}` });
+    q.dropped = reason || L("撤回", "Taken back");
+    note(t, L("worker 撤回了「{t}」：", "The worker took back \"{t}\": ", { t: q.title }) + reason);
+    activity(s, t, { kind: "join", by: t.id, text: L("撤回了要你决定的「{t}」", "Took back \"{t}\" it asked you to decide", { t: q.title }) + (reason ? L("：", ": ") + reason : "") });
     const left = h.questions.filter((x) => !x.dropped);
     if (!left.length) Object.assign(h, { status: "dropped", doneAt: Date.now() });
     h.updatedAt = Date.now();
@@ -387,7 +393,7 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
       const sum = left.map((x) => `${x.title}：${x.answer}`).join("；");
       Object.assign(h, { status: "done", handedBack: sum, doneAt: Date.now() });
       for (const x of left) x.sent = true;
-      activity(s, t, { kind: "user", by: t.id, of: h.id, text: `你答了 ${left.length} 个问题：${sum}` });
+      activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你答了 {n} 个问题：", "You answered {n} questions: ", { n: left.length }) + sum });
     }
     return {
       id,
@@ -399,10 +405,10 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
   }
   if (h.status === "done") throw new Error(`${h.id} 用户已经做完了${h.handedBack ? `（交回：${h.handedBack}）` : ""}`);
   if (h.status !== "dropped") {
-    note(t, `worker 撤回了「${h.title}」：${reason}`);
+    note(t, L("worker 撤回了「{t}」：", "The worker took back \"{t}\": ", { t: h.title }) + reason);
     Object.assign(h, { status: "dropped", doneAt: Date.now(), updatedAt: Date.now(), dropReason: reason });
     // Said in the feed: the item leaving 等你 with no word was all the user saw (t55, 2026-11-05)
-    activity(s, t, { kind: "join", by: t.id, text: `撤回了要你做的「${h.title}」${reason ? `：${reason}` : ""}` });
+    activity(s, t, { kind: "join", by: t.id, text: L("撤回了要你做的「{t}」", "Took back \"{t}\" it asked you to do", { t: h.title }) + (reason ? L("：", ": ") + reason : "") });
   }
   return { id: h.id, status: "dropped", gerdrCard: takenBack(h.id, h.title, reason) };
 }
@@ -412,7 +418,7 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
  * shaped like a new ask — it read as one more thing to do, next to the ask's own card already saying 已撤回.
  */
 function takenBack(id: string, title: string, reason: string) {
-  return { type: "task-taken-back", ref: `${id}:taken-back`, title: `撤回了「${title}」`, body: reason || undefined, tone: "info" };
+  return { type: "task-taken-back", ref: `${id}:taken-back`, title: L("撤回了「{t}」", "Took back \"{t}\"", { t: title }), body: reason || undefined, tone: "info" };
 }
 
 /** What t still asks the user, each with when it was asked: whole steps (a5) and open questions (a5#2). */
@@ -442,6 +448,7 @@ export function staleAsks(s: Store, t: Task) {
 }
 
 export function my_task(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const { store } = load(ctx);
   const t = mine(store, ctx);
   const humans = t.asks ?? [];
@@ -501,12 +508,14 @@ function briefOf(t: Task) {
 }
 
 export async function new_task(input: { prompt: string; title?: string; repo?: string; agent?: string; model?: string; effort?: string }, ctx: Ctx) {
+  setLang(ctx);
   const t = mine(load(ctx).store, ctx);
   const n = await newFrom({ ...input, id: t.id }, ctx);
   return { task: n.id, title: n.title, session: n.session, note: `${n.id} 已经派出去了。在回复里告诉用户是哪个任务，不用等它。` };
 }
 
 export async function hand_back(input: { event: string; reason: string }, ctx: Ctx) {
+  setLang(ctx);
   const { store } = load(ctx);
   const t = mine(store, ctx);
   if (!input?.reason?.trim()) throw new Error("写一句为什么不是这个任务的事");
@@ -525,7 +534,7 @@ function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown;
   const h = newQuestionAsk(s, t, list.map((q) => {
     const options = optionTexts(q.options);
     return options.length
-      ? { title: q.title, steps: q.steps, kind: "choice", options, multi: q.multi === true || undefined, label: "你的决定" }
+      ? { title: q.title, steps: q.steps, kind: "choice", options, multi: q.multi === true || undefined, label: L("你的决定", "Your decision") }
       : { title: q.title, steps: q.steps, kind: "value", label: q.label };
   }));
   Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
@@ -543,9 +552,9 @@ function questionCard(h: Ask, ctx: Ctx, q: Question) {
     type: "task-step",
     ref: `${h.id}#${q.id}`,
     project: ctx.workspace.project,
-    kicker: "等你",
+    kicker: L("等你", "Needs you"),
     title: q.title,
-    body: [q.steps, q.kind === "value" && q.label ? `要交回：${q.label}` : ""].filter(Boolean).join("\n\n") || undefined,
+    body: [q.steps, q.kind === "value" && q.label ? L("要交回：", "To hand back: ") + q.label : ""].filter(Boolean).join("\n\n") || undefined,
     tone: "info",
     choose: { project: ctx.workspace.project, fn: "tasks.answerQuestion", input: { id: h.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true },
   };
@@ -556,6 +565,7 @@ function questionCard(h: Ask, ctx: Ctx, q: Question) {
  * task for the user to send with 回复并交付 — only a person delivers.
  */
 export async function reply_requester(input: { text: string; deliver?: boolean }, ctx: Ctx) {
+  setLang(ctx);
   const t = mine(load(ctx).store, ctx);
   if (!t.assigned || !t.origin?.reply) throw new Error(`${t.id} 不是别人请用户做的任务：结论写在回复里就行`);
   const text = input.text?.trim();
@@ -587,6 +597,7 @@ export async function send_message(
   input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review" },
   ctx: Ctx,
 ) {
+  setLang(ctx);
   const t = mine(load(ctx).store, ctx);
   const text = input?.text?.trim();
   if (!text) throw new Error("text 不能为空");
@@ -613,7 +624,7 @@ export async function send_message(
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
   // Taken back first: whether this one goes at once or waits, the old draft must not be sent after it
   const replaced = input.replaces?.trim();
-  if (replaced) withdraw(ctx, t.id, replaced, "换成了新写的");
+  if (replaced) withdraw(ctx, t.id, replaced, L("换成了新写的", "Replaced by a new one"));
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
   const policySends = policy?.gates.includes("message");
@@ -625,7 +636,7 @@ export async function send_message(
     if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: `${where}：${text}` });
     update(ctx, (s) => {
       const x = find(s, t.id);
-      note(x, `发给了 ${where}：${text}`);
+      note(x, L("发给了 {w}：", "Sent to {w}: ", { w: where }) + text);
       x.updatedAt = Date.now();
     });
     return {
@@ -633,7 +644,7 @@ export async function send_message(
         `已发给 ${where}。不用在回复里再贴一遍，卡片上有。` +
         (!own && !to.followed ? `要等对方回话，wait_for 加一项 message，conversation 写 ${to.conversation}。` : ""),
       // Whom it was for heads the card, the words below it, then 已发送 and the time (the user, 2026-12-02), as a draft card the user sent
-      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: `发给 ${where}` }),
+      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: where }) }),
     };
   }
   const o = hold(ctx, t.id, text, msg, where);
@@ -707,6 +718,7 @@ function outsideTarget(ctx: Ctx, t: Task, c: string, name?: string, via?: string
 
 /** The worker takes back a draft of its own still waiting for the user (_outbox.ts withdraw). */
 export function drop_reply(input: { id: string; reason: string }, ctx: Ctx) {
+  setLang(ctx);
   const t = mine(load(ctx).store, ctx);
   const id = input?.id?.trim().replace(/^.*~/, "");
   const reason = input?.reason?.trim();

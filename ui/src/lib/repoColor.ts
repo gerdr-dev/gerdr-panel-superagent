@@ -1,17 +1,18 @@
+import { L } from "./i18n";
 // A colour per repository (设置 → 仓库): the person tells their projects apart at a glance in the list (the
 // repository's name on a task's row) and on the new-conversation page's folder buttons. Stored as the colour itself
 // (#rrggbb), a preset or one they picked: mid tones, readable as text on the dark theme and the light one.
 export const PRESETS: { name: string; hex: string }[] = [
-  { name: "红", hex: "#e5484d" },
-  { name: "橙", hex: "#f76b15" },
-  { name: "黄", hex: "#d4a017" },
-  { name: "绿", hex: "#30a46c" },
-  { name: "青", hex: "#12a594" },
-  { name: "蓝", hex: "#0090ff" },
-  { name: "靛", hex: "#6e56cf" },
-  { name: "紫", hex: "#ab4aba" },
-  { name: "粉", hex: "#e93d82" },
-  { name: "灰", hex: "#8b8d98" },
+  { name: L("红", "Red"), hex: "#e5484d" },
+  { name: L("橙", "Orange"), hex: "#f76b15" },
+  { name: L("黄", "Yellow"), hex: "#d4a017" },
+  { name: L("绿", "Green"), hex: "#30a46c" },
+  { name: L("青", "Teal"), hex: "#12a594" },
+  { name: L("蓝", "Blue"), hex: "#0090ff" },
+  { name: L("靛", "Indigo"), hex: "#6e56cf" },
+  { name: L("紫", "Purple"), hex: "#ab4aba" },
+  { name: L("粉", "Pink"), hex: "#e93d82" },
+  { name: L("灰", "Gray"), hex: "#8b8d98" },
 ];
 
 export const isColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);

@@ -165,7 +165,10 @@ export function nextChange(l: LetGo, at: Date): number | undefined {
   return undefined;
 }
 
-/** Each gate open / closed, in words for the page and the agents. */
+/**
+ * Each gate open / closed, in words for the page and the agents. Chinese: local/_letgo.ts imports this file too and
+ * writes it into agents' prompts, so it can't import the page's i18n (@gerdr/core); the page picks with gateText(lang).
+ */
 export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: string }> = {
   inbox: { label: "外面来的活", open: "直接派出去", closed: "放进待办等我过目" },
   unsure: { label: "秘书拿不准时", open: "按说明自己定", closed: "问我" },
@@ -173,11 +176,30 @@ export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: stri
   message: { label: "以我的名义发消息", open: "直接发", closed: "出待发送卡片，我点了才发" },
 };
 
-export const DAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+const GATE_TEXT_EN: typeof GATE_TEXT = {
+  inbox: { label: "Work from outside", open: "Dispatch it right away", closed: "Put it in To do for me to look at" },
+  unsure: { label: "When the secretary isn't sure", open: "Decide by the instructions", closed: "Ask me" },
+  decide: { label: "When a worker must decide", open: "Choose, noted as \"decided for you\"", closed: "Ask me" },
+  message: { label: "Messages sent as me", open: "Send directly", closed: "Show a card to send, sent when I click" },
+};
 
-/** One window in words: "工作日 19:00–09:00（次日）", "每天 全天". */
-export function windowText(w: Window): string {
+/** GATE_TEXT in the page's language (lib/i18n lang). */
+export const gateText = (lang: "zh" | "en") => (lang === "en" ? GATE_TEXT_EN : GATE_TEXT);
+
+export const DAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+const DAY_NAMES_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** DAY_NAMES in the page's language: a weekday's short name, Sunday first. */
+export const dayNames = (lang: "zh" | "en") => (lang === "en" ? DAY_NAMES_EN : DAY_NAMES);
+
+/** One window in words: "工作日 19:00–09:00（次日）", "每天 全天" (lang "en": "Weekdays 19:00–09:00 (next day)", "Every day, all day"). */
+export function windowText(w: Window, lang: "zh" | "en" = "zh"): string {
   const d = w.days.join();
+  if (lang === "en") {
+    const days = w.days.length === 7 ? "Every day" : d === "1,2,3,4,5" ? "Weekdays" : d === "0,6" ? "Weekends" : w.days.map((x) => DAY_NAMES_EN[x]).join(", ");
+    if (w.from === "00:00" && w.to === "24:00") return `${days}, all day`;
+    return `${days} ${w.from}–${w.to}${mins(w.to) < mins(w.from) ? " (next day)" : ""}`;
+  }
   const days = w.days.length === 7 ? "每天" : d === "1,2,3,4,5" ? "工作日" : d === "0,6" ? "周末" : `周${w.days.map((x) => DAY_NAMES[x]).join("、")}`;
   if (w.from === "00:00" && w.to === "24:00") return `${days} 全天`;
   return `${days} ${w.from}–${w.to}${mins(w.to) < mins(w.from) ? "（次日）" : ""}`;

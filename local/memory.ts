@@ -6,6 +6,7 @@ import { addLine, editMemory, GENERAL, MEMORY, memoryOf, MID, nameOf, pathOf, re
 import { load } from "./_store";
 import { skillFile } from "./_user";
 import { eventCard } from "./_cards";
+import { L, setLang } from "./_i18n";
 
 export const tools = {
   remember: {
@@ -60,6 +61,7 @@ function today() {
 }
 
 export function remember(input: { text?: string; repo?: string; replaces?: string }, ctx: Ctx) {
+  setLang(ctx);
   const text = (input?.text ?? "").replace(/\s+/g, " ").trim();
   const old = (input?.replaces ?? "").trim();
   if (!text && !old) throw new Error("text 是空的：写下要记的事");
@@ -69,7 +71,7 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
   const name = repo === "general" ? GENERAL : nameOf(repo);
   // A repository's notes are Gerdr's (local/_memory.ts): every session there gets them, not only this panel's workers
   const mem = memoryOf(ctx, name, repo === "general" ? undefined : repo);
-  const where = repo === "general" ? "记在所有仓库通用的记忆里" : `记在 ${nameOf(repo)} 的记忆里`;
+  const where = repo === "general" ? L("记在所有仓库通用的记忆里", "Kept in the memory for all repositories") : L("记在 {r} 的记忆里", "Kept in {r}'s memory", { r: nameOf(repo) });
   const line = text && `${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
   if (!old) {
     if (mem.read().split("\n").some((l) => l.replace(/（[^（）]*）\s*$/, "").replace(/^- /, "").trim() === text)) return { ok: true, note: "已经记着这一条了" };
@@ -87,7 +89,7 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
     return lines.join("\n");
   });
   if (!found) throw new Error(`「${old}」不在 ${name} 的记忆里：先看看原来那条怎么写的（${mem.file}）`);
-  const gerdrCard = eventCard(ctx, mine ? mine.id : undefined, "remember", text || `删掉：${old}`, { body: text ? `${where}，换掉了「${old}」` : where });
+  const gerdrCard = eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body: text ? where + L("，换掉了「{o}」", ", replacing \"{o}\"", { o: old ?? "" }) : where });
   if (found > 1) return { ok: true, gerdrCard, note: `「${old}」对上了 ${found} 行，都换掉了：去文件里看一眼对不对（${mem.file}）` };
   return { ok: true, file: mem.file, gerdrCard };
 }
@@ -97,6 +99,7 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
  * "- text（11-16 · t134 · 到 2026-11-20 · 秘书）": when, the task, until, who wrote it — the parts the list annotates.
  */
 export function note(input: { text?: string; task?: string; until?: string; replaces?: string }, ctx: Ctx) {
+  setLang(ctx);
   const text = (input?.text ?? "").replace(/\s+/g, " ").trim();
   const old = (input?.replaces ?? "").trim();
   if (!text && !old) throw new Error("text 是空的：写下要记的事；要删一条就只给 replaces");
@@ -108,10 +111,10 @@ export function note(input: { text?: string; task?: string; until?: string; repl
   const by = callerName(ctx);
   const tags = [today().slice(5), task, until && `到 ${until}`, by && by !== task ? by : ""].filter(Boolean).join(" · ");
   const line = text && `${text}（${tags}）`;
-  const card = (body: string) => eventCard(ctx, mine ? mine.id : undefined, "remember", text || `删掉：${old}`, { body });
+  const card = (body: string) => eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body });
   if (!old) {
     addLine(ctx, MID, line);
-    return { ok: true, gerdrCard: card("记在中期记忆里") };
+    return { ok: true, gerdrCard: card(L("记在中期记忆里", "Kept in the mid-term memory")) };
   }
   let found = 0;
   editMemory(ctx, MID, (cur) => {
@@ -126,7 +129,7 @@ export function note(input: { text?: string; task?: string; until?: string; repl
       .join("\n");
   });
   if (!found) throw new Error(`「${old}」不在中期记忆里：先 gerdr panel run memory.mid 看看原来那条怎么写的`);
-  return { ok: true, gerdrCard: card(text ? `中期记忆：换掉了「${old}」` : "从中期记忆里删掉了"), ...(found > 1 ? { note: `「${old}」对上了 ${found} 行，都改了` } : {}) };
+  return { ok: true, gerdrCard: card(text ? L("中期记忆：换掉了「{o}」", "Mid-term memory: replaced \"{o}\"", { o: old ?? "" }) : L("从中期记忆里删掉了", "Deleted from the mid-term memory")), ...(found > 1 ? { note: `「${old}」对上了 ${found} 行，都改了` } : {}) };
 }
 
 const ago = (ms: number) => {
@@ -143,6 +146,7 @@ const cut = (s: string, n: number) => {
  * judges by, nothing removed here. stale: only the lines that look settled or stale.
  */
 export function midLines(ctx: Ctx, stale = false) {
+  setLang(ctx);
   const tasks = load(ctx).store.tasks;
   const day = today();
   const out: string[] = [];
@@ -170,6 +174,7 @@ export function midLines(ctx: Ctx, stale = false) {
  * lines with one of these words (space-separated) }. The reader connects things; the code only lists.
  */
 export function mid(input: { q?: string } | null, ctx: Ctx) {
+  setLang(ctx);
   const words = (input?.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const keep = (s: string) => !words.length || words.some((w) => s.toLowerCase().includes(w));
   const notes = midLines(ctx).filter(keep);
@@ -209,13 +214,14 @@ export type Entry = { name: string; label: string; repo?: string; note?: string;
 
 /** Every memory file, plus every repository in the settings that has none yet: the general one first, then by name. */
 export function list(input: unknown, ctx: Ctx): Entry[] {
+  setLang(ctx);
   const out = new Map<string, Entry>();
   const of = (name: string): Pick<Entry, "text" | "etag"> => {
     const st = ctx.fs.stat(pathOf(name));
     return st ? { text: ctx.fs.read(pathOf(name)), etag: st.etag } : { text: "" };
   };
-  out.set(GENERAL, { name: GENERAL, label: "通用", ...of(GENERAL) });
-  out.set(MID, { name: MID, label: "中期", ...of(MID) });
+  out.set(GENERAL, { name: GENERAL, label: L("通用", "General"), ...of(GENERAL) });
+  out.set(MID, { name: MID, label: L("中期", "Mid-term"), ...of(MID) });
   const store = repoStore(ctx);
   // Gerdr's notes: the settings' working directories, then any other repository that has some
   const ofRepo = (repo: string) => {
@@ -242,16 +248,17 @@ export function list(input: unknown, ctx: Ctx): Entry[] {
 
 /** { name, text, etag? } → the new etag; an empty text removes the file. */
 export function save(input: { name: string; repo?: string; text: string; etag?: string }, ctx: Ctx) {
+  setLang(ctx);
   const store = input.repo ? repoStore(ctx) : null;
   if (store && input.repo) {
     const cur = store.read(input.repo).text;
-    if (input.etag && stamp(cur) !== input.etag) throw new Error("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改");
+    if (input.etag && stamp(cur) !== input.etag) throw new Error(L("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改", "This memory changed elsewhere (an agent may have just added a line): open it again and redo the change"));
     const n = store.write(input.repo, input.text.trim());
     return { etag: n.text ? stamp(n.text) : undefined };
   }
   const p = pathOf(input.name);
   const st = ctx.fs.stat(p);
-  if (st && input.etag && st.etag !== input.etag) throw new Error("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改");
+  if (st && input.etag && st.etag !== input.etag) throw new Error(L("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改", "This memory changed elsewhere (an agent may have just added a line): open it again and redo the change"));
   if (!input.text.trim()) {
     if (st) ctx.fs.trash(p);
     return { etag: undefined };
@@ -266,6 +273,7 @@ export function save(input: { name: string; repo?: string; text: string; etag?: 
  * In the message rather than "go read the file": a worker that has to remember to look won't, every time.
  */
 export function forWorker(ctx: Ctx, repo: string) {
+  setLang(ctx);
   const name = nameOf(repo);
   // Gerdr puts the repository's own notes into every session there itself ("Repository memory")
   const own = repoStore(ctx) ? "" : readMemory(ctx, name);
@@ -284,6 +292,7 @@ export function forWorker(ctx: Ctx, repo: string) {
  * are for its workers; in the brief they would restart the router at every line learned (it's re-sent when it changes).
  */
 export function forRouter(ctx: Ctx) {
+  setLang(ctx);
   const all = readMemory(ctx, GENERAL);
   return all ? `## 用户的记忆（所有仓库通用，之前的任务从用户那里学到的）\n${all}` : "";
 }

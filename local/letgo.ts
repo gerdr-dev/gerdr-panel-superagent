@@ -5,9 +5,11 @@
 
 import { current, hhmm, policyText, state, updateState, type Done } from "./_letgo";
 import { toMain } from "./_main";
+import { L, setLang } from "./_i18n";
 
 /** → { policies (those in effect, in order), by (manual / time / none), until, text, manual, log so far } */
 export function status(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const c = current(ctx);
   return { policies: c.policies, by: c.by, until: c.until, text: policyText(c), manual: state(ctx).manual ?? null, log: state(ctx).log ?? [] };
 }
@@ -17,6 +19,7 @@ export function status(input: unknown, ctx: Ctx) {
  * { clear: true } goes back to the times.
  */
 export function set(input: { policy?: string; until?: number | string; clear?: boolean }, ctx: Ctx) {
+  setLang(ctx);
   if (input?.clear) {
     updateState(ctx, (s) => void delete s.manual);
     return status({}, ctx);
@@ -24,9 +27,9 @@ export function set(input: { policy?: string; until?: number | string; clear?: b
   const policy = String(input?.policy ?? "").trim();
   const all = current(ctx).letgo.policies;
   if (policy && !all.some((p) => p.id === policy))
-    throw new Error(`没有策略 ${policy}：有 ${all.map((p) => `${p.id}（${p.name}）`).join("、") || "（还没建）"}；"" 是哪套都不用、什么都问`);
+    throw new Error(L("没有策略 {p}：有 {all}；\"\" 是哪套都不用、什么都问", "No policy {p}: there are {all}; \"\" is none, ask everything", { p: policy, all: all.map((p) => `${p.id} (${p.name})`).join(", ") || L("（还没建）", "(none yet)") }));
   const until = untilOf(input?.until);
-  if (!until || until <= Date.now()) throw new Error(`until 要是以后的时间：毫秒时间戳、"HH:MM"（下一个这个钟点）或小时数`);
+  if (!until || until <= Date.now()) throw new Error(L('until 要是以后的时间：毫秒时间戳、"HH:MM"（下一个这个钟点）或小时数', 'until must be in the future: a timestamp in ms, "HH:MM" (the next such time) or a number of hours'));
   updateState(ctx, (s) => void (s.manual = { policy, until }));
   return status({}, ctx);
 }
@@ -50,6 +53,7 @@ const KIND: Record<Done["kind"], string> = { dispatched: "直接派出去", deci
  * asking under the one before, hands that to the secretary for a briefing.
  */
 export async function tick(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const c = current(ctx);
   const s = state(ctx);
   const now = c.policies.map((p) => p.id).join();

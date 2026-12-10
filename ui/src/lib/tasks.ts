@@ -3,6 +3,7 @@ import { project, run } from "./gerdr";
 import * as core from "@gerdr/core";
 import { usePanelVisible, useSessions, type CoreSession } from "./visible";
 import { fileCardStates } from "./cardstates";
+import { L, isZh } from "./i18n";
 
 // Gerdr's toast (sonner), through the namespace so an older Gerdr without it still runs the board
 const toast = (core as unknown as { toast?: ((m: string, o?: Record<string, unknown>) => unknown) & { error?: (m: string) => unknown } }).toast;
@@ -135,7 +136,7 @@ function reflectsWrite(row: Row | undefined, move: Move) {
 
 function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("读任务列表超时")), ms);
+    const t = setTimeout(() => reject(new Error(L("读任务列表超时", "Timed out reading the task list"))), ms);
     p.then(
       (v) => (clearTimeout(t), resolve(v)),
       (e) => (clearTimeout(t), reject(e)),
@@ -172,7 +173,8 @@ function taskRows(parts: Parts, moves: ReadonlyMap<string, Move>): Task[] {
       return !other || other.status === "done" || other.status === "dropped";
     });
     const userAt = Math.max(lead.userActivityAt, ...team.map((m) => m.userActivityAt));
-    const stopWhy = t.stopWhy === "停下了" && t.answeredAt && t.answeredAt >= userAt ? "回了你的话，等你接着说" : t.stopWhy;
+    // stopWhy is local/tasks.ts's text, in the computer's language
+    const stopWhy = (t.stopWhy === "停下了" || t.stopWhy === "Stopped") && t.answeredAt && t.answeredAt >= userAt ? L("回了你的话，等你接着说", "Replied to you, waiting for your next message") : t.stopWhy;
     if (root) return { ...t, ready, stopWhy, in: root.id };
     const teamColumn = t.column === "active" && team.some((m) => m.column === "you") ? "you" : t.column;
     const updatedAt = Math.max(t.updatedAt, t.activityAt, ...team.map((m) => Math.max(m.updatedAt, m.activityAt)));
@@ -391,10 +393,10 @@ export function useTasks() {
       });
     }
     if (fn === "drop" && id && toast)
-      toast(`已放弃 ${id}`, {
+      toast(L("已放弃 {id}", "Dropped {id}", { id }), {
         duration: 10000,
         action: {
-          label: "撤销",
+          label: L("撤销", "Undo"),
           onClick: () => void act("restore", { id }).catch((e: any) => toast?.error?.(String(e?.message ?? e))),
         },
       });
@@ -403,25 +405,30 @@ export function useTasks() {
   return { tasks, act };
 }
 
+const JUST_NOW = L("刚刚", "just now");
+
+/** How long since ms ("5 分钟" / "5 min"); for "… ago" use ago(), not since() + "前" (English puts it after the number too, but "just now" takes none). */
 export function since(ms?: number) {
   if (!ms) return "";
   const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
-  if (m < 1) return "刚刚";
-  if (m < 60) return `${m} 分钟`;
+  if (m < 1) return JUST_NOW;
+  if (m < 60) return L("{m} 分钟", "{m} min", { m });
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h} 小时 ${m % 60} 分`;
-  return `${Math.floor(h / 24)} 天`;
+  if (h < 24) return L("{h} 小时 {m} 分", "{h} h {m} min", { h, m: m % 60 });
+  return L("{d} 天", "{d} d", { d: Math.floor(h / 24) });
 }
 
 /** "3 分钟前", or just "刚刚" (since() + "前" would read "刚刚前"). */
 export function ago(ms?: number) {
   const s = since(ms);
-  return s === "刚刚" || !s ? s : `${s}前`;
+  return s === JUST_NOW || !s ? s : L("{s}前", "{s} ago", { s });
 }
 
 export function day(ms: number) {
-  return new Date(ms).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric", weekday: "short" });
+  return new Date(ms).toLocaleDateString(dateLocale, { month: "numeric", day: "numeric", weekday: "short" });
 }
+
+const dateLocale = isZh ? "zh-CN" : "en-US";
 
 const hm = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 
@@ -434,7 +441,7 @@ export function createdShort(ms: number) {
   const d = new Date(ms);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) return hm(d);
-  if (d.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return "昨天";
+  if (d.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return L("昨天", "Yesterday");
   const md = `${d.getMonth() + 1}/${d.getDate()}`;
   return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}/${md}`;
 }
@@ -443,8 +450,8 @@ export function createdShort(ms: number) {
 export function createdFull(ms: number) {
   const d = new Date(ms);
   const thisYear = d.getFullYear() === new Date().getFullYear();
-  const date = d.toLocaleDateString("zh-CN", { year: thisYear ? undefined : "numeric", month: "long", day: "numeric", weekday: "short" });
-  return `创建于 ${date} ${hm(d)}`;
+  const date = d.toLocaleDateString(dateLocale, { year: thisYear ? undefined : "numeric", month: "long", day: "numeric", weekday: "short" });
+  return L("创建于 {date} {time}", "Created {date} {time}", { date, time: hm(d) });
 }
 
 /** One thing a task waits on (local/_waits.ts): what, whether it's the user, what wakes it (wake: in words). */

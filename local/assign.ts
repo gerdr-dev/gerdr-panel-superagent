@@ -18,6 +18,7 @@ import { add, drop, start } from "./tasks";
 import { cutLine, wake } from "./_wake";
 import { addWait, endWaits } from "./_waits";
 import { compact } from "./_main";
+import { L, setLang } from "./_i18n";
 
 export type Assigned = {
   /** ask: waiting for the user to agree; agreed: being done; delivered: waiting for whoever asked; done. */
@@ -56,6 +57,7 @@ export async function onAssignEvent(ctx: Ctx, e: GerdrEvent): Promise<{ handled:
   const threads = e.key ? [{ source: e.source, key: e.key }] : undefined;
   // Their own to arrange: a task in 待办 like any other (there are no tasks for people, 2026-11-19), sent out when they want
   if (a!.agreed && a!.how === "self") {
+    setLang(ctx);
     const t = await add({ title, prompt: body || title, origin, threads, assigned } as any, ctx);
     hello(ctx, t);
     return { handled: true, task: t.id };
@@ -83,14 +85,14 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
       case "agreed":
       case "rejected":
         // Decided on another computer of theirs: this card goes
-        if (t.assigned?.state === "ask") await drop({ id: t.id, reason: u.state === "agreed" ? "在别的电脑上同意了" : "在别的电脑上拒绝了" }, ctx);
+        if (t.assigned?.state === "ask") await drop({ id: t.id, reason: u.state === "agreed" ? L("在别的电脑上同意了", "Agreed on another computer") : L("在别的电脑上拒绝了", "Declined on another computer") }, ctx);
         break;
       case "accepted":
         update(ctx, (s) => {
           const x = find(s, t.id);
           Object.assign(x, { status: "done", doneAt: Date.now(), updatedAt: Date.now(), assigned: { ...x.assigned, state: "done" } });
-          endWaits(x, (w) => w.what.startsWith(DELIVERED), "通过了");
-          note(x, `对方验收通过了${text ? `：${text}` : ""}`);
+          endWaits(x, delivered, L("通过了", "Accepted"));
+          note(x, L("对方验收通过了", "They accepted it") + (text ? L("：", ": ") + text : ""));
         });
         break;
       case "returned":
@@ -98,15 +100,15 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
         update(ctx, (s) => {
           const x = find(s, t.id);
           x.assigned = { ...(x.assigned as Assigned), state: "agreed" };
-          endWaits(x, (w) => w.what.startsWith(DELIVERED), "打回了");
-          note(x, `对方打回了：${text}`);
+          endWaits(x, delivered, L("打回了", "Sent back"));
+          note(x, L("对方打回了：", "They sent it back: ") + text);
           x.updatedAt = Date.now();
         });
         if (t.session)
-          await wake(ctx, t.id, { how: "对方打回了", fold: `发起人没通过：${cutLine(text, 60)}`, text: `[任务面板] 发起人没通过：\n\n${text}\n\n照这个改，改完在回复里说改了什么。` });
+          await wake(ctx, t.id, { how: L("对方打回了", "They sent it back"), fold: `发起人没通过：${cutLine(text, 60)}`, text: `[任务面板] 发起人没通过：\n\n${text}\n\n照这个改，改完在回复里说改了什么。` });
         break;
       case "dropped":
-        if (t.status !== "done") await drop({ id: t.id, reason: `对方不要了${text ? `：${text}` : ""}` }, ctx);
+        if (t.status !== "done") await drop({ id: t.id, reason: L("对方不要了", "They no longer want it") + (text ? L("：", ": ") + text : "") }, ctx);
         break;
       case "taken":
         // Someone else took it over: off the user's hands, but its worker stays (not closed) — whoever took it may
@@ -115,8 +117,8 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
         update(ctx, (s) => {
           const x = find(s, t.id);
           Object.assign(x, { status: "done", doneAt: Date.now(), updatedAt: Date.now(), assigned: { ...x.assigned, state: "done" } });
-          endWaits(x, () => true, "被接手了");
-          note(x, text || "被别人接手了");
+          endWaits(x, () => true, L("被接手了", "Taken over"));
+          note(x, text || L("被别人接手了", "Someone else took it over"));
         });
         break;
     }
@@ -125,17 +127,19 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
 }
 
 /** The wait a delivered task shows while whoever asked looks at it. */
-const DELIVERED = "等发起人验收";
+const DELIVERED = () => L("等发起人验收", "Waiting for the requester to accept");
+// Stored in either language (the computer's at the time)
+const delivered = (w: { what: string }) => w.what.startsWith("等发起人验收") || w.what.startsWith("Waiting for the requester to accept");
 
 function assignedTask(ctx: Ctx, id: string) {
   const t = find(load(ctx).store, id);
-  if (!t.assigned || !t.origin?.reply) throw new Error(`${id} 不是别人指给你的任务`);
+  if (!t.assigned || !t.origin?.reply) throw new Error(L("{id} 不是别人指给你的任务", "{id} isn't a task someone asked of you", { id }));
   return t;
 }
 
 function tell(ctx: Ctx, t: Task, text: string, data: Record<string, unknown>) {
   const ev = (ctx as any).events;
-  if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
+  if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
   // panel: which task panel this is, so the source can act on its card from its own page (forOrigin, agree…)
   return ev.reply(t.origin as any, text, { ...data, panel: ctx.workspace.project });
 }
@@ -145,6 +149,7 @@ function tell(ctx: Ctx, t: Task, text: string, data: Record<string, unknown>) {
  * { source, key } → { id, status, assigned, session } or null.
  */
 export function forOrigin(input: { source: string; key: string }, ctx: Ctx) {
+  setLang(ctx);
   const t = load(ctx).store.tasks.filter((x) => x.assigned && x.origin?.source === input.source && x.origin?.key === input.key).pop();
   if (!t) return null;
   return { id: t.id, title: t.title, status: t.status, assigned: t.assigned, session: t.session, repo: t.repo, prompt: t.prompt };
@@ -156,6 +161,7 @@ export function forOrigin(input: { source: string; key: string }, ctx: Ctx) {
  * split into new tasks from it). A task agreed as self can still go to an agent this way (how: "agent").
  */
 export async function agree(input: { id: string; how: "agent" | "self"; agent?: string; repo?: string; prompt?: string; share?: "" | "view" | "talk" }, ctx: Ctx) {
+  setLang(ctx);
   const t = assignedTask(ctx, input.id);
   const share = input.how === "agent" && typeof input.share === "string" ? { share: input.share } : {};
   // Agreed to arrange it themselves (or one's own task, which arrives agreed), then handing it to an agent after all
@@ -168,8 +174,8 @@ export async function agree(input: { id: string; how: "agent" | "self"; agent?: 
     });
     return start({ id: t.id, repo: input.repo || t.repo || t.assigned!.repos?.[0], agent: input.agent || t.agent }, ctx);
   }
-  if (t.assigned!.state !== "ask") throw new Error(`${t.id} 已经同意过了`);
-  if (input.how !== "agent" && input.how !== "self") throw new Error("how 只能是 agent 或 self");
+  if (t.assigned!.state !== "ask") throw new Error(L("{id} 已经同意过了", "{id} was already agreed to", { id: t.id }));
+  if (input.how !== "agent" && input.how !== "self") throw new Error(L("how 只能是 agent 或 self", "how must be agent or self"));
   tell(ctx, t, "", { step: "agree", how: input.how, ...share });
   if (input.how === "self") {
     update(ctx, (s) => {
@@ -187,12 +193,13 @@ export async function agree(input: { id: string; how: "agent" | "self"; agent?: 
 
 /** The user says no: { id, reason } — told to whoever asked; the card goes. */
 export async function decline(input: { id: string; reason: string }, ctx: Ctx) {
+  setLang(ctx);
   const t = assignedTask(ctx, input.id);
-  if (t.assigned!.state !== "ask") throw new Error(`${t.id} 已经同意了：不做就放弃它，并在回复里说一声`);
+  if (t.assigned!.state !== "ask") throw new Error(L("{id} 已经同意了：不做就放弃它，并在回复里说一声", "{id} is agreed to already: to not do it, drop it and say so in a reply", { id: t.id }));
   const why = input.reason?.trim();
-  if (!why) throw new Error("写一句为什么不做");
+  if (!why) throw new Error(L("写一句为什么不做", "Say in a sentence why not"));
   tell(ctx, t, why, { step: "reject" });
-  return drop({ id: t.id, reason: `拒绝了：${why}` }, ctx);
+  return drop({ id: t.id, reason: L("拒绝了：", "Declined: ") + why }, ctx);
 }
 
 /**
@@ -201,20 +208,21 @@ export async function decline(input: { id: string; reason: string }, ctx: Ctx) {
  * agent's delivery note (draft) goes along when there is one.
  */
 export async function replyOrigin(input: { id: string; text: string; deliver?: boolean; byAgent?: string }, ctx: Ctx) {
+  setLang(ctx);
   const t = assignedTask(ctx, input.id);
   // Delivering is one action: no words needed; the agent's delivery note goes along when it wrote one
   const text = (input.text?.trim() || (input.deliver ? (t.assigned?.draft ?? "").trim() : "")) as string;
-  if (!text && !input.deliver) throw new Error("说点什么");
-  if (input.deliver && t.assigned!.state !== "agreed") throw new Error(t.assigned!.state === "ask" ? "还没同意" : `${t.id} 已经交付过了`);
-  if (input.deliver && input.byAgent) throw new Error("只有人能交付");
+  if (!text && !input.deliver) throw new Error(L("说点什么", "Say something"));
+  if (input.deliver && t.assigned!.state !== "agreed") throw new Error(t.assigned!.state === "ask" ? L("还没同意", "Not agreed to yet") : L("{id} 已经交付过了", "{id} was delivered already", { id: t.id }));
+  if (input.deliver && input.byAgent) throw new Error(L("只有人能交付", "Only a person can deliver"));
   tell(ctx, t, text, { step: input.deliver ? "deliver" : "say", ...(input.byAgent ? { byAgent: input.byAgent } : {}) });
   return update(ctx, (s) => {
     const x = find(s, t.id);
-    note(x, `${input.byAgent ? `${input.byAgent} ` : ""}${input.deliver ? "交付了" : "回复了"}${text ? `：${text}` : ""}`);
+    note(x, `${input.byAgent ? `${input.byAgent} ` : ""}${input.deliver ? L("交付了", "delivered") : L("回复了", "replied")}${text ? L("：", ": ") + text : ""}`);
     if (input.deliver) {
       x.assigned = { ...(x.assigned as Assigned), state: "delivered", draft: undefined };
       // Woken by whatever happens on that conversation (accepted, returned, a question): it's theirs now
-      addWait(x, { kind: "reply", what: `${DELIVERED}${x.assigned.by ? `（${x.assigned.by}）` : ""}`, ...(x.origin?.key ? { on: { source: x.origin.source, key: x.origin.key } } : {}) } as any);
+      addWait(x, { kind: "reply", what: `${DELIVERED()}${x.assigned.by ? L("（{b}）", " ({b})", { b: x.assigned.by }) : ""}`, ...(x.origin?.key ? { on: { source: x.origin.source, key: x.origin.key } } : {}) } as any);
     }
     x.updatedAt = Date.now();
     return x;

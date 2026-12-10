@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { Info } from "lucide-react";
 import { useRef, useState } from "react";
 import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { L } from "../lib/i18n";
 
 /**
  * An ⓘ with the rest of a description in a bubble: open while a mouse is over the icon or the bubble, a tap toggles
@@ -28,7 +29,7 @@ export function InfoTip({ text, className }: { text: React.ReactNode; className?
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="详细说明"
+          aria-label={L("详细说明", "Details")}
           className={clsx("inline-flex hover:text-foreground", open ? "text-foreground" : "text-muted-foreground/70", className)}
           onPointerEnter={hover(true)}
           onPointerLeave={hover(false)}

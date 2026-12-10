@@ -26,6 +26,7 @@ import { cutLine, wake } from "./_wake";
 import { waitingOn } from "./_waits";
 import { draftLines, pendingFor } from "./_outbox";
 import { clues } from "./_clues";
+import { L } from "./_i18n";
 
 const STATE = `${DATA}/superagent.json`;
 /**
@@ -240,7 +241,7 @@ export function record(ctx: Ctx, event: Ev, patch: Partial<Item>): Item {
 
 export function findItem(s: State, id: string): Item {
   const it = s.items.find((x) => x.id === id);
-  if (!it) throw new Error(`没有 ${id}（记录只留最近 ${KEEP} 条）`);
+  if (!it) throw new Error(L("没有 {id}（记录只留最近 {n} 条）", "No {id} (only the last {n} records are kept)", { id, n: KEEP }));
   return it;
 }
 
@@ -345,7 +346,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       `${mine ? "用户本人已经在那里说过话了，" : ""}看看它们还对不对：已经过时（用户自己答过了、对方问的已经变了）就 drop_reply 撤掉；要换个说法就 send_message 带 replaces。`
     : "";
   return wake(ctx, id, {
-    how: e.reply ? `${by || "有人"}回复了` : e.title || `${e.source}/${e.kind}`,
+    how: e.reply ? L("{by}回复了", "{by} replied", { by: by || L("有人", "Someone") }) : e.title || `${e.source}/${e.kind}`,
     fold: `[${e.source}] ${by}${e.reply ? "接着说" : ""}：${cutLine(text, 50)}`,
     text:
       // How to handle it is in task.md「任务面板发给你的消息」(the worker's skill). The hand_back line is repeated here
@@ -361,7 +362,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
     on: e.key ? { source: e.source, key: e.key } : undefined,
     followup: e.id,
     also: (x) => {
-      note(x, `${by}接着说：${text}`);
+      note(x, L("{by}接着说：", "{by} went on: ", { by }) + text);
       // Not sent out yet: it goes with the task when it is
       if (!x.session) {
         x.prompt = `${x.prompt ?? ""}\n\n${by}接着说：${text}`;
@@ -653,7 +654,7 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
     model: r.model || undefined,
     effort: r.effort || undefined,
     mode: r.mode || undefined,
-    title: "Superagent 秘书",
+    title: L("Superagent 秘书", "Superagent secretary"),
     systemFile: abs(ctx, SYSTEM),
     // The conversation goes on in the new one: its chat above, the agent told what was said
     continueFrom: cur && cur.status !== "running" ? cur.id : undefined,
@@ -922,7 +923,7 @@ export function sweep(ctx: Ctx) {
   if (loadTasks(ctx).store.tasks.some(redone)) {
     updateTasks(ctx, (st) => {
       for (const t of st.tasks.filter(redone)) {
-        activity(st, t, { kind: "join", text: "秘书照你的意见重排好了" });
+        activity(st, t, { kind: "join", text: L("秘书照你的意见重排好了", "The secretary redid it by your feedback") });
         t.reroute = undefined;
       }
     });
@@ -939,7 +940,7 @@ export function sweep(ctx: Ctx) {
       for (const it of x.items) {
         if (it.state !== "pending" || !left(it.sentAt)) continue;
         const p = cutLine((said[it.id] ?? "").split(/\n\s*\n/)[0] ?? "", 200);
-        Object.assign(it, { state: "unavailable", reason: p ? `秘书这一轮没给决定，它说：${p}` : "调度会话这一轮结束了，没给决定" });
+        Object.assign(it, { state: "unavailable", reason: p ? L("秘书这一轮没给决定，它说：", "The secretary's turn gave no decision. It said: ") + p : L("调度会话这一轮结束了，没给决定", "The secretary's turn ended without a decision") });
       }
     });
   }
@@ -951,15 +952,15 @@ export function sweep(ctx: Ctx) {
       if (unanswered(t) && t.reroute!.was !== undefined) {
         // A 待办 card redone in place (tasks.ts redraft): its turn ending is the end of it
         const changed = draftOf(t) !== t.reroute!.was;
-        activity(st, t, { kind: changed ? "join" : "stuck", text: changed ? "秘书照你的意见重排好了" : "秘书这一轮结束了，卡片没改：再说一次，或去它的对话里问问" });
+        activity(st, t, { kind: changed ? "join" : "stuck", text: changed ? L("秘书照你的意见重排好了", "The secretary redid it by your feedback") : L("秘书这一轮结束了，卡片没改：再说一次，或去它的对话里问问", "The secretary's turn ended and the card is unchanged: say it again, or ask in its conversation") });
         t.reroute = undefined;
       } else if (unanswered(t)) {
         // Its workers were left as they were: the card goes on, the user can send the feedback again
-        activity(st, t, { kind: "stuck", text: "调度这一轮结束了，没重新安排：再说一次，或去它的对话里问问" });
+        activity(st, t, { kind: "stuck", text: L("调度这一轮结束了，没重新安排：再说一次，或去它的对话里问问", "The turn ended without rearranging it: say it again, or ask in its conversation") });
         t.reroute = undefined;
       }
       if (!stuck(t)) continue;
-      note(t, "Superagent 这一轮结束了也没派出去：再派一次，或在它的对话里问问");
+      note(t, L("Superagent 这一轮结束了也没派出去：再派一次，或在它的对话里问问", "Superagent's turn ended without sending it out: send it again, or ask in its conversation"));
       Object.assign(t, { routing: undefined, updatedAt: Date.now() });
     }
   });

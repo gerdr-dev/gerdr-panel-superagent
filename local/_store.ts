@@ -5,6 +5,7 @@
 import { sync, type Wait } from "./_waits";
 import { readAll, split, writeChanged } from "./_parts";
 import { byCaller, unarchive } from "./_archive";
+import { L } from "./_i18n";
 
 /**
  * ask_human's options as the lines the card shows. The schema says strings, but agents sometimes send objects shaped
@@ -339,7 +340,7 @@ export function load(ctx: Ctx) {
 export function findAsk(s: Store, ref: string): { t: Task; a: Ask; q?: string } {
   const [id, q] = splitRef(ref);
   for (const t of s.tasks) for (const a of t.asks ?? []) if (a.id === id) return { t, a, q };
-  throw new Error(`没有 ${ref}（要用户做 / 答的一项）`);
+  throw new Error(L("没有 {ref}（要用户做 / 答的一项）", "No {ref} (an item for the user to do / answer)", { ref }));
 }
 
 /** A new ask on t, open. */
@@ -374,7 +375,7 @@ export function update<T>(ctx: Ctx, fn: (s: Store) => T): T {
     }
     if (wrote === "same") return out;
     if (wrote) return out;
-    if (i >= 4) throw new Error("任务面板数据一直在被别处改，没写进去：稍后再试");
+    if (i >= 4) throw new Error(L("任务面板数据一直在被别处改，没写进去：稍后再试", "The task panel's data kept changing elsewhere and wasn't saved: try again in a moment"));
   }
 }
 
@@ -455,7 +456,7 @@ export function find(s: Store, id: string): Task {
     Object.assign(s, load(current).store);
     t = s.tasks.find((x) => x.id === id);
   }
-  if (!t) throw new Error(`没有任务 ${id}`);
+  if (!t) throw new Error(L("没有任务 {id}", "No task {id}", { id }));
   return t;
 }
 

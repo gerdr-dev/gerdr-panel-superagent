@@ -6,6 +6,7 @@ import { archived, list } from "./tasks";
 import { midLines } from "./memory";
 import { askText, compactMain, ensureMain, state, toMain, updateState } from "./_main";
 import { answerSec, closeSec, secAsks } from "./_secask";
+import { L, setLang } from "./_i18n";
 
 const cut = (s: string, n: number) => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -17,6 +18,7 @@ const cut = (s: string, n: number) => {
  * system prompt). { main: its id }.
  */
 export async function open(_input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const { id } = await ensureMain(ctx);
   return { main: id.id };
 }
@@ -26,25 +28,29 @@ export async function open(_input: unknown, ctx: Ctx) {
  * files? (paths on this machine) }. On the page the user types into the secretary's chat itself.
  */
 export async function say(input: { text: string; files?: { path: string; name?: string; mime?: string }[] }, ctx: Ctx) {
+  setLang(ctx);
   const text = (input?.text ?? "").trim();
   const files = (input?.files ?? []).filter((f) => f?.path);
-  if (!text && !files.length) throw new Error("说点什么");
+  if (!text && !files.length) throw new Error(L("说点什么", "Say something"));
   const id = await toMain(ctx, [`[用户] ${text}`], "user", files.map((f) => f.path), false);
   return { main: id };
 }
 
 /** The secretary's own questions (_secask.ts): the open ones, oldest first, and every card's state. */
 export function asks(_input: unknown, ctx: Ctx) {
+  setLang(ctx);
   return secAsks(ctx);
 }
 
 /** Answers one of the secretary's questions (its card): { id: s3, value }. The answer goes to the secretary. */
 export async function answer(input: { id: string; value?: string }, ctx: Ctx) {
+  setLang(ctx);
   return answerSec(input, ctx);
 }
 
 /** Closes one of the secretary's questions without answering: { id: s3 }. */
 export function closeAsk(input: { id: string }, ctx: Ctx) {
+  setLang(ctx);
   return closeSec(input, ctx);
 }
 
@@ -52,6 +58,7 @@ export function closeAsk(input: { id: string }, ctx: Ctx) {
  * Compacts the secretary's conversation (schedules/compact.json): see _main.ts compactMain. { force?: true }
  */
 export async function compact(input: { force?: boolean } | null, ctx: Ctx) {
+  setLang(ctx);
   return compactMain(ctx, input ?? undefined);
 }
 
@@ -69,6 +76,7 @@ function when(ms?: number) {
  * what finished since `since` (ms; default the last 24 hours). Text, as the secretary reads it.
  */
 export async function status(input: { since?: number }, ctx: Ctx) {
+  setLang(ctx);
   const since = input?.since ?? Date.now() - 24 * 3600_000;
   const { tasks } = await list({}, ctx);
   // Members of a requirement are listed under it in the board; here every task stands on its own, flat
@@ -118,6 +126,7 @@ export async function status(input: { since?: number }, ctx: Ctx) {
  * isn't woken (no cost). { dry?: true — only list them }
  */
 export async function tidy(input: { dry?: boolean } | null, ctx: Ctx) {
+  setLang(ctx);
   const stale = midLines(ctx, true);
   if (input?.dry || !stale.length) return stale.length ? stale : "中期记忆里没有该整理的，没叫秘书";
   await toMain(
@@ -135,6 +144,7 @@ export async function tidy(input: { dry?: boolean } | null, ctx: Ctx) {
  * to write up as the user's secretary.md says. Its reply lands in the conversation as a briefing.
  */
 export async function briefing(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const last = state(ctx).briefAt;
   const facts = await status({ since: last }, ctx);
   await toMain(
@@ -157,6 +167,7 @@ export async function briefing(input: unknown, ctx: Ctx) {
  * message). { hours?: 3, dry?: true — only list them: the secretary isn't told, nothing is remembered }
  */
 export async function checkStuck(input: { hours?: number; dry?: boolean } | null, ctx: Ctx) {
+  setLang(ctx);
   const hours = Number(input?.hours) > 0 ? Number(input!.hours) : 3;
   const since = Date.now() - hours * 3600_000;
   const { tasks } = await list({}, ctx);

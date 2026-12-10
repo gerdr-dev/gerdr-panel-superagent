@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, ExternalLink, GitFork, Settings2 } from "luc
 import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { run } from "../lib/gerdr";
+import { L } from "../lib/i18n";
 
 // 链路: where a task came from and every conversation behind it, as a tree of any depth — the event, who handed
 // it out, the router, its workers and whatever sessions they started in turn (Gerdr records each session's parent;
@@ -18,10 +19,10 @@ type Tree = {
   roots: Node[];
 };
 
-const ROLE = { router: "秘书", worker: "worker", helper: "subagent", subagent: "subagent" };
+const ROLE = { router: L("秘书", "Secretary"), worker: "worker", helper: "subagent", subagent: "subagent" };
 // The secretary's conversation is one for everything it judges: the name Gerdr gave it from its first turns says
 // nothing about this task. What opening it shows instead
-const ROUTER = "派这个任务时的判断";
+const ROUTER = L("派这个任务时的判断", "How this task was dispatched");
 
 function count(n: Node[]): number {
   return n.reduce((k, x) => k + 1 + count(x.children), 0);
@@ -61,11 +62,11 @@ export function Trail({
   const n = tree ? count(tree.roots) : 0;
   if (!tree || (!n && !tree.origin && !tree.from && !tree.splits.length)) return <>{header(null)}</>;
   const summary = [
-    tree.origin && `来自 ${tree.origin.source}`,
-    tree.up.length > 0 && `${tree.up[tree.up.length - 1].title || "上一级"} 派的`,
-    tree.from && `拆自 ${tree.from.id}`,
-    n > 0 && `${n} 个对话`,
-    tree.splits.length > 0 && `拆出 ${tree.splits.length} 个`,
+    tree.origin && L("来自 {source}", "From {source}", { source: tree.origin.source }),
+    tree.up.length > 0 && L("{who} 派的", "Sent by {who}", { who: tree.up[tree.up.length - 1].title || L("上一级", "parent") }),
+    tree.from && L("拆自 {id}", "Split from {id}", { id: tree.from.id }),
+    n > 0 && L("{n} 个对话", "{n} conversations", { n }),
+    tree.splits.length > 0 && L("拆出 {n} 个", "{n} split off", { n: tree.splits.length }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -89,12 +90,12 @@ export function Trail({
   const toggle = (
     <button
       className={clsx("flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground", open && "bg-accent text-foreground")}
-      title={`链路：${summary}`}
+      title={L("链路：{summary}", "Trail: {summary}", { summary })}
       aria-expanded={open}
       onClick={() => setOpen(!open)}
     >
       <GitFork className="size-3.5" />
-      <span className="max-md:hidden">链路</span>
+      <span className="max-md:hidden">{L("链路", "Trail")}</span>
       {n > 0 && <span className="tabular-nums">{n}</span>}
       {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
     </button>
@@ -111,25 +112,25 @@ export function Trail({
           {tree.origin &&
             (tree.origin.url ? (
               <a className={clsx(row, "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} href={tree.origin.url} target="_blank" rel="noreferrer" title={tree.origin.title}>
-                <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">来源</span>
+                <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">{L("来源", "Source")}</span>
                 <span className="min-w-0 flex-1 truncate">{tree.origin.title || `${tree.origin.source}/${tree.origin.kind}`}</span>
                 <ExternalLink className="size-3 shrink-0" />
               </a>
             ) : (
               <div className={clsx(row, "text-muted-foreground")}>
-                <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">来源</span>
+                <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">{L("来源", "Source")}</span>
                 <span className="min-w-0 flex-1 truncate">{tree.origin.title || `${tree.origin.source}/${tree.origin.kind}`}</span>
               </div>
             ))}
           {tree.up.map((u) => (
-            <button key={u.id} className={clsx(row, "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} title="派出这个任务的对话" onClick={() => onSession(u.id)}>
-              <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">上一级</span>
+            <button key={u.id} className={clsx(row, "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} title={L("派出这个任务的对话", "The conversation that sent out this task")} onClick={() => onSession(u.id)}>
+              <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">{L("上一级", "Parent")}</span>
               <span className="min-w-0 flex-1 truncate">{u.title}</span>
             </button>
           ))}
           {tree.from && (
             <button className={clsx(row, "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} onClick={() => onTask(tree.from!.id)}>
-              <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">拆自</span>
+              <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">{L("拆自", "Split from")}</span>
               <span className="min-w-0 flex-1 truncate">
                 {tree.from.id} {tree.from.title}
               </span>
@@ -138,7 +139,7 @@ export function Trail({
           {tree.roots.map((r) => node(r, 0))}
           {tree.splits.map((x) => (
             <button key={x.id} className={clsx(row, "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} onClick={() => onTask(x.id)}>
-              <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">拆出</span>
+              <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px]">{L("拆出", "Split off")}</span>
               <span className="min-w-0 flex-1 truncate">
                 {x.id} {x.title}
               </span>
@@ -149,7 +150,7 @@ export function Trail({
       {rules && (
         <button className="mb-1 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onRules}>
           <Settings2 className="size-3.5" />
-          派得不对？改工作目录、模型或派活规则
+          {L("派得不对？改工作目录、模型或派活规则", "Sent wrong? Change the working directory, model or dispatch rules")}
         </button>
       )}
     </div>

@@ -20,6 +20,7 @@ import * as core from "@gerdr/core";
 import { isSubmitEnter } from "../lib/utils";
 import { Md } from "../lib/markdown";
 import { newCodeTab } from "../lib/view";
+import { L } from "../lib/i18n";
 
 // A task's group is its status and only the user moves it (移到… in its menu, the buttons: 派出去 / 放弃).
 // Neither the worker nor its session's state moves it (DESIGN.md「状态只由用户改」, 2026-11-17: a /compact sent a
@@ -30,10 +31,10 @@ type Col = "todo" | "active" | "you" | "review" | "done";
 // No 等你 column (2026-11-13, the user: "不需要 等你 和 进行中。否则就是会跳来跳去"): a task waiting on the user stays
 // in 进行中, first and yellow, instead of jumping between two columns each time it asks and gets an answer
 const COLS: { id: Col; title: string; icon: React.ReactNode }[] = [
-  { id: "todo", title: "待办", icon: <Circle className="size-3.5 text-muted-foreground" /> },
-  { id: "active", title: "进行中", icon: <CircleDashed className="size-3.5 text-brand" /> },
-  { id: "review", title: "待验收", icon: <CircleDotDashed className="size-3.5 text-ok" /> },
-  { id: "done", title: "已完成", icon: <CheckCircle2 className="size-3.5 text-ok" /> },
+  { id: "todo", title: L("待办", "To do"), icon: <Circle className="size-3.5 text-muted-foreground" /> },
+  { id: "active", title: L("进行中", "In progress"), icon: <CircleDashed className="size-3.5 text-brand" /> },
+  { id: "review", title: L("待验收", "To review"), icon: <CircleDotDashed className="size-3.5 text-ok" /> },
+  { id: "done", title: L("已完成", "Done"), icon: <CheckCircle2 className="size-3.5 text-ok" /> },
 ];
 
 /** The status a column stands for (tasks.setStatus). */
@@ -60,14 +61,14 @@ function canMove(t: Task, c: Col) {
 /** 移到… rows for a task's menu, each with its column's icon. 已完成 is accept (its summary, the worker let go). */
 function moveActions(t: Task): ChatAction[] {
   return COLS.filter((c) => canMove(t, c.id)).map((c) =>
-    c.id === "done" ? { id: "accept", label: `移到${c.title}`, icon: c.icon, confirm: "确定完成？" } : { id: `move:${c.id}`, label: `移到${c.title}`, icon: c.icon },
+    c.id === "done" ? { id: "accept", label: L("移到{col}", "Move to {col}", { col: c.title }), icon: c.icon, confirm: L("确定完成？", "Mark as done?") } : { id: `move:${c.id}`, label: L("移到{col}", "Move to {col}", { col: c.title }), icon: c.icon },
   );
 }
 
 /** 放弃 in a task's menu. */
-const DROP: ChatAction = { id: "drop", label: "放弃", kind: "danger", confirm: "确定放弃？", icon: <Ban className="size-3.5" /> };
-const COPY: ChatAction = { id: "copy", label: "复制 id", icon: <Copy className="size-3.5" /> };
-const RESTORE: ChatAction = { id: "restore", label: "恢复这个任务", icon: <Undo2 className="size-3.5" /> };
+const DROP: ChatAction = { id: "drop", label: L("放弃", "Drop"), kind: "danger", confirm: L("确定放弃？", "Drop this task?"), icon: <Ban className="size-3.5" /> };
+const COPY: ChatAction = { id: "copy", label: L("复制 id", "Copy id"), icon: <Copy className="size-3.5" /> };
+const RESTORE: ChatAction = { id: "restore", label: L("恢复这个任务", "Restore this task"), icon: <Undo2 className="size-3.5" /> };
 
 /**
  * A task's ⋯ menu: the same rows on its card, its drawer and its worker's chat (2026-11-19: the card had none, and the
@@ -99,8 +100,8 @@ async function copyText(text: string) {
 function runTaskAction(act: Act, t: Task, id: string): Promise<boolean> {
   if (id === "copy")
     return copyText(t.id).then(
-      () => (toastOk?.(`已复制 ${t.id}`), true),
-      () => (toastError?.("复制失败"), false),
+      () => (toastOk?.(L("已复制 {id}", "Copied {id}", { id: t.id })), true),
+      () => (toastError?.(L("复制失败", "Couldn't copy")), false),
     );
   if (id.startsWith("move:")) return moveTo(act, t.id, id.slice(5) as Col).then(() => true);
   return act(id, { id: t.id }).then(
@@ -188,11 +189,11 @@ function Drawer({ t, byId, act, onClose, onGo, open = true }: { t: Task; byId: R
             <div className="flex items-center gap-2 border-b px-4 py-2.5 text-[12px] text-muted-foreground">
               <Bot className="size-3.5" />
               <span className="font-mono">{t.id}</span>
-              <span className="shrink-0">· {(waitsOnUser(t) ? "等你" : COLS.find((c) => c.id === boardCol(t))?.title)}</span>
+              <span className="shrink-0">· {(waitsOnUser(t) ? L("等你", "Needs you") : COLS.find((c) => c.id === boardCol(t))?.title)}</span>
               <EditableTitle value={t.title} onSave={(title) => renameTask(act, t, title)} className="text-[13px] font-medium text-foreground" />
               {toggle}
               <TaskMenu t={t} act={act} onDone={(id) => closes(id) && onClose()} />
-              <Button variant="ghost" size="icon" aria-label="关闭" onClick={onClose}>
+              <Button variant="ghost" size="icon" aria-label={L("关闭", "Close")} onClick={onClose}>
                 <X className="size-4" />
               </Button>
             </div>
@@ -229,11 +230,11 @@ function AskDrawer({ a, by, act, onClose, onGo }: { a: Ask; by: Task; act: Act; 
         <SheetTitle className="sr-only">{a.title}</SheetTitle>
         <div className="flex items-center gap-2 border-b px-4 py-2.5 text-[12px] text-muted-foreground">
           {a.handBack.kind === "choice" || a.handBack.kind === "questions" ? <CircleHelp className="size-3.5" /> : <Hand className="size-3.5" />}
-          <span className="shrink-0">{a.status === "open" ? "等你" : a.status === "done" ? "已处理" : "已撤回"}</span>
+          <span className="shrink-0">{a.status === "open" ? L("等你", "Needs you") : a.status === "done" ? L("已处理", "Handled") : L("已撤回", "Withdrawn")}</span>
           <span className="min-w-0 flex-1 truncate">
             <span className="font-mono">{by.id}</span> {by.title}
           </span>
-          <Button variant="ghost" size="icon" aria-label="关闭" onClick={onClose}>
+          <Button variant="ghost" size="icon" aria-label={L("关闭", "Close")} onClick={onClose}>
             <X className="size-4" />
           </Button>
         </div>
@@ -293,12 +294,12 @@ function Meta({ t, byId, extra }: { t: Task; byId: Record<string, Task>; extra?:
       <span className="font-mono">{t.id}</span>
       {t.repo && <span>· {t.repo.split("/").pop()}</span>}
       {(t.agent || t.model) && <span>· {[t.agent, t.model].filter(Boolean).join(" / ")}</span>}
-        {t.from && <span>· 拆自 {t.from}</span>}
+        {t.from && <span>· {L("拆自", "Split from")} {t.from}</span>}
       {t.createdAt ? <span>· {createdFull(t.createdAt)}</span> : null}
       {extra}
       {blockers.map((b) => (
         <span key={b.id} className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-warn">
-          等 {b.id} {b.title}
+          {L("等", "Waits on")} {b.id} {b.title}
         </span>
       ))}
     </div>
@@ -326,7 +327,7 @@ function Links({ t }: { t: Task }) {
   const when = (ms: number) => new Date(ms).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
     <section className="space-y-1.5">
-      <h4 className="text-[11px] font-medium text-muted-foreground">产物 · {t.links.length}</h4>
+      <h4 className="text-[11px] font-medium text-muted-foreground">{L("产物", "Outputs")} · {t.links.length}</h4>
       <ol className="space-y-1 border-l pl-3">
         {t.links.map((l, i) => (
           <li key={l.url} className="relative flex items-baseline gap-2 text-[12px]">
@@ -367,22 +368,22 @@ function outside(t: Task) {
 
 function liveText(t: Task) {
   const l = t.live;
-  if (!l) return t.status === "todo" ? (t.routing ? "Superagent 在派" : "还没派出去") : t.session ? `会话已关闭 · ${ago(t.updatedAt)}` : "";
-  if (l.status === "running") return `在跑 · ${since(l.turnStartedAt)}`;
-  if (l.status === "waiting") return `等审批 / 回答 · ${since(l.waitingSince)}`;
-  if (l.status === "error") return `出错：${l.error ?? ""}`;
+  if (!l) return t.status === "todo" ? (t.routing ? L("Superagent 在派", "Superagent is assigning") : L("还没派出去", "Not assigned yet")) : t.session ? `${L("会话已关闭", "Conversation closed")} · ${ago(t.updatedAt)}` : "";
+  if (l.status === "running") return `${L("在跑", "Running")} · ${since(l.turnStartedAt)}`;
+  if (l.status === "waiting") return `${L("等审批 / 回答", "Awaiting approval / answer")} · ${since(l.waitingSince)}`;
+  if (l.status === "error") return L("出错：{e}", "Error: {e}", { e: l.error ?? "" });
   // Its turn is over but a session it handed work to is still going: waiting on that, not stopped
-  if (t.helpers?.length) return `等它的 subagent · ${ago(l.updatedAt)}`;
+  if (t.helpers?.length) return `${L("等它的 subagent", "Waiting on its subagent")} · ${ago(l.updatedAt)}`;
   // Its turn is over but subagents / background commands it started still run: its own work going on
   const bg = (t.waits ?? []).filter((w) => w.kind === "agent").length;
-  if (bg) return `${bg} 个后台任务在跑 · ${ago(l.updatedAt)}`;
+  if (bg) return `${L("{n} 个后台任务在跑", "{n} background tasks running", { n: bg })} · ${ago(l.updatedAt)}`;
   // It said what it waits on outside (wait_for): a reply in a conversation it follows, and / or a time to look again
   const out = going(t) ? outside(t) : [];
   if (out.length) {
     const at = out.find((w) => w.kind === "time")?.at;
-    return at && at > Date.now() && !out.some((w) => w.kind === "reply") ? `等外面 · ${Math.max(1, Math.round((at - Date.now()) / 60000))} 分钟后回来看` : `等回复 · ${ago(out[0].since)}`;
+    return at && at > Date.now() && !out.some((w) => w.kind === "reply") ? L("等外面 · {m} 分钟后回来看", "Waiting outside · back in {m} min", { m: Math.max(1, Math.round((at - Date.now()) / 60000)) }) : `${L("等回复", "Awaiting reply")} · ${ago(out[0].since)}`;
   }
-  return `停下 · ${ago(l.updatedAt)}`;
+  return `${L("停下", "Stopped")} · ${ago(l.updatedAt)}`;
 }
 
 /** A title as a new task gets one from what to do (local/tasks.ts firstLine): its first line, cut short. */
@@ -463,12 +464,12 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
         {t.session && (
           <Button variant="ghost" className="text-[12px]" onClick={() => openChat(t.session!, t.id)}>
             <MessageSquare className="size-3.5" />
-            对话
+            {L("对话", "Chat")}
           </Button>
         )}
       </div>
-      <Meta t={t} byId={byId} extra={liveText(t) ? <span className={clsx("inline-flex items-center gap-1", tone)}><CircleDot className="size-3" />{liveText(t)}{stale ? "（很久没结束）" : ""}</span> : undefined} />
-      {l?.status === "waiting" && l.waiting && <p className="rounded-md bg-warn/10 px-3 py-2 text-[12px] text-warn">在等：{l.waiting}（去会话里处理）</p>}
+      <Meta t={t} byId={byId} extra={liveText(t) ? <span className={clsx("inline-flex items-center gap-1", tone)}><CircleDot className="size-3" />{liveText(t)}{stale ? L("（很久没结束）", " (running a long time)") : ""}</span> : undefined} />
+      {l?.status === "waiting" && l.waiting && <p className="rounded-md bg-warn/10 px-3 py-2 text-[12px] text-warn">{L("在等：", "Waiting on: ")}{l.waiting}{L("（去会话里处理）", " (handle it in the conversation)")}</p>}
       {t.summary && <Md>{t.summary}</Md>}
       <Links t={t} />
       {editable && quoted ? (
@@ -481,13 +482,13 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
             </div>
             {(cut || open) && (
               <button className="mt-1 text-[12px] text-brand hover:underline" onClick={() => setOpen(!open)}>
-                {open ? "收起" : "展开全部"}
+                {open ? L("收起", "Show less") : L("展开全部", "Show all")}
               </button>
             )}
           </div>
           <label className="block space-y-1.5">
             <span className="block text-[12px] text-muted-foreground">
-              我的备注<span className="opacity-70"> · 派出去时附在上面这段后面交给 worker</span>
+              {L("我的备注", "My notes")}<span className="opacity-70">{L(" · 派出去时附在上面这段后面交给 worker", " · added after the text above when handed to the worker")}</span>
             </span>
             <textarea
               rows={3}
@@ -498,7 +499,7 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
               onChange={(e) => setRemark(e.target.value)}
               onBlur={() => void save()}
               onKeyDown={startKey}
-              placeholder="你的判断、重点、约束（比如：先只出方案，别改代码）"
+              placeholder={L("你的判断、重点、约束（比如：先只出方案，别改代码）", "Your take, focus, constraints (e.g. propose a plan first, don't change code)")}
               className={box}
             />
           </label>
@@ -510,15 +511,15 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => void save()}
           onKeyDown={startKey}
-          placeholder="要 agent 做什么"
+          placeholder={L("要 agent 做什么", "What should the agent do")}
           className={box}
         />
       ) : (
         t.prompt && (
           <details className="text-[12px] text-muted-foreground" open={!t.summary}>
-            <summary className="cursor-pointer">派活时的说明</summary>
+            <summary className="cursor-pointer">{L("派活时的说明", "Brief at assignment")}</summary>
             <p className="mt-1 whitespace-pre-wrap">{t.prompt}</p>
-            {t.remark && <p className="mt-2 whitespace-pre-wrap">我的备注：{t.remark}</p>}
+            {t.remark && <p className="mt-2 whitespace-pre-wrap">{L("我的备注：", "My notes: ")}{t.remark}</p>}
           </details>
         )
       )}
@@ -527,14 +528,14 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
       {t.canReply && !t.routing && (
         <label className="block space-y-1.5 pt-1">
           <span className="block text-[12px] text-muted-foreground">
-            派出去时回复{t.origin?.title ? <span title={t.origin.title}> {t.origin.title.split(/[:：]/)[0].slice(0, 40)} </span> : "对方"}<span className="opacity-70"> · 留空就不回</span>
+            {L("派出去时回复", "When assigned, reply to")}{t.origin?.title ? <span title={t.origin.title}> {t.origin.title.split(/[:：]/)[0].slice(0, 40)} </span> : L("对方", " the sender")}<span className="opacity-70">{L(" · 留空就不回", " · leave empty to not reply")}</span>
           </span>
           <textarea
             rows={2}
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             onKeyDown={startKey}
-            placeholder="派出去时发给发消息的人"
+            placeholder={L("派出去时发给发消息的人", "Sent to the person who wrote, when assigned")}
             className={box}
           />
         </label>
@@ -554,10 +555,10 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
         {t.reroute && t.status === "todo" ? (
           <p className="flex items-center gap-1.5 text-[12px] text-brand">
             <Loader2 className="size-3.5 shrink-0 animate-spin" />
-            <span className="min-w-0 flex-1 truncate" title={t.reroute.feedback}>秘书在按你的意见重排：{t.reroute.feedback}</span>
+            <span className="min-w-0 flex-1 truncate" title={t.reroute.feedback}>{L("秘书在按你的意见重排：", "The secretary is reassigning per your feedback: ")}{t.reroute.feedback}</span>
             {t.reroute.router && (
               <button className="shrink-0 hover:underline" onClick={() => openChat(t.reroute!.router!)}>
-                看它的对话
+                {L("看它的对话", "See its conversation")}
               </button>
             )}
           </p>
@@ -565,16 +566,16 @@ function AgentCard({ t, byId, act }: { t: Task; byId: Record<string, Task>; act:
           // 让秘书重排 is the drawer's composer: where you'd talk to the worker once it's out, you talk to the
           // secretary about the card before it is (2026-11-16: a button opening a box mid-drawer felt odd)
           <div className="flex items-end gap-2">
-            <Composer busy={busy === "reroute"} placeholder="哪里不对？跟秘书说，它来重排" onSend={(feedback) => go("reroute", "reroute", { id: t.id, feedback })} before={save} />
-            <Button className="h-9 shrink-0" disabled={stepBusy || (!quoted && !draft.trim())} title="在上面的输入框里按 Ctrl/⌘+Enter 也能派出去" onClick={() => void start()}>
-              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}派出去
+            <Composer busy={busy === "reroute"} placeholder={L("哪里不对？跟秘书说，它来重排", "What's wrong? Tell the secretary and it will reassign")} onSend={(feedback) => go("reroute", "reroute", { id: t.id, feedback })} before={save} />
+            <Button className="h-9 shrink-0" disabled={stepBusy || (!quoted && !draft.trim())} title={L("在上面的输入框里按 Ctrl/⌘+Enter 也能派出去", "Ctrl/⌘+Enter in the box above also assigns it")} onClick={() => void start()}>
+              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}{L("派出去", "Assign")}
               <StartKey />
             </Button>
           </div>
         ) : (
           <div className="flex justify-end">
-            <Button className="h-9" disabled={stepBusy} title="在上面的输入框里按 Ctrl/⌘+Enter 也能派出去" onClick={() => void start()}>
-              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}派出去
+            <Button className="h-9" disabled={stepBusy} title={L("在上面的输入框里按 Ctrl/⌘+Enter 也能派出去", "Ctrl/⌘+Enter in the box above also assigns it")} onClick={() => void start()}>
+              {busy === "start" && <Loader2 className="size-3.5 animate-spin" />}{L("派出去", "Assign")}
               <StartKey />
             </Button>
           </div>
@@ -629,7 +630,7 @@ function Composer({ placeholder, busy, onSend, before }: { placeholder: string; 
         className={`block max-h-40 min-h-9 w-full resize-none rounded-md border bg-background py-2 pr-10 pl-3 ${txt} leading-5 outline-none focus:ring-2 focus:ring-ring`}
       />
       <button
-        aria-label="发出"
+        aria-label={L("发出", "Send")}
         disabled={!text.trim() || busy}
         onClick={() => void send()}
         className="absolute right-1.5 bottom-1.5 flex size-6 items-center justify-center rounded-md bg-foreground text-background transition-opacity disabled:opacity-25"
@@ -651,28 +652,28 @@ function AssignBox({ t, act, save }: { t: Task; act: Act; save: () => Promise<bo
   return (
     <div className="space-y-2 rounded-md border border-warn/40 bg-warn/5 p-3">
       <p className="text-[13px]">
-        {t.assigned?.by ?? "有人"} 请你做这件事{t.origin?.url ? <a className="ml-1 text-brand hover:underline" href={t.origin.url} target="_blank" rel="noreferrer">原文</a> : null}。同意之前什么都不会跑；上面的说明可以先改。
+        {t.assigned?.by ?? L("有人", "Someone")} {L("请你做这件事", "asked you to do this")}{t.origin?.url ? <a className="ml-1 text-brand hover:underline" href={t.origin.url} target="_blank" rel="noreferrer">{L("原文", "Original")}</a> : null}{L("。同意之前什么都不会跑；上面的说明可以先改。", ". Nothing runs until you agree; you can edit the brief above first.")}
       </p>
       {no ? (
         <div className="flex gap-2">
-          <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)} placeholder="为什么不做（会告诉对方）" className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
+          <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)} placeholder={L("为什么不做（会告诉对方）", "Why not (they'll be told)")} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
           <Button disabled={!why.trim() || !!busy} onClick={() => go("decline", "decline", { id: t.id, reason: why })}>
-            {busy === "decline" ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}拒绝
+            {busy === "decline" ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}{L("拒绝", "Decline")}
           </Button>
-          <Button variant="ghost" size="icon" aria-label="取消" onClick={() => setNo(false)}>
+          <Button variant="ghost" size="icon" aria-label={L("取消", "Cancel")} onClick={() => setNo(false)}>
             <X className="size-4" />
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" disabled={!!busy} onClick={() => setNo(true)}>
-            拒绝
+            {L("拒绝", "Decline")}
           </Button>
-          <Button variant="outline" disabled={!!busy} title="变成你自己的任务：你来安排，可以再拆成几个交给 agent" onClick={async () => (await save()) && go("self", "agree", { id: t.id, how: "self" })}>
-            {busy === "self" ? <Loader2 className="size-3.5 animate-spin" /> : <Hand className="size-3.5" />}同意，我自己安排
+          <Button variant="outline" disabled={!!busy} title={L("变成你自己的任务：你来安排，可以再拆成几个交给 agent", "Make it your own task: you plan it, and can split it among agents")} onClick={async () => (await save()) && go("self", "agree", { id: t.id, how: "self" })}>
+            {busy === "self" ? <Loader2 className="size-3.5 animate-spin" /> : <Hand className="size-3.5" />}{L("同意，我自己安排", "Agree, I'll plan it")}
           </Button>
-          <Button disabled={!!busy} title={t.repo ? `交给 agent，在 ${t.repo.split("/").pop()} 里做` : "交给 agent；工作目录由秘书挑"} onClick={async () => (await save()) && go("agent", "agree", { id: t.id, how: "agent" })}>
-            {busy === "agent" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}同意，交给 agent 做
+          <Button disabled={!!busy} title={t.repo ? L("交给 agent，在 {repo} 里做", "Hand to an agent, working in {repo}", { repo: t.repo.split("/").pop() ?? "" }) : L("交给 agent；工作目录由秘书挑", "Hand to an agent; the secretary picks the folder")} onClick={async () => (await save()) && go("agent", "agree", { id: t.id, how: "agent" })}>
+            {busy === "agent" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{L("同意，交给 agent 做", "Agree, hand to an agent")}
           </Button>
         </div>
       )}
@@ -699,26 +700,26 @@ function ReplyBox({ t, act }: { t: Task; act: Act }) {
     <div className="space-y-1.5">
       <p className="text-[12px] text-muted-foreground">
         {delivered
-          ? `已交付给 ${t.assigned?.by ?? "发起人"}，等对方验收；还可以接着回复`
+          ? L("已交付给 {who}，等对方验收；还可以接着回复", "Delivered to {who}, awaiting their review; you can still reply", { who: t.assigned?.by ?? L("发起人", "the requester") })
           : draft && text === draft
-            ? `agent 写好了交付说明，交付时一起发给 ${t.assigned?.by ?? "发起人"}（可以先改）`
-            : `回复 ${t.assigned?.by ?? "发起人"}；看过 worker 的结果、觉得完成了，点「标为已交付」（不用写字）`}
+            ? L("agent 写好了交付说明，交付时一起发给 {who}（可以先改）", "The agent wrote delivery notes, sent to {who} on delivery (you can edit them)", { who: t.assigned?.by ?? L("发起人", "the requester") })
+            : L("回复 {who}；看过 worker 的结果、觉得完成了，点「标为已交付」（不用写字）", "Reply to {who}; once the worker's result looks done, click “Mark delivered” (no text needed)", { who: t.assigned?.by ?? L("发起人", "the requester") })}
       </p>
       <textarea
         rows={draft && text === draft ? 6 : 2}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={`写给 ${t.assigned?.by ?? "发起人"} 的话`}
+        placeholder={L("写给 {who} 的话", "Message to {who}", { who: t.assigned?.by ?? L("发起人", "the requester") })}
         className="w-full resize-y rounded-md border bg-background px-2 py-1.5 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]"
       />
       <div className="flex justify-end gap-2">
         <Button variant="outline" disabled={!text.trim() || !!busy} onClick={() => send(false)}>
-          {busy === "say" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}回复
+          {busy === "say" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{L("回复", "Reply")}
         </Button>
         {!delivered && (
-          <Button disabled={!!busy} title="完成了：交给发起人验收。框里有字就一起发过去" onClick={() => send(true)}>
+          <Button disabled={!!busy} title={L("完成了：交给发起人验收。框里有字就一起发过去", "Done: hand it to the requester to review. Text in the box goes along")} onClick={() => send(true)}>
             {busy === "deliver" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-            {text.trim() ? "回复并交付" : "标为已交付"}
+            {text.trim() ? L("回复并交付", "Reply and deliver") : L("标为已交付", "Mark delivered")}
           </Button>
         )}
       </div>
@@ -751,7 +752,7 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
         <h3 className="text-[14px] font-medium">{t.title}</h3>
         {t.steps && <Steps text={t.steps} />}
         <p className="text-[12px] whitespace-pre-wrap text-muted-foreground">
-          {t.status === "done" ? (kind === "secret" ? "已存好密钥" : t.handedBack ? `已处理：${t.handedBack}` : "已处理") : `已撤回${t.dropReason ? `：${t.dropReason}` : ""}`}
+          {t.status === "done" ? (kind === "secret" ? L("已存好密钥", "Secret saved") : t.handedBack ? L("已处理：{v}", "Handled: {v}", { v: t.handedBack }) : L("已处理", "Handled")) : t.dropReason ? L("已撤回：{r}", "Withdrawn: {r}", { r: t.dropReason }) : L("已撤回", "Withdrawn")}
         </p>
       </Card>
     );
@@ -764,23 +765,23 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
           {t.urgent && <AlertTriangle className="mr-1 inline size-3.5 text-warn" />}
           {t.title}
         </h3>
-        {t.expiresAt ? <Expiry at={t.expiresAt} className="shrink-0 text-[12px]" /> : t.minutes ? <span className="shrink-0 text-[12px] text-muted-foreground">约 {t.minutes} 分钟</span> : null}
+        {t.expiresAt ? <Expiry at={t.expiresAt} className="shrink-0 text-[12px]" /> : t.minutes ? <span className="shrink-0 text-[12px] text-muted-foreground">{L("约 {n} 分钟", "~{n} min", { n: t.minutes })}</span> : null}
       </div>
-      <p className="text-[11px] text-muted-foreground">{by.id} {by.title} 在等这一步</p>
+      <p className="text-[11px] text-muted-foreground">{by.id} {by.title} {L("在等这一步", "is waiting on this step")}</p>
       {t.steps && <Steps text={t.steps} />}
-      {t.verify && <p className="text-[12px] text-muted-foreground">做完后 agent 会核验：{t.verify}</p>}
+      {t.verify && <p className="text-[12px] text-muted-foreground">{L("做完后 agent 会核验：", "The agent will verify afterwards: ")}{t.verify}</p>}
       <div className="space-y-2">
         {kind === "value" && (
-          <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={`交回：${t.handBack.label || "一个值"}（不要填密码）`} className="h-8 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
+          <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={L("交回：{what}（不要填密码）", "Hand back: {what} (no passwords)", { what: t.handBack.label || L("一个值", "a value") })} className="h-8 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
         )}
         {kind === "secret" && (
           <div className="space-y-1 rounded-md bg-muted px-3 py-2 text-[12px] text-muted-foreground">
             <p>
-              要交回的是密钥「{t.handBack.label || t.handBack.name}」，存成 <span className="font-mono">{t.handBack.name}</span>，页面和 agent 都看不到值。
+              {L("要交回的是密钥「", "This hands back the secret “")}{t.handBack.label || t.handBack.name}{L("」，存成 ", "”, saved as ")}<span className="font-mono">{t.handBack.name}</span>{L("，页面和 agent 都看不到值。", "; neither the page nor the agent sees its value.")}
             </p>
             {secretAsked && (
               <p>
-                没弹出输入框（Gerdr 还是旧版）的话，在终端运行 <span className="font-mono">gerdr work secret set {t.handBack.name}</span> 再点「完成」。
+                {L("没弹出输入框（Gerdr 还是旧版）的话，在终端运行 ", "No input box popped up (an older Gerdr)? Run ")}<span className="font-mono">gerdr work secret set {t.handBack.name}</span>{L(" 再点「完成」。", " in a terminal, then click “Done”.")}
               </p>
             )}
           </div>
@@ -788,9 +789,9 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
         {err && <p role="alert" className="text-[12px] text-bad">{err}</p>}
         {t.expiresAt && t.expiresAt < Date.now() && (
           <div className="flex items-center justify-between gap-2 rounded-md bg-warn/10 px-3 py-2 text-[12px] text-warn">
-            <span>链接 / 验证码已经过期了。</span>
+            <span>{L("链接 / 验证码已经过期了。", "The link / code has expired.")}</span>
             <Button variant="outline" disabled={!!busy} onClick={() => go("redo", "redo", { id: t.id })}>
-              {busy === "redo" ? <Loader2 className="size-3.5 animate-spin" /> : null}让它重新生成
+              {busy === "redo" ? <Loader2 className="size-3.5 animate-spin" /> : null}{L("让它重新生成", "Have it regenerate")}
             </Button>
           </div>
         )}
@@ -806,13 +807,13 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
               }}
             >
               <KeyRound className="size-3.5" />
-              输入密钥
+              {L("输入密钥", "Enter secret")}
             </Button>
           )}
           {(kind !== "secret" || saved || secretAsked) && (
             <Button disabled={!!busy || (kind === "value" && !value.trim())} onClick={() => complete()}>
               {busy === "complete" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-              {kind === "secret" && !saved ? "已存好，完成" : "完成"}
+              {kind === "secret" && !saved ? L("已存好，完成", "Saved, done") : L("完成", "Done")}
             </Button>
           )}
         </div>
@@ -842,7 +843,7 @@ function Questions({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: 
     <Card>
       <BackToChat by={by} onGo={onGo} />
       <h3 className="text-[14px] font-medium">{t.title}</h3>
-      <p className="text-[12px] text-muted-foreground">{left ? `还有 ${left} 个要你答；都答完 worker 一次收到全部答案` : "都答了"}</p>
+      <p className="text-[12px] text-muted-foreground">{left ? L("还有 {n} 个要你答；都答完 worker 一次收到全部答案", "{n} left to answer; the worker gets all answers at once when done", { n: left }) : L("都答了", "All answered")}</p>
       <ol className="space-y-3">
         {qs.map((q, i) => {
           const open = !q.answer || editing[q.id];
@@ -857,14 +858,14 @@ function Questions({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: 
                   <Check className="size-3.5 shrink-0 text-ok" />
                   <span className="min-w-0 flex-1 whitespace-pre-wrap">{q.answer}</span>
                   <button className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setEditing((e) => ({ ...e, [q.id]: true }))}>
-                    改答案
+                    {L("改答案", "Change")}
                   </button>
                 </div>
               ) : q.kind === "choice" && q.multi ? (
                 <MultiPick options={q.options ?? []} answer={q.answer} busy={busy === `q${q.id}`} disabled={!!busy} onSubmit={(v) => answer(q, v)}>
                   {q.answer && (
                     <Button variant="ghost" onClick={() => setEditing((e) => ({ ...e, [q.id]: false }))}>
-                      不改
+                      {L("不改", "Keep")}
                     </Button>
                   )}
                 </MultiPick>
@@ -888,7 +889,7 @@ function Questions({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: 
                       rows={1}
                       value={draft[q.id] ?? ""}
                       onChange={(e) => setDraft((d) => ({ ...d, [q.id]: e.target.value }))}
-                      placeholder={q.kind === "choice" ? "其他，自己写…（Shift+Enter 换行）" : `交回：${q.label || "一个值"}（不要填密码）`}
+                      placeholder={q.kind === "choice" ? L("其他，自己写…（Shift+Enter 换行）", "Other, write your own… (Shift+Enter for a new line)") : L("交回：{what}（不要填密码）", "Hand back: {what} (no passwords)", { what: q.label || L("一个值", "a value") })}
                       className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none rounded-md border bg-background px-2 py-1.5 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]"
                       onKeyDown={(e) => {
                         if (!isSubmitEnter(e)) return;
@@ -898,11 +899,11 @@ function Questions({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: 
                     />
                     <Button disabled={!!busy || !draft[q.id]?.trim()} onClick={() => answer(q, draft[q.id])}>
                       {busy === `q${q.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                      {q.answer ? "改成这个" : "答"}
+                      {q.answer ? L("改成这个", "Change to this") : L("答", "Answer")}
                     </Button>
                     {q.answer && (
                       <Button variant="ghost" onClick={() => setEditing((e) => ({ ...e, [q.id]: false }))}>
-                        不改
+                        {L("不改", "Keep")}
                       </Button>
                     )}
                   </div>
@@ -928,7 +929,7 @@ function BackToChat({ by, onGo }: { by: Task; onGo: (id: string) => void }) {
   return (
     <button onClick={() => onGo(by.id)} className="inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground">
       <MessageSquare className="size-3.5 shrink-0" />
-      <span className="truncate">回到 {by.id} 的对话：{by.title}</span>
+      <span className="truncate">{L("回到 {id} 的对话：", "Back to {id}'s conversation: ", { id: by.id })}{by.title}</span>
     </button>
   );
 }
@@ -943,7 +944,7 @@ function Decision({ a: t, by, busy, err, onPick, onDrop, onGo }: { a: Ask; by: T
     <Card>
       <BackToChat by={by} onGo={onGo} />
       <h3 className="text-[16px] font-medium">{t.title}</h3>
-      <p className="text-[11px] text-muted-foreground">{by.id} {by.title} 在等这个决定</p>
+      <p className="text-[11px] text-muted-foreground">{by.id} {by.title} {L("在等这个决定", "is waiting on this decision")}</p>
       {t.steps && <Steps text={t.steps} />}
       {t.handBack.multi ? (
         <MultiPick options={t.handBack.options ?? []} busy={busy === "complete"} disabled={!!busy} onSubmit={onPick} />
@@ -956,9 +957,9 @@ function Decision({ a: t, by, busy, err, onPick, onDrop, onGo }: { a: Ask; by: T
             </button>
           ))}
           <div className="flex gap-2">
-            <input value={own} onChange={(e) => setOwn(e.target.value)} placeholder="其他，自己写…" onKeyDown={(e) => isSubmitEnter(e) && own.trim() && onPick(own.trim())} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
+            <input value={own} onChange={(e) => setOwn(e.target.value)} placeholder={L("其他，自己写…", "Other, write your own…")} onKeyDown={(e) => isSubmitEnter(e) && own.trim() && onPick(own.trim())} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
             <Button disabled={!own.trim() || !!busy} onClick={() => onPick(own.trim())}>
-              {busy === "complete" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}就这样定
+              {busy === "complete" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{L("就这样定", "Go with this")}
             </Button>
           </div>
         </div>
@@ -1000,10 +1001,10 @@ function MultiPick({ options, answer, busy, disabled, onSubmit, children }: { op
         );
       })}
       <div className="flex gap-2">
-        <input value={own} onChange={(e) => setOwn(e.target.value)} placeholder="其他，自己写…（可以和上面的一起交）" onKeyDown={(e) => isSubmitEnter(e) && submit()} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
+        <input value={own} onChange={(e) => setOwn(e.target.value)} placeholder={L("其他，自己写…（可以和上面的一起交）", "Other, write your own… (can go with the ones above)")} onKeyDown={(e) => isSubmitEnter(e) && submit()} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
         <Button disabled={!picked.length || disabled} onClick={submit}>
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-          {picked.length ? `交这 ${picked.length} 项` : "先勾选"}
+          {picked.length ? L("交这 {n} 项", "Submit {n}", { n: picked.length }) : L("先勾选", "Pick some first")}
         </Button>
         {children}
       </div>
@@ -1036,9 +1037,9 @@ function DoneDetail({ t: card, act }: { t: Task; act?: Act }) {
       <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
         {t.repo && <span>{t.repo.split("/").pop()}</span>}
         {(t.agent || t.model) && <span>· {[t.agent, t.model].filter(Boolean).join(" / ")}</span>}
-        {t.from && <span>· 拆自 {t.from}</span>}
+        {t.from && <span>· {L("拆自", "Split from")} {t.from}</span>}
         {t.createdAt ? <span>· {createdFull(t.createdAt)}</span> : null}
-        <span>· {t.status === "dropped" ? "放弃于" : "完成于"} {day(t.doneAt ?? t.updatedAt)}</span>
+        <span>· {t.status === "dropped" ? L("放弃于", "Dropped") : L("完成于", "Done")} {day(t.doneAt ?? t.updatedAt)}</span>
       </div>
       {t.summary && <Md>{t.summary}</Md>}
       <Links t={t} />
@@ -1049,7 +1050,7 @@ function DoneDetail({ t: card, act }: { t: Task; act?: Act }) {
       ))}
       {t.prompt && (
         <details className="text-[12px] text-muted-foreground">
-          <summary className="cursor-pointer">派活时的说明</summary>
+          <summary className="cursor-pointer">{L("派活时的说明", "Brief at assignment")}</summary>
           <p className="mt-1 whitespace-pre-wrap">{t.prompt}</p>
         </details>
       )}
@@ -1057,13 +1058,13 @@ function DoneDetail({ t: card, act }: { t: Task; act?: Act }) {
         {t.session && (
           <Button variant="outline" className="text-[12px]" onClick={() => openChat(t.session!, t.id)}>
             <MessageSquare className="size-3.5" />
-            打开对话
+            {L("打开对话", "Open conversation")}
           </Button>
         )}
         {t.status === "dropped" && act && (
-          <Button variant="outline" className="text-[12px]" title="撤销放弃：回到放弃前的样子" onClick={() => void act("restore", { id: t.id })}>
+          <Button variant="outline" className="text-[12px]" title={L("撤销放弃：回到放弃前的样子", "Undo the drop: back to how it was")} onClick={() => void act("restore", { id: t.id })}>
             <Undo2 className="size-3.5" />
-            恢复这个任务
+            {L("恢复这个任务", "Restore this task")}
           </Button>
         )}
       </div>
@@ -1079,7 +1080,7 @@ function Expiry({ at, className }: { at: number; className?: string }) {
     return () => clearInterval(id);
   }, []);
   const left = Math.round((at - Date.now()) / 60_000);
-  return <span className={clsx(left <= 0 ? "text-bad" : left <= 5 ? "text-warn" : "text-muted-foreground", className)}>{left <= 0 ? "已过期" : `还剩 ${left} 分钟`}</span>;
+  return <span className={clsx(left <= 0 ? "text-bad" : left <= 5 ? "text-warn" : "text-muted-foreground", className)}>{left <= 0 ? L("已过期", "Expired") : L("还剩 {n} 分钟", "{n} min left", { n: left })}</span>;
 }
 
 /**
@@ -1094,8 +1095,8 @@ function DropButton({ busy, onDrop }: { busy: boolean; onDrop: () => void }) {
     return () => clearTimeout(id);
   }, [armed]);
   return (
-    <Button variant="ghost" className={clsx("text-[12px]", armed ? "text-bad" : "text-muted-foreground")} title="不用做了：告诉它换个做法" disabled={busy} onClick={() => (armed ? onDrop() : setArmed(true))}>
-      {armed ? "确定不用了？" : "不用了"}
+    <Button variant="ghost" className={clsx("text-[12px]", armed ? "text-bad" : "text-muted-foreground")} title={L("不用做了：告诉它换个做法", "Not needed: tell it to try another way")} disabled={busy} onClick={() => (armed ? onDrop() : setArmed(true))}>
+      {armed ? L("确定不用了？", "Sure, not needed?") : L("不用了", "Not needed")}
     </Button>
   );
 }
@@ -1118,7 +1119,7 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
   };
   const ok = !uploading(files) && (f.prompt.trim() || files.length);
   return (
-    <TaskDialog title="新任务" onClose={onClose} busy={!!busy} err={err}>
+    <TaskDialog title={L("新任务", "New task")} onClose={onClose} busy={!!busy} err={err}>
         <>
             <TaskBox
               agents={agents}
@@ -1128,12 +1129,12 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
               onFiles={setFiles}
               onSubmit={() => ok && !busy && void submit(true)}
               className={clsx(input, "h-40 resize-y py-2 leading-relaxed")}
-              placeholder="要它做什么：目标、范围、做完的标准（截图可以直接粘贴；输入 @ 点名 agent；回车派出，Shift+回车换行）"
+              placeholder={L("要它做什么：目标、范围、做完的标准（截图可以直接粘贴；输入 @ 点名 agent；回车派出，Shift+回车换行）", "What to do: goal, scope, what done looks like (paste screenshots; type @ to name an agent; Enter assigns, Shift+Enter for a new line)")}
               below={
                 mentions.length > 0 && (
                   <p className="text-[12px] text-muted-foreground">
-                    交给 {mentions.map((a) => a.name).join("、")}
-                    {mentions.length > 1 ? "：由派活的对话安排怎么分、谁用什么模型" : ""}
+                    {L("交给", "To")} {mentions.map((a) => a.name).join(L("、", ", "))}
+                    {mentions.length > 1 ? L("：由派活的对话安排怎么分、谁用什么模型", ": the assigning conversation decides who does what, with which model") : ""}
                   </p>
                 )
               }
@@ -1148,17 +1149,17 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
           {/* The way past the secretary, for someone who came here wanting to talk to a worker themselves */}
           <button
             className="mr-auto text-[12px] text-muted-foreground hover:text-foreground"
-            title="不经过秘书：自己选目录和 agent，直接跟它说"
+            title={L("不经过秘书：自己选目录和 agent，直接跟它说", "Skip the secretary: pick the folder and agent yourself and talk to it")}
             onClick={() => (onClose(), newCodeTab())}
           >
-            直接开始 ⌘T
+            {L("直接开始", "Start directly")} ⌘T
           </button>
-          <Button variant="outline" disabled={!ok || !!busy} title="放进待办，先不派出去" onClick={() => submit(false)}>
-            只记下
+          <Button variant="outline" disabled={!ok || !!busy} title={L("放进待办，先不派出去", "Put it in To do without assigning")} onClick={() => submit(false)}>
+            {L("只记下", "Just note it")}
           </Button>
           <Button disabled={!ok || !!busy} onClick={() => submit(true)}>
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-            创建并派出
+            {L("创建并派出", "Create and assign")}
           </Button>
         </div>
     </TaskDialog>

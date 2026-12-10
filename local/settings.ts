@@ -4,9 +4,11 @@
 import { DEFAULTS, normalize, type Settings } from "../ui/src/lib/settings";
 import { diff, FILE, seedGeneral, stored } from "./_config";
 import { allAgents } from "./_agents";
+import { L, setLang } from "./_i18n";
 
 /** → { settings (complete), defaults, etag, broken (the file isn't JSON: defaults in use) } */
 export function get(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   seedGeneral(ctx);
   const s = stored(ctx);
   return { settings: normalize(s.raw), defaults: DEFAULTS, etag: s.etag, broken: !!s.broken };
@@ -17,6 +19,7 @@ export function get(input: unknown, ctx: Ctx) {
  * defaults. Pass the etag read, so two editors don't overwrite each other.
  */
 export function save(input: { settings: Settings; etag?: string }, ctx: Ctx) {
+  setLang(ctx);
   // Missing keys would be normalized to the defaults and the file rewritten with them: an agent that passed
   // { repos: [...] } (no settings wrapper) once wiped every other setting and got a success back.
   const s: any = input?.settings;
@@ -29,7 +32,7 @@ export function save(input: { settings: Settings; etag?: string }, ctx: Ctx) {
   try {
     return ctx.fs.write(FILE, text, input.etag && ctx.fs.stat(FILE) ? { etag: input.etag } : undefined);
   } catch (e: any) {
-    if (/etag|changed|modified/i.test(String(e.message))) throw new Error("设置在别处被改过了：重新打开再改");
+    if (/etag|changed|modified/i.test(String(e.message))) throw new Error(L("设置在别处被改过了：重新打开再改", "Settings changed elsewhere: open them again and redo the change"));
     throw e;
   }
 }
@@ -39,9 +42,10 @@ export function save(input: { settings: Settings; etag?: string }, ctx: Ctx) {
  * { mr: { merge: "auto" } }, { worker: { model: "opus" } }, { repos: [...] } (a list replaces the list). → the settings.
  */
 export function set(input: Partial<Record<keyof Settings, any>>, ctx: Ctx) {
+  setLang(ctx);
   const cur: any = normalize(stored(ctx).raw);
   for (const [k, v] of Object.entries(input ?? {})) {
-    if (!(k in DEFAULTS)) throw new Error(`没有这项设置：${k}（有 ${Object.keys(DEFAULTS).join(" / ")}）`);
+    if (!(k in DEFAULTS)) throw new Error(L("没有这项设置：{k}（有 {all}）", "No such setting: {k} (there are {all})", { k, all: Object.keys(DEFAULTS).join(" / ") }));
     cur[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...cur[k], ...v } : v;
   }
   const next = normalize(cur);
@@ -79,6 +83,7 @@ const listOf = (ctx: Ctx, p: string) => {
  * folder (half typed, a file, gone) opens at the nearest folder above it, so the browser starts where the field points.
  */
 export function browse(input: { path?: string }, ctx: Ctx) {
+  setLang(ctx);
   let path = input?.path?.trim() || ctx.dirs.home();
   // ~ expanded (dirs.stat does it)
   let st = statOf(ctx, path);
@@ -94,6 +99,7 @@ export function browse(input: { path?: string }, ctx: Ctx) {
  * ~/GolandProjects/ger → gerdr, gerdr-addon… A bare name looks among the recent projects (name, then full path).
  */
 export function complete(input: { text?: string }, ctx: Ctx) {
+  setLang(ctx);
   const text = input?.text?.trim() ?? "";
   const home = ctx.dirs.home();
   if (!text) return { home, items: [] };
@@ -123,6 +129,7 @@ export function complete(input: { text?: string }, ctx: Ctx) {
  * the menu says 默认（Opus 5.5） rather than a bare 默认. `default`: the agent an empty agent field starts.
  */
 export async function agents(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const conf = await gerdrDefaults(ctx);
   return (await allAgents(ctx)).map((a) => ({
     id: a.id,

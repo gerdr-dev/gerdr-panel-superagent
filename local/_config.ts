@@ -3,6 +3,7 @@
 
 import { DEFAULTS, normalize, type Settings } from "../ui/src/lib/settings";
 import { USER } from "./_user";
+import { L } from "./_i18n";
 
 export type { Settings, Who, Repo } from "../ui/src/lib/settings";
 
@@ -82,5 +83,5 @@ export function diff(s: Settings): any {
 export async function makeGeneral(ctx: Ctx, path: string) {
   if (!path || ctx.dirs.stat(path)?.dir || path !== generalDir(ctx)) return;
   const r = await ctx.exec("mkdir", ["-p", path], { timeout: 10_000 });
-  if (r.code !== 0) throw new Error(`建通用工作目录失败：${r.stderr.trim()}`);
+  if (r.code !== 0) throw new Error(L("建通用工作目录失败：", "Couldn't create the general working folder: ") + r.stderr.trim());
 }

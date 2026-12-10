@@ -12,6 +12,7 @@ import Triggers from "../settings/Triggers";
 import Log from "../settings/Log";
 import LetGo from "../settings/LetGo";
 import { Button } from "./Button";
+import { L } from "../lib/i18n";
 
 // Everything behind the board, in a shadcn Sheet over it: where each outside message went (去向: the Superagent's
 // log, local/superagent.ts), the values the code acts on (设置: who routes and works, repositories, merging,
@@ -23,13 +24,13 @@ import { Button } from "./Button";
 export type SettingsTab = "log" | "settings" | "letgo" | "flow" | "memory" | "schedules" | "triggers";
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Timer }[] = [
-  { id: "log", label: "去向", icon: Inbox },
-  { id: "settings", label: "设置", icon: SlidersHorizontal },
+  { id: "log", label: L("去向", "Log"), icon: Inbox },
+  { id: "settings", label: L("设置", "Settings"), icon: SlidersHorizontal },
   { id: "letgo", label: "Let it go", icon: FastForward },
-  { id: "flow", label: "流程", icon: ScrollText },
-  { id: "memory", label: "记忆", icon: Brain },
-  { id: "triggers", label: "触发器", icon: Zap },
-  { id: "schedules", label: "定时任务", icon: Timer },
+  { id: "flow", label: L("流程", "Workflow"), icon: ScrollText },
+  { id: "memory", label: L("记忆", "Memory"), icon: Brain },
+  { id: "triggers", label: L("触发器", "Triggers"), icon: Zap },
+  { id: "schedules", label: L("定时任务", "Schedules"), icon: Timer },
 ];
 
 export function SettingsSheet({ tab, onTab: switchTab, onClose: close, onTask }: { tab: SettingsTab; onTab: (t: SettingsTab) => void; onClose: () => void; onTask: (id: string) => void }) {
@@ -81,7 +82,7 @@ export function SettingsSheet({ tab, onTab: switchTab, onClose: close, onTask }:
             </button>
           ))}
         </div>
-        <Button variant="ghost" size="icon" className="shrink-0" aria-label="关闭" title="关闭（Esc）" onClick={onClose}>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={L("关闭", "Close")} title={L("关闭（Esc）", "Close (Esc)")} onClick={onClose}>
           <X className="size-4" />
         </Button>
       </header>
@@ -91,18 +92,18 @@ export function SettingsSheet({ tab, onTab: switchTab, onClose: close, onTask }:
     {leaving && (
       <Dialog open onOpenChange={(o) => !o && !saving && setLeaving(null)}>
         <DialogContent showCloseButton={false} aria-describedby={undefined} className="gap-3 p-5 sm:max-w-sm">
-          <DialogTitle className="text-[15px] font-medium">有改动还没保存</DialogTitle>
-          <p className="text-[13px] text-muted-foreground">离开前要保存吗？不保存的话，这次的改动就没了。</p>
+          <DialogTitle className="text-[15px] font-medium">{L("有改动还没保存", "You have unsaved changes")}</DialogTitle>
+          <p className="text-[13px] text-muted-foreground">{L("离开前要保存吗？不保存的话，这次的改动就没了。", "Save before leaving? If you don't, these changes are lost.")}</p>
           <DialogFooter className="mt-1">
             <Button variant="ghost" disabled={saving} onClick={() => setLeaving(null)}>
-              继续改
+              {L("继续改", "Keep editing")}
             </Button>
             <Button variant="outline" disabled={saving} onClick={() => (setLeaving(null), leaving())}>
-              不保存
+              {L("不保存", "Don't save")}
             </Button>
             <Button autoFocus disabled={saving} onClick={() => void saveAndGo()}>
               {saving && <Loader2 className="size-3.5 animate-spin" />}
-              保存
+              {L("保存", "Save")}
             </Button>
           </DialogFooter>
         </DialogContent>

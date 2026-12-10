@@ -7,8 +7,9 @@ import { SaveBar } from "../components/SaveBar";
 import { useUnsaved } from "../components/unsaved";
 import { run } from "../lib/gerdr";
 import { normalize, type Settings } from "../lib/settings";
-import { ALL_DAYS, ANY_REPO, DAY_NAMES, GATE_TEXT, GATES, type Policy, type Window } from "../lib/letgo";
+import { ALL_DAYS, ANY_REPO, dayNames, gateText, GATES, type Policy, type Window } from "../lib/letgo";
 import { Row, MODES, Section } from "./Settings";
+import { L, lang } from "../lib/i18n";
 
 // Let it go: policies for what the agents may do without the user (lib/letgo.ts has the rules and why, local/_letgo.ts
 // where each acts). Each policy is whole — its repositories first (the person, 2026-11-26: "先选择仓库"), its own times, gates, repositories, people still looked at first, permission
@@ -79,13 +80,14 @@ export default function LetGoPage() {
       <header>
         <h1 className="text-[22px] font-semibold tracking-tight">Let it go</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          秘书和 worker 什么时候可以不问你自己往下做。每套策略先选管哪些工作目录，再定在哪些时间生效、各环节放不放开、哪些人仍要你过目、worker 用什么权限模式、给它们的说明。
-          几套可以同时生效、各管各的工作目录（比如 a 全天全放行，其余的只在白天放开一部分）；同一个工作目录被几套管着时，排在上面的为准。没有策略管着的工作目录，什么都问你。
-          没问你就做了的事都会记下来，策略一换秘书给你写一份简报。
+          {L(
+            "秘书和 worker 什么时候可以不问你自己往下做。每套策略先选管哪些工作目录，再定在哪些时间生效、各环节放不放开、哪些人仍要你过目、worker 用什么权限模式、给它们的说明。几套可以同时生效、各管各的工作目录（比如 a 全天全放行，其余的只在白天放开一部分）；同一个工作目录被几套管着时，排在上面的为准。没有策略管着的工作目录，什么都问你。没问你就做了的事都会记下来，策略一换秘书给你写一份简报。",
+            "When the secretary and workers may go on without asking you. Each policy first picks the working folders it covers, then when it is in effect, which steps it lets go, who you still review messages to, the workers' permission mode and a note for them. Several can be in effect at once, each over its own folders (say, everything let go for a all day, part of it for the rest only by day); where several cover one folder, the higher one wins. A folder no policy covers asks you everything. What's done without asking you is logged, and when the policy changes the secretary writes you a briefing.",
+          )}
         </p>
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
-      {!s && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
+      {!s && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">{L("正在加载…", "Loading…")}</p>}
 
       {s && (
         <>
@@ -109,14 +111,14 @@ export default function LetGoPage() {
               onClick={() =>
                 setPolicies([
                   ...policies,
-                  { id: newId(policies), name: `策略 ${policies.length + 1}`, times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], confirm: [], mode: { claude: "", codex: "" }, note: "" },
+                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], confirm: [], mode: { claude: "", codex: "" }, note: "" },
                 ])
               }
             >
               <Plus className="size-3.5" />
-              加一套策略
+              {L("加一套策略", "Add a policy")}
             </Button>
-            {policies.length > 1 && <span className="text-[12px] text-muted-foreground">同一个工作目录被几套同时管着时，排在上面的为准。</span>}
+            {policies.length > 1 && <span className="text-[12px] text-muted-foreground">{L("同一个工作目录被几套同时管着时，排在上面的为准。", "Where several policies cover one working folder, the higher one wins.")}</span>}
           </div>
         </>
       )}      <SaveBar dirty={dirty} busy={busy} onSave={save} onRevert={() => saved && setS(JSON.parse(saved))} />
@@ -139,35 +141,35 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
   return (
     <Section
       icon={Clock}
-      title="现在"
+      title={L("现在", "Now")}
       action={
         <>
-          <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)} aria-label="临时换成哪套策略">
-            <option value="">不用策略（什么都问我）</option>
+          <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={L("临时换成哪套策略", "Switch to which policy for now")}>
+            <option value="">{L("不用策略（什么都问我）", "No policy (ask me everything)")}</option>
             {policies.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
-          <input type="time" className={sel} value={until} onChange={(e) => setUntil(e.target.value)} aria-label="临时换到几点" />
+          <input type="time" className={sel} value={until} onChange={(e) => setUntil(e.target.value)} aria-label={L("临时换到几点", "Until when")} />
           <Button variant="outline" onClick={() => void call({ policy: pick, until })}>
-            就这样
+            {L("就这样", "Apply")}
           </Button>
           {st?.manual && (
             <Button variant="ghost" onClick={() => void call({ clear: true })}>
-              回到按时间
+              {L("回到按时间", "Back to the schedule")}
             </Button>
           )}
         </>
       }
     >
-      <Row label="现在生效的" hint="临时换成一套：到点之前只有它生效，别的都暂停，到点自动回到按时间。点了就生效，不用保存。">
+      <Row label={L("现在生效的", "In effect now")} hint={L("临时换成一套：到点之前只有它生效，别的都暂停，到点自动回到按时间。点了就生效，不用保存。", "Switch to one for now: until that time only it is in effect and the rest pause, then it goes back to the schedule. Takes effect at once, no need to save.")}>
         <span className="text-[13px]">{st?.text ?? "…"}</span>
       </Row>
       {!!st?.log.length && (
         <div className="space-y-0.5">
-          <p className="text-[12px] text-muted-foreground">这段时间没问你就做了的：</p>
+          <p className="text-[12px] text-muted-foreground">{L("这段时间没问你就做了的：", "Done without asking you in this period:")}</p>
           {st.log.slice(-12).map((d, i) => (
             <p key={i} className="truncate text-[12px]" title={d.text}>
               <span className="text-muted-foreground">{new Date(d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> {d.task ? `${d.task} · ` : ""}
@@ -194,32 +196,32 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
   return (
     <Section
       icon={ShieldCheck}
-      title="策略"
-      note="几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。"
+      title={L("策略", "Policy")}
+      note={L("几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。", "Each policy covers its own working folders; where several cover one, the higher one wins.")}
       action={
         <>
-          <input className={clsx(input, "w-40 font-medium")} value={p.name} aria-label="策略的名字" onChange={(e) => onChange({ ...p, name: e.target.value })} />
-          <Button variant="ghost" size="icon" disabled={props.first} aria-label="往上挪" title="往上挪（同一个工作目录被几套同时管着时，上面的为准）" onClick={props.onUp}>
+          <input className={clsx(input, "w-40 font-medium")} value={p.name} aria-label={L("策略的名字", "Policy name")} onChange={(e) => onChange({ ...p, name: e.target.value })} />
+          <Button variant="ghost" size="icon" disabled={props.first} aria-label={L("往上挪", "Move up")} title={L("往上挪（同一个工作目录被几套同时管着时，上面的为准）", "Move up (where several policies cover one working folder, the higher one wins)")} onClick={props.onUp}>
             <ArrowUp className="size-3.5" />
           </Button>
-          <Button variant="ghost" size="icon" disabled={props.last} aria-label="往下挪" onClick={props.onDown}>
+          <Button variant="ghost" size="icon" disabled={props.last} aria-label={L("往下挪", "Move down")} onClick={props.onDown}>
             <ArrowDown className="size-3.5" />
           </Button>
-          <Button variant="ghost" size="icon" aria-label={`删掉策略 ${p.name}`} onClick={props.onRemove}>
+          <Button variant="ghost" size="icon" aria-label={L("删掉策略 {name}", "Delete policy {name}", { name: p.name })} onClick={props.onRemove}>
             <Trash2 className="size-3.5" />
           </Button>
         </>
       }
     >
       <Row
-        label="管哪些工作目录"
+        label={L("管哪些工作目录", "Working folders it covers")}
         stack
-        hint={p.repos.length ? "下面的环节和权限模式只管这些工作目录。别的工作目录归别的策略管，都不管的什么都问你。「秘书拿不准时」是派活前的事，不看工作目录。" : "先选这套策略管哪些工作目录：还没选时它什么都不管。"}
+        hint={p.repos.length ? L("下面的环节和权限模式只管这些工作目录。别的工作目录归别的策略管，都不管的什么都问你。「秘书拿不准时」是派活前的事，不看工作目录。", "The steps and permission modes below apply to these working folders only. Others belong to other policies; one no policy covers asks you everything. “When the secretary isn't sure” happens before assigning, so it ignores folders.") : L("先选这套策略管哪些工作目录：还没选时它什么都不管。", "First pick the working folders this policy covers: until then it covers nothing.")}
       >
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <label className="flex items-center gap-1.5 text-[13px] font-medium">
             <input type="checkbox" checked={any} onChange={() => onChange({ ...p, repos: any ? p.repos.filter((r) => r !== ANY_REPO) : [...p.repos, ANY_REPO] })} />
-            所有工作目录
+            {L("所有工作目录", "All working folders")}
           </label>
           {all.map((r) => (
             <label key={r} className={clsx("flex items-center gap-1.5 text-[13px]", (any || !repos.includes(r)) && "text-muted-foreground", !repos.includes(r) && "line-through")} title={r}>
@@ -230,23 +232,23 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         </div>
       </Row>
 
-      <Row label="生效时间" stack hint="结束早于开始就是跨过午夜（19:00–09:00 到第二天早上）；结束填 24:00 是到当天结束。没有时间段的策略只在上面临时换成它时生效。">
+      <Row label={L("生效时间", "When")} stack hint={L("结束早于开始就是跨过午夜（19:00–09:00 到第二天早上）；结束填 24:00 是到当天结束。没有时间段的策略只在上面临时换成它时生效。", "An end before the start crosses midnight (19:00–09:00 runs to the next morning); 24:00 is the end of the day. A policy with no time range is in effect only when switched to above.")}>
         <div className="space-y-1.5">
           {p.times.map((w, i) => (
             <WindowRow key={i} w={w} onChange={(nw) => onChange({ ...p, times: p.times.map((x, j) => (j === i ? nw : x)) })} onRemove={() => onChange({ ...p, times: p.times.filter((_, j) => j !== i) })} />
           ))}
           <Button variant="ghost" onClick={() => onChange({ ...p, times: [...p.times, { days: ALL_DAYS, from: "19:00", to: "09:00" }] })}>
             <Plus className="size-3.5" />
-            加一个时间段
+            {L("加一个时间段", "Add a time range")}
           </Button>
         </div>
       </Row>
 
-      <Row label="各环节" stack hint="放开之后秘书和 worker 就不问你了；没放开的照旧问你。">
+      <Row label={L("各环节", "Steps")} stack hint={L("放开之后秘书和 worker 就不问你了；没放开的照旧问你。", "Once let go, the secretary and workers stop asking you; the rest still ask.")}>
         <div className="space-y-1.5">
           {GATES.map((g) => (
             <div key={g} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-              <span className="text-muted-foreground">{GATE_TEXT[g].label}</span>
+              <span className="text-muted-foreground">{gateText(lang)[g].label}</span>
               <div className="inline-flex rounded-md border p-0.5">
                 {[false, true].map((open) => (
                   <button
@@ -254,7 +256,7 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
                     onClick={() => onChange({ ...p, gates: GATES.filter((x) => (x === g ? open : p.gates.includes(x))) })}
                     className={clsx("rounded-sm px-2.5 py-1 text-[12px]", p.gates.includes(g) === open ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}
                   >
-                    {open ? GATE_TEXT[g].open : GATE_TEXT[g].closed}
+                    {open ? gateText(lang)[g].open : gateText(lang)[g].closed}
                   </button>
                 ))}
               </div>
@@ -263,17 +265,17 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         </div>
       </Row>
 
-      <Row label="仍要你过目的人" stack hint="一行一个：Slack 成员 id、显示名（包含就算）、或者对话 / 频道 id。就算放开了「以我的名义发消息」，给他们的消息也出卡片等你发。">
+      <Row label={L("仍要你过目的人", "People you still review")} stack hint={L("一行一个：Slack 成员 id、显示名（包含就算）、或者对话 / 频道 id。就算放开了「以我的名义发消息」，给他们的消息也出卡片等你发。", "One per line: a Slack member id, a display name (contains counts), or a conversation / channel id. Even with “Messages as me” let go, messages to them wait on a card for you to send.")}>
         <textarea
           className={clsx(input, "h-16 py-1.5")}
           value={confirm}
-          placeholder={"比如你的 leader\nU01ABCDEF"}
+          placeholder={L("比如你的 leader\nU01ABCDEF", "e.g. your lead\nU01ABCDEF")}
           onChange={(e) => setConfirm(e.target.value)}
           onBlur={() => onChange({ ...p, confirm: confirm.split(/\n|,|，/).map((x) => x.trim()).filter(Boolean) })}
         />
       </Row>
 
-      <Row label="worker 权限模式" stack hint="这套策略生效时、在它管的工作目录里新开的 worker 用的模式（已经在跑的不变）。每个 agent 列的是它自己的模式；跟设置走 = 「设置 → 干活」或 Gerdr 给它定的。角色没单独选时用它底子引擎那一行的。">
+      <Row label={L("worker 权限模式", "Worker permission mode")} stack hint={L("这套策略生效时、在它管的工作目录里新开的 worker 用的模式（已经在跑的不变）。每个 agent 列的是它自己的模式；跟设置走 = 「设置 → 干活」或 Gerdr 给它定的。角色没单独选时用它底子引擎那一行的。", "The mode for workers started in its folders while this policy is in effect (running ones keep theirs). Each agent lists its own modes; Follow settings = Settings → Workers, or what Gerdr set for it. A role without its own pick uses its underlying engine's row.")}>
         <div className="space-y-1.5">
           {agents.map((a) => {
             const v = p.mode[a.id] ?? "";
@@ -286,23 +288,23 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
                 </span>
                 {list.length ? (
                   <div className="inline-flex flex-wrap rounded-md border p-0.5">
-                    {[{ id: "", name: "跟设置走" }, ...list.filter((m) => m.id), ...(v && !list.some((m) => m.id === v) ? [{ id: v, name: v }] : [])].map((m) => (
+                    {[{ id: "", name: L("跟设置走", "Follow settings") }, ...list.filter((m) => m.id), ...(v && !list.some((m) => m.id === v) ? [{ id: v, name: v }] : [])].map((m) => (
                       <button key={m.id} title={m.name !== m.id && m.id ? m.id : undefined} onClick={() => set(m.id)} className={clsx("rounded-sm px-2.5 py-1 text-[12px]", v === m.id ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}>
                         {m.name}
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <input className={clsx(input, "w-48")} value={v} placeholder="跟设置走（这个 agent 还没跑过，手写模式 id）" onChange={(e) => set(e.target.value.trim())} />
+                  <input className={clsx(input, "w-48")} value={v} placeholder={L("跟设置走（这个 agent 还没跑过，手写模式 id）", "Follow settings (this agent hasn't run yet: type a mode id)")} onChange={(e) => set(e.target.value.trim())} />
                 )}
               </div>
             );
           })}
-          {!agents.length && <p className="text-[12px] text-muted-foreground">正在读有哪些 agent…</p>}
+          {!agents.length && <p className="text-[12px] text-muted-foreground">{L("正在读有哪些 agent…", "Reading the agents…")}</p>}
         </div>
       </Row>
 
-      <Row label="说明" stack hint="这套策略生效时写给秘书和 worker 的话：红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（有八成把握就直接派、选改动最小的）。">
+      <Row label={L("说明", "Note")} stack hint={L("这套策略生效时写给秘书和 worker 的话：红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（有八成把握就直接派、选改动最小的）。", "What the secretary and workers are told while this policy is in effect: red lines (stop before deploying to production, touching live data, paying), how to decide when unsure (assign when 80% sure, pick the smallest change).")}>
         <textarea className={clsx(input, "h-24 py-1.5")} value={p.note} onChange={(e) => onChange({ ...p, note: e.target.value })} />
       </Row>
     </Section>
@@ -319,15 +321,15 @@ function WindowRow({ w, onChange, onRemove }: { w: Window; onChange: (w: Window)
             onClick={() => onChange({ ...w, days: w.days.includes(d) ? w.days.filter((x) => x !== d) : [...w.days, d].sort() })}
             className={clsx("size-7 rounded-sm text-[12px]", w.days.includes(d) ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}
           >
-            {DAY_NAMES[d]}
+            {dayNames(lang)[d]}
           </button>
         ))}
       </div>
       <input type="time" className={sel} value={w.from} onChange={(e) => onChange({ ...w, from: e.target.value })} />
       <span className="text-muted-foreground">–</span>
       {/* A text field, not type=time: 24:00 (to the end of the day) is a valid end the time picker can't hold */}
-      <input className={clsx(sel, "w-20 font-mono", !/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(w.to) && "border-bad")} title="HH:MM，24:00 是到当天结束；格式不对的时间段保存时会被丢掉" value={w.to} placeholder="HH:MM" onChange={(e) => onChange({ ...w, to: e.target.value.trim() })} />
-      <Button variant="ghost" size="icon" aria-label="删掉这个时间段" onClick={onRemove}>
+      <input className={clsx(sel, "w-20 font-mono", !/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/.test(w.to) && "border-bad")} title={L("HH:MM，24:00 是到当天结束；格式不对的时间段保存时会被丢掉", "HH:MM, 24:00 is the end of the day; a malformed range is dropped on save")} value={w.to} placeholder="HH:MM" onChange={(e) => onChange({ ...w, to: e.target.value.trim() })} />
+      <Button variant="ghost" size="icon" aria-label={L("删掉这个时间段", "Delete this time range")} onClick={onRemove}>
         <Trash2 className="size-3.5" />
       </Button>
     </div>

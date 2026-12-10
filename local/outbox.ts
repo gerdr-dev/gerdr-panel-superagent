@@ -6,19 +6,21 @@
 
 import { find, load, note, noticeAgent, update, type Outgoing, type Task } from "./_store";
 import { outgoingState } from "./_cardstate";
+import { L, setLang } from "./_i18n";
 
 function split(ref: string): [string, string] {
   const [task, id] = String(ref ?? "").split("~");
-  if (!task || !id) throw new Error(`不认识的待发送消息：${ref}`);
+  if (!task || !id) throw new Error(L("不认识的待发送消息：", "Unknown message to send: ") + ref);
   return [task, id];
 }
 
 function done(state: string) {
-  return state === "sent" ? "已经发过了" : state === "withdrawn" ? "worker 已经撤回了这条（过时了）" : "已经选了不发";
+  return state === "sent" ? L("已经发过了", "Sent already") : state === "withdrawn" ? L("worker 已经撤回了这条（过时了）", "The worker took this back (out of date)") : L("已经选了不发", "You chose not to send it");
 }
 
 /** The card asks how one stands: { ref: "t5~o1" } → { state, text, where, doneAt, edited } or { state: "missing" }. */
 export function status(input: { ref: string }, ctx: Ctx) {
+  setLang(ctx);
   const [task, id] = split(input?.ref);
   const t = load(ctx).store.tasks.find((x) => x.id === task);
   return outgoingState(t?.outbox?.find((x) => x.id === id));
@@ -29,21 +31,22 @@ export function status(input: { ref: string }, ctx: Ctx) {
  * the same way for every source. The worker hears it with its next message.
  */
 export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
+  setLang(ctx);
   const [task, id] = split(input?.ref);
   const t = find(load(ctx).store, task);
   const o = t.outbox?.find((x) => x.id === id);
-  if (!o) throw new Error(`${input.ref} 不在了`);
+  if (!o) throw new Error(L("{r} 不在了", "{r} is gone", { r: input.ref }));
   if (o.state !== "pending") throw new Error(done(o.state));
   const text = (input.text ?? o.text).trim();
-  if (!text) throw new Error("内容是空的");
+  if (!text) throw new Error(L("内容是空的", "It's empty"));
   const ev = (ctx as any).events;
-  if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
+  if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
   ev.reply(o.to as any, text);
   const r = update(ctx, (s) => {
     const x = find(s, task);
     const y = x.outbox!.find((z) => z.id === id)!;
     Object.assign(y, { state: "sent", doneAt: Date.now(), ...(text !== o.text ? { text, edited: true } : {}) });
-    note(x, `发给了 ${y.where}：${text}`);
+    note(x, L("发给了 {w}：", "Sent to {w}: ", { w: y.where }) + text);
     x.updatedAt = Date.now();
     return { t: x, o: y };
   });
@@ -53,14 +56,15 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
 
 /** The user lets it go: { ref }. Nothing is sent; the worker hears it with its next message. */
 export function skip(input: { ref: string }, ctx: Ctx) {
+  setLang(ctx);
   const [task, id] = split(input?.ref);
   const r = update(ctx, (s) => {
     const x = find(s, task);
     const y = x.outbox?.find((z) => z.id === id);
-    if (!y) throw new Error(`${input.ref} 不在了`);
+    if (!y) throw new Error(L("{r} 不在了", "{r} is gone", { r: input.ref }));
     if (y.state !== "pending") throw new Error(done(y.state));
     Object.assign(y, { state: "skipped", doneAt: Date.now() });
-    note(x, `没发给 ${y.where}：${y.text}`);
+    note(x, L("没发给 {w}：", "Not sent to {w}: ", { w: y.where }) + y.text);
     x.updatedAt = Date.now();
     return { t: x, o: y };
   });

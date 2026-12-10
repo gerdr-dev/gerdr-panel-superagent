@@ -8,6 +8,7 @@ import { usePortalContainer } from "../lib/portal";
 import { PathPick, useAgents, type AgentChoice, type AgentOption } from "./pickers";
 import { MODES } from "../settings/Settings";
 import type { Who } from "../lib/settings";
+import { L } from "../lib/i18n";
 
 const AgentIcon = (core as unknown as { AgentIcon?: (p: { agent: string; className?: string }) => ReactNode }).AgentIcon;
 
@@ -24,7 +25,7 @@ function useWorker() {
 
 
 /** The entry an agent's own list marks as what it uses unset (claude's effort "" "默认 · …", its model "默认 · …"). */
-const listDefault = (list: AgentChoice[] | undefined) => list?.find((o) => !o.id || o.description?.startsWith("默认"))?.name;
+const listDefault = (list: AgentChoice[] | undefined) => list?.find((o) => !o.id || /^(默认|default|use the default)/i.test(o.description ?? ""))?.name;
 
 const nameOf = (list: AgentChoice[] | undefined, id: string | undefined) => (id ? (list?.find((o) => o.id === id)?.name ?? id) : undefined);
 
@@ -47,16 +48,16 @@ export function WhoBar({ t, onChange }: { t: { agent?: string; model?: string; e
   const modes = a?.modes?.length ? a.modes : (MODES[a?.base ?? agentId] ?? []);
   // In effect when 派出去 is pressed now: the card's, else the worker setting's (same agent), else Gerdr's
   const pick = (k: "model" | "effort" | "mode") => t[k] || (same ? w[k] : "") || a?.defaults?.[k] || "";
-  const model = nameOf(a?.models, pick("model")) ?? listDefault(a?.models) ?? "默认模型";
+  const model = nameOf(a?.models, pick("model")) ?? listDefault(a?.models) ?? L("默认模型", "Default model");
   const effort = nameOf(a?.efforts, pick("effort")) ?? listDefault(a?.efforts);
-  const mode = nameOf(modes, pick("mode")) ?? listDefault(modes) ?? "默认";
+  const mode = nameOf(modes, pick("mode")) ?? listDefault(modes) ?? L("默认", "Default");
   const groups: G[] = [
-    ...(a?.models?.length ? [{ title: "模型", value: t.model ?? "", def: nameOf(a.models, (same ? w.model : "") || a.defaults?.model) ?? listDefault(a.models), options: a.models, onPick: (model: string) => onChange({ model }) }] : []),
-    ...(a?.efforts?.length ? [{ title: "思考强度", value: t.effort ?? "", def: nameOf(a.efforts, (same ? w.effort : "") || a.defaults?.effort) ?? listDefault(a.efforts), options: a.efforts, onPick: (effort: string) => onChange({ effort }) }] : []),
+    ...(a?.models?.length ? [{ title: L("模型", "Model"), value: t.model ?? "", def: nameOf(a.models, (same ? w.model : "") || a.defaults?.model) ?? listDefault(a.models), options: a.models, onPick: (model: string) => onChange({ model }) }] : []),
+    ...(a?.efforts?.length ? [{ title: L("思考强度", "Effort"), value: t.effort ?? "", def: nameOf(a.efforts, (same ? w.effort : "") || a.defaults?.effort) ?? listDefault(a.efforts), options: a.efforts, onPick: (effort: string) => onChange({ effort }) }] : []),
     {
       title: "agent",
       value: t.agent ?? "",
-      def: nameOf(agents, w.agent || def?.id) ?? "Gerdr 的默认 agent",
+      def: nameOf(agents, w.agent || def?.id) ?? L("Gerdr 的默认 agent", "Gerdr's default agent"),
       options: agents.map((x) => ({ id: x.id, name: x.name, description: x.name === x.id ? undefined : x.id })),
       // Another agent: its own models, efforts and modes (claude's names mean nothing to codex), so those go
       onPick: (agent: string) => onChange(agent !== (t.agent ?? "") ? { agent, model: "", effort: "", mode: "" } : { agent }),
@@ -65,7 +66,7 @@ export function WhoBar({ t, onChange }: { t: { agent?: string; model?: string; e
   return (
     <div className="flex min-w-0 items-center gap-1">
       <Drop label={<span className="max-w-28 truncate">{mode}</span>}>
-        <Group title="权限模式" value={t.mode ?? ""} def={nameOf(modes, (same ? w.mode : "") || a?.defaults?.mode) ?? listDefault(modes)} options={modes} onPick={(mode) => onChange({ mode })} />
+        <Group title={L("权限模式", "Permission mode")} value={t.mode ?? ""} def={nameOf(modes, (same ? w.mode : "") || a?.defaults?.mode) ?? listDefault(modes)} options={modes} onPick={(mode) => onChange({ mode })} />
       </Drop>
       {/* The model's pill, as the composer's (OptionMenu CHIP in @gerdr/chat): the agent's icon, model · effort. Its
           menu lists the model, then the effort, as the composer's; the agent last, which the composer switches elsewhere */}
@@ -118,7 +119,7 @@ function Group({ title, value, def, options, onPick, sep }: G & { sep?: boolean 
   const [open, setOpen] = useState(false);
   // An agent's own "default" entry (claude's efforts list one with id "") is our 默认 already
   const real = options.filter((o) => o.id);
-  const items: AgentChoice[] = [{ id: "", name: def ? `默认（${def}）` : "默认", description: "跟着「设置」走" }, ...(value && !real.some((o) => o.id === value) ? [{ id: value, name: value }] : []), ...real];
+  const items: AgentChoice[] = [{ id: "", name: def ? L("默认（{name}）", "Default ({name})", { name: def }) : L("默认", "Default"), description: L("跟着「设置」走", "Follows Settings") }, ...(value && !real.some((o) => o.id === value) ? [{ id: value, name: value }] : []), ...real];
   const older = olderOptions(items, value);
   const shown = open ? items : items.filter((o) => !older.has(o.id));
   return (
@@ -138,7 +139,7 @@ function Group({ title, value, def, options, onPick, sep }: G & { sep?: boolean 
         // Keeps the menu open: this row only unfolds the list
         <M.Item onSelect={(e) => (e.preventDefault(), setOpen(true))} className={cn(ITEM, "items-center text-[12px] text-muted-foreground")}>
           <ChevronRight className="size-3.5" />
-          还有 {older.size} 个旧版本
+          {L("还有 {n} 个旧版本", "{n} older versions", { n: older.size })}
         </M.Item>
       )}
     </M.Group>
@@ -199,7 +200,7 @@ export function RepoBar({ repo, onChange }: { repo: string; onChange: (patch: { 
         <PathPick
           value={typing}
           onChange={setTyping}
-          placeholder="工作目录的绝对路径，或输入名字找最近用过的项目（回车确定）"
+          placeholder={L("工作目录的绝对路径，或输入名字找最近用过的项目（回车确定）", "Absolute path of the working directory, or type a name to find a recent project (Enter to confirm)")}
           onEnter={() => {
             const p = typing.trim().replace(/(.)\/+$/, "$1");
             if (p) onChange({ repo: p });
@@ -207,13 +208,13 @@ export function RepoBar({ repo, onChange }: { repo: string; onChange: (patch: { 
           }}
           action={
             <button className="shrink-0 px-1 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setTyping(null)}>
-              取消
+              {L("取消", "Cancel")}
             </button>
           }
         />
       </div>
     );
-  const name = repo ? (repos.find((r) => r.path === repo)?.name ?? repo.replace(/\/+$/, "").split("/").pop()) : "秘书来挑目录";
+  const name = repo ? (repos.find((r) => r.path === repo)?.name ?? repo.replace(/\/+$/, "").split("/").pop()) : L("秘书来挑目录", "Secretary picks the folder");
   const list = repo && !repos.some((r) => r.path === repo) ? [{ path: repo, name: repo.split("/").pop() || repo }, ...repos] : repos;
   return (
     <>
@@ -227,8 +228,8 @@ export function RepoBar({ repo, onChange }: { repo: string; onChange: (patch: { 
           </>
         }
       >
-        <M.Label className="px-2 py-1.5 text-[11px] text-muted-foreground">工作目录</M.Label>
-        {[{ path: "", name: "秘书来挑" }, ...list].map((r) => (
+        <M.Label className="px-2 py-1.5 text-[11px] text-muted-foreground">{L("工作目录", "Working directory")}</M.Label>
+        {[{ path: "", name: L("秘书来挑", "Secretary picks") }, ...list].map((r) => (
           <M.Item key={r.path} onSelect={() => r.path !== repo && onChange({ repo: r.path })} className={cn(ITEM, "items-center")}>
             <Check className={cn("size-3.5 shrink-0", r.path === repo ? "opacity-100" : "opacity-0")} />
             <span className="shrink-0 text-[13px]">{r.name}</span>
@@ -238,7 +239,7 @@ export function RepoBar({ repo, onChange }: { repo: string; onChange: (patch: { 
         <M.Separator className="-mx-1 my-1 h-px bg-border" />
         <M.Item onSelect={() => setTyping(repo)} className={cn(ITEM, "items-center")}>
           <span className="size-3.5 shrink-0" />
-          其他目录…
+          {L("其他目录…", "Other folder…")}
         </M.Item>
       </Drop>
     </>

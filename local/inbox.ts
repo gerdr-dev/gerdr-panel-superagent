@@ -9,6 +9,7 @@
 import { load } from "./_store";
 import { compact, evaluate, followUp, followWhy, record, routeOf, state } from "./_main";
 import { onAssignEvent } from "./assign";
+import { L, setLang } from "./_i18n";
 
 // Which events this person takes in is theirs: their trigger files live in user/triggers/ (Gerdr reads them beside the
 // panel's own triggers/, like triggers/mr.json)
@@ -21,7 +22,7 @@ type Source = { on: string; title?: string; description?: string; addon?: string
 
 function events(ctx: Ctx): any {
   const e = (ctx as any).events;
-  if (!e?.catalog) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
+  if (!e?.catalog) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
   return e;
 }
 
@@ -67,6 +68,7 @@ function switchable(t: { fn?: string }) {
  * before triggers had a switch.
  */
 export function builtin(input: unknown, ctx: Ctx): Builtin[] {
+  setLang(ctx);
   const out: Builtin[] = [];
   for (const f of ctx.fs.stat("triggers") ? ctx.fs.list("triggers") : []) {
     const name = f.path.split("/").pop() ?? "";
@@ -91,10 +93,11 @@ export function builtin(input: unknown, ctx: Ctx): Builtin[] {
 
 /** Switches one of the panel's own triggers off (this person's copy marked off) or back on (the copy removed): { id, on }. */
 export function setBuiltin(input: { id: string; on: boolean }, ctx: Ctx) {
+  setLang(ctx);
   const id = input?.id ?? "";
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || !ctx.fs.stat(`triggers/${id}.json`)) throw new Error(`面板没有自带的触发器 ${id}`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || !ctx.fs.stat(`triggers/${id}.json`)) throw new Error(L("面板没有自带的触发器 {id}", "The panel has no built-in trigger {id}", { id }));
   const own = `${DIR}/${id}.json`;
-  if (!input.on && !switchable(JSON.parse(ctx.fs.read(`triggers/${id}.json`)))) throw new Error("这个触发器是看板自己运转要用的，不能关");
+  if (!input.on && !switchable(JSON.parse(ctx.fs.read(`triggers/${id}.json`)))) throw new Error(L("这个触发器是看板自己运转要用的，不能关", "The panel needs this trigger to work: it can't be turned off"));
   if (input.on) {
     if (ctx.fs.stat(own)) ctx.fs.trash(own);
     return { id, off: false };
@@ -118,6 +121,7 @@ function covers(on: string, what: string) {
  * own triggers already takes it (the page shows that instead of a switch: turning it on too would take it twice).
  */
 export function sources(input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const on = ours(ctx);
   const own = builtin(input, ctx);
   const list: (Source & { enabled: boolean; key?: string; allow?: string[]; deny?: string[]; by?: string })[] = (events(ctx).catalog() as Source[]).map((s) => ({
@@ -140,7 +144,8 @@ export function sources(input: unknown, ctx: Ctx) {
  * way, checked after `allow` (2026-11-11: most let through, a few bots or people kept out).
  */
 export function setSource(input: { on: string; enabled: boolean; key?: string; title?: string; allow?: string[] | string; deny?: string[] | string }, ctx: Ctx) {
-  if (!/^[A-Za-z0-9._*-]+\/[A-Za-z0-9._*-]+$/.test(input?.on ?? "")) throw new Error(`事件写成 来源/类型：${input?.on}`);
+  setLang(ctx);
+  if (!/^[A-Za-z0-9._*-]+\/[A-Za-z0-9._*-]+$/.test(input?.on ?? "")) throw new Error(L("事件写成 来源/类型：", "Write the event as source/kind: ") + (input?.on ?? ""));
   const cur = ours(ctx)[input.on];
   const p = cur?.path ?? fileOf(input.on);
   if (!input.enabled) {
@@ -168,6 +173,7 @@ export function setSource(input: { on: string; enabled: boolean; key?: string; t
  * and a repeated event is handled once.
  */
 export async function onEvent(input: { event: GerdrEvent; trigger?: string; allow?: string[]; deny?: string[]; off?: boolean }, ctx: Ctx) {
+  setLang(ctx);
   const e = input?.event;
   if (!e?.id) throw new Error("没有事件（这个函数由 triggers/*.json 调用）");
   // One of the panel's own triggers this person switched off (setBuiltin)
@@ -195,12 +201,12 @@ export async function onEvent(input: { event: GerdrEvent; trigger?: string; allo
   }
   const allow = input.allow ?? [];
   if (allow.length && ![ev.actor, ev.who].some((w) => w && allow.includes(w))) {
-    const it = record(ctx, ev, { state: "filtered", reason: `${ev.who || ev.actor || "发送人不明"} 不在「只收这些人」里` });
+    const it = record(ctx, ev, { state: "filtered", reason: L("{who} 不在「只收这些人」里", "{who} isn't in \"only from these people\"", { who: ev.who || ev.actor || L("发送人不明", "Unknown sender") }) });
     return { item: it.id, filtered: true };
   }
   const deny = input.deny ?? [];
   if (deny.length && [ev.actor, ev.who].some((w) => w && deny.includes(w))) {
-    const it = record(ctx, ev, { state: "filtered", reason: `${ev.who || ev.actor} 在「不收这些人」里` });
+    const it = record(ctx, ev, { state: "filtered", reason: L("{who} 在「不收这些人」里", "{who} is in \"not from these people\"", { who: ev.who || ev.actor || "" }) });
     return { item: it.id, filtered: true };
   }
   const it = record(ctx, ev, { state: "pending", sentAt: Date.now() });

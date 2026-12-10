@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./Button";
 import { run } from "../lib/gerdr";
 import { Select } from "./ui/select";
+import { L } from "../lib/i18n";
 
 // Controls the 设置 page shares: a folder (typed, or browsed from the user's projects down) and an agent / role.
 
@@ -149,7 +150,7 @@ export function PathPick({
                 >
                   <Folder className="size-3 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 truncate">{h.name}</span>
-                  {h.git && <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-label="git 仓库" />}
+                  {h.git && <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-label={L("git 仓库", "git repository")} />}
                   {/* Where it is, after the name and never over it; a phone has no room for it (the name is what's looked for) */}
                   <span className="ml-auto max-w-[50%] shrink-0 truncate pl-2 text-right font-mono text-[11px] text-muted-foreground max-md:hidden">
                     {tilde(parentOf(h.path), home)}
@@ -159,7 +160,7 @@ export function PathPick({
             </div>
           )}
         </div>
-        <Button variant="outline" size="icon-sm" className="shrink-0" aria-label="选择文件夹" aria-expanded={open} onClick={toggleBrowser}>
+        <Button variant="outline" size="icon-sm" className="shrink-0" aria-label={L("选择文件夹", "Choose a folder")} aria-expanded={open} onClick={toggleBrowser}>
           <Folder className="size-3.5" />
         </Button>
         {action}
@@ -170,17 +171,17 @@ export function PathPick({
           <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1.5 border-b bg-background p-1.5">
             <Button variant="ghost" className="shrink-0 px-2" disabled={here.path === "/"} onClick={() => (setFresh(false), go(parentOf(here.path)))}>
               <ArrowUp className="size-3.5" />
-              上一级
+              {L("上一级", "Up")}
             </Button>
             <Crumbs path={here.path} home={here.home} go={(p) => (setFresh(false), go(p))} />
             <Button className="shrink-0 max-md:ml-auto" onClick={() => (onChange(here.path), setOpen(false))}>
-              选择
+              {L("选择", "Choose")}
             </Button>
           </div>
           <div className="space-y-0.5 p-1.5">
             {fresh && here.recent.length > 0 && (
               <>
-                <div className="px-1 pb-0.5 text-[11px] text-muted-foreground">最近的项目：点一下选上</div>
+                <div className="px-1 pb-0.5 text-[11px] text-muted-foreground">{L("最近的项目：点一下选上", "Recent projects: click to pick")}</div>
                 {here.recent.map((p) => (
                   <button
                     key={p}
@@ -192,15 +193,15 @@ export function PathPick({
                     <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">{tilde(parentOf(p), here.home)}</span>
                   </button>
                 ))}
-                <div className="px-1 pt-2 pb-0.5 text-[11px] text-muted-foreground">或者从这里往下找：点文件夹进去，再点「选择」</div>
+                <div className="px-1 pt-2 pb-0.5 text-[11px] text-muted-foreground">{L("或者从这里往下找：点文件夹进去，再点「选择」", "Or browse from here: open a folder, then click Choose")}</div>
               </>
             )}
-            {!here.entries.length && <p className="px-1 py-0.5 text-muted-foreground">这里面没有文件夹</p>}
+            {!here.entries.length && <p className="px-1 py-0.5 text-muted-foreground">{L("这里面没有文件夹", "No folders in here")}</p>}
             {here.entries.map((e) => (
               <button key={e.path} onClick={() => (setFresh(false), go(e.path))} className="flex w-full items-center gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-accent max-md:py-1.5">
                 <Folder className="size-3 shrink-0 text-muted-foreground" />
                 <span className="truncate">{e.name}</span>
-                {e.git && <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-label="git 仓库" />}
+                {e.git && <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-label={L("git 仓库", "git repository")} />}
                 <ChevronRight className="ml-auto size-3 shrink-0 text-muted-foreground" />
               </button>
             ))}
@@ -271,7 +272,7 @@ export function AgentPick({ value, onChange, className }: { value: string; onCha
       value={value}
       onChange={onChange}
       options={[
-        { value: "", label: def ? `默认（${def.name}）` : "Gerdr 的默认 agent" },
+        { value: "", label: def ? L("默认（{name}）", "Default ({name})", { name: def.name }) : L("Gerdr 的默认 agent", "Gerdr's default agent") },
         ...(value && !list.some((a) => a.id === value) ? [{ value, label: value }] : []),
         ...list.map((a) => ({ value: a.id, label: a.name, hint: a.id })),
       ]}
@@ -293,7 +294,7 @@ export function ChoicePick({ value, options, onChange, def, className }: { value
       value={value}
       onChange={onChange}
       options={[
-        { value: "", label: def ? `默认（${def}）` : "默认" },
+        { value: "", label: def ? L("默认（{name}）", "Default ({name})", { name: def }) : L("默认", "Default") },
         ...(value && !real.some((o) => o.id === value) ? [{ value, label: value }] : []),
         ...real.map((o) => ({ value: o.id, label: o.name, hint: o.name === o.id ? undefined : o.id })),
       ]}

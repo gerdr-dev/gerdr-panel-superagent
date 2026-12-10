@@ -5,6 +5,7 @@ import * as core from "@gerdr/core";
 import { run } from "../lib/gerdr";
 import { Button } from "./Button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { L } from "../lib/i18n";
 
 const AgentIcon = (core as unknown as { AgentIcon?: (p: { agent: string; className?: string }) => React.ReactNode }).AgentIcon;
 const toast = (core as unknown as { toast?: ((m: string) => unknown) & { error?: (m: string) => unknown } }).toast;
@@ -16,7 +17,7 @@ const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 function ago(ms?: number) {
   if (!ms) return "";
   const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
-  return m < 1 ? "刚刚" : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`;
+  return m < 1 ? L("刚刚", "just now") : m < 60 ? L("{n} 分钟前", "{n} min ago", { n: m }) : m < 1440 ? L("{n} 小时前", "{n} h ago", { n: Math.round(m / 60) }) : L("{n} 天前", "{n} d ago", { n: Math.round(m / 1440) });
 }
 
 /**
@@ -29,7 +30,7 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
   const [pickRepos, setPickRepos] = useState(() => new Set(repos.filter((r) => !r.have).map((r) => r.path)));
   const [pick, setPick] = useState(() => new Set<string>());
   const [busy, setBusy] = useState(false);
-  const blocked = (s: ImportSession) => (s.status === "running" || s.status === "starting" ? "在跑，停下后再导" : s.status === "waiting" ? "在等你，先去处理" : "");
+  const blocked = (s: ImportSession) => (s.status === "running" || s.status === "starting" ? L("在跑，停下后再导", "Running: import it once it stops") : s.status === "waiting" ? L("在等你，先去处理", "Waiting on you: deal with it first") : "");
   const free = sessions.filter((s) => !blocked(s));
   const toggle = (set: Set<string>, put: (s: Set<string>) => void, id: string) => {
     const next = new Set(set);
@@ -41,9 +42,9 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
     setBusy(true);
     try {
       const r = await run<{ repos: string[]; tasks: { task: string; worker?: string }[]; failed: { session: string; why: string }[] }>("import.run", { repos: [...pickRepos], sessions: [...pick] });
-      const said = [r.repos.length && `${r.repos.length} 个工作目录`, r.tasks.length && `${r.tasks.length} 个对话`].filter(Boolean).join("、");
-      if (said) toast?.(`导入了 ${said}`);
-      for (const f of r.failed) toast?.error?.(`「${sessions.find((s) => s.id === f.session)?.title ?? f.session}」没导入：${f.why}`);
+      const said = [r.repos.length && L("{n} 个工作目录", "{n} working directories", { n: r.repos.length }), r.tasks.length && L("{n} 个对话", "{n} conversations", { n: r.tasks.length })].filter(Boolean).join(L("、", ", "));
+      if (said) toast?.(L("导入了 {said}", "Imported {said}", { said }));
+      for (const f of r.failed) toast?.error?.(L("「{title}」没导入：{why}", "\"{title}\" wasn't imported: {why}", { title: sessions.find((s) => s.id === f.session)?.title ?? f.session, why: f.why }));
       onDone(r.tasks[0]?.worker);
     } catch (e: any) {
       toast?.error?.(String(e?.message ?? e));
@@ -52,31 +53,32 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
     }
   };
   const n = pickRepos.size + pick.size;
+  const picked = [pickRepos.size && L("{n} 个工作目录", "{n} working directories", { n: pickRepos.size }), pick.size && L("{n} 个对话", "{n} conversations", { n: pick.size })].filter(Boolean).join(L("、", ", "));
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent aria-describedby={undefined} className="flex max-h-[85vh] flex-col gap-3 p-5 sm:max-w-xl">
-        <DialogTitle className="text-[15px]">从 Code 导入</DialogTitle>
-        <p className="text-[12px] text-muted-foreground">这个面板只列它自己的任务。Code 里已有的东西，选了才带进来，只做这一次；之后在 Code 里新开的，不会自己出现在这里。</p>
+        <DialogTitle className="text-[15px]">{L("从 Code 导入", "Import from Code")}</DialogTitle>
+        <p className="text-[12px] text-muted-foreground">{L("这个面板只列它自己的任务。Code 里已有的东西，选了才带进来，只做这一次；之后在 Code 里新开的，不会自己出现在这里。", "This panel lists only its own tasks. What's already in Code comes in only if you pick it, this once; what you open in Code later won't show up here by itself.")}</p>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-          <Section title="工作目录" hint="这个项目的工作空间，加进「设置 → 工作目录」：秘书从里面挑，⌘T 页也列它们" none="没有工作空间">
+          <Section title={L("工作目录", "Working directories")} hint={L("这个项目的工作空间，加进「设置 → 工作目录」：秘书从里面挑，⌘T 页也列它们", "This project's workspaces, added to Settings → Working directories: the secretary picks from them, and the ⌘T page lists them too")} none={L("没有工作空间", "No workspaces")}>
             {repos.map((r) => (
               <Line key={r.path} on={r.have || pickRepos.has(r.path)} disabled={r.have} onClick={() => toggle(pickRepos, setPickRepos, r.path)} title={r.path}>
                 <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{r.name}</span>
                 {/* The path even when it's already there: two workspaces often share a folder name (work, ui…) */}
                 <span className="max-w-[55%] shrink-0 truncate font-mono text-[11px] text-muted-foreground" style={{ direction: "rtl" }}>{"\u200e" + r.path}</span>
-                {r.have && <span className="shrink-0 text-[11px] text-muted-foreground">已有</span>}
+                {r.have && <span className="shrink-0 text-[11px] text-muted-foreground">{L("已有", "Added")}</span>}
               </Line>
             ))}
           </Section>
           <Section
-            title="对话"
-            hint="变成任务：有编号，秘书知道它，能盯 MR、能等你。每个会起一个 agent 接着原来的聊，原来那个对话关掉（记录还在）"
-            none="Code 里没有别的对话"
+            title={L("对话", "Conversations")}
+            hint={L("变成任务：有编号，秘书知道它，能盯 MR、能等你。每个会起一个 agent 接着原来的聊，原来那个对话关掉（记录还在）", "Become tasks: numbered, known to the secretary, able to watch MRs and wait on you. Each starts an agent that continues the old chat; the old conversation closes (its history stays)")}
+            none={L("Code 里没有别的对话", "No other conversations in Code")}
             action={
               free.length > 1 ? (
                 <button className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setPick(pick.size === free.length ? new Set() : new Set(free.map((s) => s.id)))}>
-                  {pick.size === free.length ? "都不选" : "全选"}
+                  {pick.size === free.length ? L("都不选", "Select none") : L("全选", "Select all")}
                 </button>
               ) : null
             }
@@ -95,15 +97,15 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
         </div>
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={onClose}>
-            取消
+            {L("取消", "Cancel")}
           </Button>
           <Button disabled={busy || !n} onClick={() => void go()}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}
             {busy
-              ? "在导入…"
-              : [pickRepos.size && `${pickRepos.size} 个工作目录`, pick.size && `${pick.size} 个对话`].filter(Boolean).join("、")
-                ? `导入 ${[pickRepos.size && `${pickRepos.size} 个工作目录`, pick.size && `${pick.size} 个对话`].filter(Boolean).join("、")}`
-                : "导入"}
+              ? L("在导入…", "Importing…")
+              : picked
+                ? L("导入 {what}", "Import {what}", { what: picked })
+                : L("导入", "Import")}
           </Button>
         </div>
       </DialogContent>

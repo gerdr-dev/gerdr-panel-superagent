@@ -3,8 +3,9 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
 import { project, run } from "../lib/gerdr";
-import { since } from "../lib/tasks";
+import { ago } from "../lib/tasks";
 import { usePoll } from "../lib/visible";
+import { isZh, L } from "../lib/i18n";
 
 // 触发器: which events come in to the Superagent, and who may ask through each (the gate). The choices are whatever Gerdr can deliver now (ctx.events.catalog: what the
 // installed add-ons emit, what came lately) — nothing here names Slack or Feishu, so someone without them sees
@@ -13,6 +14,13 @@ import { usePoll } from "../lib/visible";
 
 type Source = { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; seen?: number; scopes?: { key: string; title?: string }[]; enabled: boolean; key?: string; allow?: string[]; deny?: string[]; by?: string };
 /** One of the panel's own triggers (triggers/*.json): always on. */
+/** English names for the panel's own triggers (triggers/*.json names are Chinese), while the name is the shipped one. */
+const NAME_EN: Record<string, string> = {
+  chats: "When the secretary's chats change, the sidebar's live voice calls carry on the latest one",
+  sessions: "When a worker stops, asks or fails, the board follows at once and what needs you goes to the inbox",
+};
+const nameOf = (b: { id: string; name?: string; on: string }) => (!isZh && NAME_EN[b.id] && /[\u4e00-\u9fff]/.test(b.name ?? "") ? NAME_EN[b.id] : b.name || b.on);
+
 type Builtin = { id: string; on: string; name?: string; key?: string; fn?: string; off?: boolean; fixed?: boolean };
 /** A trigger wait_for wrote for a conversation a worker waits on (user/triggers/follow-*.json, waits.followed). */
 type Followed = { id: string; on: string; key?: string; fn: string; name?: string; where?: string; tasks: { id: string; title: string }[] };
@@ -22,18 +30,21 @@ type Followed = { id: string; on: string; key?: string; fn: string; name?: strin
  * them (2026-11-24, the user asked what the session-status one was for: it only runs code, no AI). An fn not named
  * here shows as itself.
  */
-const DEST: Record<string, string> = {
-  "inbox.onEvent": "秘书判断是不是活、派给谁；已有任务在跟的对话里的后续，按「设置 → 任务对话里的后续」直接给那个 worker 或先给秘书",
-  "waits.onFollowed": "直接给在等这段对话的 worker，不经过秘书",
-  "waits.onState": "MR 的状态满足 worker 写的条件时，直接叫醒在等它的 worker，不经过秘书",
-  "tasks.sync": "不经过 AI：面板代码更新任务列表，把等你的事放进收件箱",
-};
+const DEST = (): Record<string, string> => ({
+  "inbox.onEvent": L(
+    "秘书判断是不是活、派给谁；已有任务在跟的对话里的后续，按「设置 → 任务对话里的后续」直接给那个 worker 或先给秘书",
+    "The secretary decides whether it's work and who takes it; follow-ups in a conversation a task follows go to that worker or to the secretary first, per Settings → Follow-ups in a task's conversation",
+  ),
+  "waits.onFollowed": L("直接给在等这段对话的 worker，不经过秘书", "Straight to the worker waiting on this conversation, not through the secretary"),
+  "waits.onState": L("MR 的状态满足 worker 写的条件时，直接叫醒在等它的 worker，不经过秘书", "Wakes the waiting worker directly when the MR meets the condition it set, not through the secretary"),
+  "tasks.sync": L("不经过 AI：面板代码更新任务列表，把等你的事放进收件箱", "No AI: the panel's code updates the task list and puts what needs you in the inbox"),
+});
 
 function Dest({ fn }: { fn?: string }) {
   if (!fn) return null;
   return (
     <p className="mt-1 text-[12px] text-muted-foreground">
-      → {DEST[fn] ?? "调用面板函数"} <span className="font-mono opacity-70">{fn}</span>
+      → {DEST()[fn] ?? L("调用面板函数", "Calls a panel function")} <span className="font-mono opacity-70">{fn}</span>
     </p>
   );
 }
@@ -62,22 +73,26 @@ export default function TriggersPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6 max-md:p-3">
       <header>
-        <h1 className="text-[22px] font-semibold tracking-tight">触发器</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">{L("触发器", "Triggers")}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          这个面板收哪些事（私信、@ 你、MR、告警、worker 的状态……），都在这一页；每条下面的「→」写着收进来的事交给谁：秘书、在等的 worker，还是只由面板代码处理（每条消息最后去了哪，看「去向」）。
-          能选什么取决于装了哪些插件、有哪些事件来过；来源支持回复的，接了活会回到原来的对话里说一声（设置 → 回复对方）；之后要回什么由干活的 agent 自己判断、自己回。
+          {L(
+            "这个面板收哪些事（私信、@ 你、MR、告警、worker 的状态……），都在这一页；每条下面的「→」写着收进来的事交给谁：秘书、在等的 worker，还是只由面板代码处理（每条消息最后去了哪，看「去向」）。能选什么取决于装了哪些插件、有哪些事件来过；来源支持回复的，接了活会回到原来的对话里说一声（设置 → 回复对方）；之后要回什么由干活的 agent 自己判断、自己回。",
+            "What this panel takes in (DMs, @ you, MRs, alerts, workers' status…), all on this page; the “→” under each says who gets it: the secretary, the waiting worker, or only the panel's code (where each message ended up is under Log). What you can pick depends on the add-ons installed and the events seen so far; for a source that can reply, taking on work says so in the original conversation (Settings → Reply to the sender), and what to reply after that is up to the agent doing the work.",
+          )}
         </p>
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
       {list && !list.some((s) => s.on.startsWith("gitlab/") && !!s.addon) && (
         <p className="text-[12px] text-muted-foreground">
-          任务开的 MR（worker 用 wait_for 等着的）有了新情况才会叫醒它，要装 GitLab MR 插件（设置 → 扩展 → 商店，或 gerdr addon install gitlab），
-          并且 glab 在这台电脑上登录过那个 GitLab。
+          {L(
+            "任务开的 MR（worker 用 wait_for 等着的）有了新情况才会叫醒它，要装 GitLab MR 插件（设置 → 扩展 → 商店，或 gerdr addon install gitlab），并且 glab 在这台电脑上登录过那个 GitLab。",
+            "For news on a task's MR (one a worker waits on with wait_for) to wake it, install the GitLab MR add-on (Settings → Add-ons → Store, or gerdr addon install gitlab), with glab signed in to that GitLab on this computer.",
+          )}
         </p>
       )}
       {own.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-[15px] font-semibold"><Package className="mr-1.5 inline size-4 text-brand" />面板自带</h2>
+          <h2 className="text-[15px] font-semibold"><Package className="mr-1.5 inline size-4 text-brand" />{L("面板自带", "Built in")}</h2>
           <div className="divide-y">
             {own.map((b) => (
               <OwnRow key={b.id} b={b} info={runs[b.on]} onSaved={load} />
@@ -89,7 +104,7 @@ export default function TriggersPage() {
         <section className="space-y-3">
           <h2 className="text-[15px] font-semibold">
             <Hourglass className="mr-1.5 inline size-4 text-brand" />
-            任务在等的对话：worker 用 wait_for 等的时候自动加上，不等了自动收掉
+            {L("任务在等的对话：worker 用 wait_for 等的时候自动加上，不等了自动收掉", "Conversations tasks wait on: added when a worker waits with wait_for, removed when it stops waiting")}
           </h2>
           <div className="divide-y">
             {follow.map((f) => (
@@ -100,11 +115,14 @@ export default function TriggersPage() {
                 </h3>
                 <p className="mt-0.5 text-[12px] text-muted-foreground">
                   <span className="font-mono">{f.on}</span>
-                  {f.key && <> · 只要 <span className="font-mono">{f.key}</span></>}
+                  {f.key && <> · {L("只要", "only")} <span className="font-mono">{f.key}</span></>}
                 </p>
                 {/* Who gets it, by name: "the worker waiting on it" said nothing about which (2026-11-24) */}
                 <p className="mt-1 text-[12px] text-muted-foreground">
-                  → {f.tasks.length > 0 ? <>发给 {f.tasks.map((t) => `${t.id}「${t.title}」`).join("、")}，不经过秘书</> : "已经没有任务在等，稍后收掉"}{" "}
+                  →{" "}
+                  {f.tasks.length > 0
+                    ? L("发给 {tasks}，不经过秘书", "to {tasks}, not through the secretary", { tasks: f.tasks.map((t) => L("{id}「{title}」", "{id} “{title}”", { id: t.id, title: t.title })).join(L("、", ", ")) })
+                    : L("已经没有任务在等，稍后收掉", "No task waits on it any more; removed soon")}{" "}
                   <span className="font-mono opacity-70">{f.fn}</span>
                 </p>
               </article>
@@ -112,11 +130,11 @@ export default function TriggersPage() {
           </div>
         </section>
       )}
-      {list && list.length > 0 && <h2 className="text-[15px] font-semibold"><Zap className="mr-1.5 inline size-4 text-brand" />你选的：勾上就收进来</h2>}
-      {!list && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">正在加载…</p>}
+      {list && list.length > 0 && <h2 className="text-[15px] font-semibold"><Zap className="mr-1.5 inline size-4 text-brand" />{L("你选的：勾上就收进来", "Your picks: check to take in")}</h2>}
+      {!list && !err && <p className="p-8 text-center text-[13px] text-muted-foreground">{L("正在加载…", "Loading…")}</p>}
       {list?.length === 0 && (
         <p className="p-6 text-center text-[13px] text-muted-foreground">
-          现在还没有可选的事件。装一个会发事件的插件（比如 Slack、飞书），或者让秘书写一个定时任务去轮询你关心的东西。
+          {L("现在还没有可选的事件。装一个会发事件的插件（比如 Slack、飞书），或者让秘书写一个定时任务去轮询你关心的东西。", "No events to pick yet. Install an add-on that sends events (Slack, Feishu…), or ask the secretary to write a schedule that polls what you care about.")}
         </p>
       )}
       <div className="divide-y">
@@ -151,14 +169,14 @@ function OwnRow({ b, info, onSaved }: { b: Builtin; info?: TriggerInfo; onSaved:
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-[14px] font-medium">
             <Zap className={clsx("size-3.5", b.off ? "text-muted-foreground" : "text-brand")} />
-            {b.name || b.on}
+            {nameOf(b)}
           </h3>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
             <span className="font-mono">{b.on}</span>
-            {b.key && <> · 只要 <span className="font-mono">{b.key}</span></>}
+            {b.key && <> · {L("只要", "only")} <span className="font-mono">{b.key}</span></>}
             {info && (
               <span className={clsx(last && !last.ok && "text-bad")}>
-                {" "}· 收过 {info.runs} 条{last ? ` · 上次${since(Date.parse(last.startedAt))}前${last.ok ? "" : `失败：${last.error}`}` : ""}
+                {" "}· {L("收过 {n} 条", "{n} taken in", { n: info.runs })}{last ? ` · ${L("上次", "last")} ${ago(Date.parse(last.startedAt))}${last.ok ? "" : L("失败：{e}", " failed: {e}", { e: last.error ?? "" })}` : ""}
               </span>
             )}
           </p>
@@ -166,12 +184,12 @@ function OwnRow({ b, info, onSaved }: { b: Builtin; info?: TriggerInfo; onSaved:
         </div>
         {b.fixed ? (
           // The board's own machinery (local/inbox.ts switchable): always on, nothing to choose
-          <span className="shrink-0 text-[12px] text-muted-foreground">一直开着</span>
+          <span className="shrink-0 text-[12px] text-muted-foreground">{L("一直开着", "Always on")}</span>
         ) : (
           <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[13px]">
             {busy && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
             <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={!b.off} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
-            收进来
+            {L("收进来", "Take in")}
           </label>
         )}
       </div>
@@ -234,15 +252,15 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
           <h2 className="flex items-center gap-2 text-[14px] font-medium">
             <Zap className={clsx("size-3.5", s.enabled ? "text-brand" : "text-muted-foreground")} />
             {s.title || s.on}
-            {s.canReply && <span className="rounded-sm bg-muted px-1.5 text-[11px] font-normal text-muted-foreground">能回复</span>}
+            {s.canReply && <span className="rounded-sm bg-muted px-1.5 text-[11px] font-normal text-muted-foreground">{L("能回复", "Can reply")}</span>}
           </h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
             <span className="font-mono">{s.on}</span>
-            {s.addon && <> · 插件 {s.addon}</>}
-            {s.seen ? <> · 最近一条 {since(s.seen)}前</> : null}
+            {s.addon && <> · {L("插件", "add-on")} {s.addon}</>}
+            {s.seen ? <> · {L("最近一条", "latest")} {ago(s.seen)}</> : null}
             {s.enabled && info && (
               <span className={clsx(last && !last.ok && "text-bad")}>
-                {" "}· 收过 {info.runs} 条{last ? ` · 上次${since(Date.parse(last.startedAt))}前${last.ok ? "" : `失败：${last.error}`}` : ""}
+                {" "}· {L("收过 {n} 条", "{n} taken in", { n: info.runs })}{last ? ` · ${L("上次", "last")} ${ago(Date.parse(last.startedAt))}${last.ok ? "" : L("失败：{e}", " failed: {e}", { e: last.error ?? "" })}` : ""}
               </span>
             )}
           </p>
@@ -252,12 +270,12 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
         </div>
         {s.by ? (
           // Taken by one of the panel's own triggers already: a second one would take each event twice
-          <span className="shrink-0 text-[12px] text-muted-foreground">已由「{s.by}」收着</span>
+          <span className="shrink-0 text-[12px] text-muted-foreground">{L("已由「{by}」收着", "Taken in by “{by}”", { by: s.by })}</span>
         ) : (
           <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[13px]">
             {busy && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
             <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={s.enabled} disabled={busy} onChange={(e) => save(e.target.checked)} />
-            收进来
+            {L("收进来", "Take in")}
           </label>
         )}
       </div>
@@ -265,9 +283,9 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
         <div className="grid grid-cols-[7rem_1fr] items-start gap-x-3 gap-y-3 text-[12px] max-md:grid-cols-1 max-md:gap-y-1.5">
           {!!s.scopes?.length && (
             <>
-              <span className="pt-1.5 font-medium">只收哪个</span>
+              <span className="pt-1.5 font-medium">{L("只收哪个", "Only")}</span>
               <div className="flex flex-wrap gap-1.5">
-                {[{ key: "", title: "全部" }, ...s.scopes].map((sc) => (
+                {[{ key: "", title: L("全部", "All") }, ...s.scopes].map((sc) => (
                   <button
                     key={sc.key}
                     type="button"
@@ -283,36 +301,37 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
               </div>
             </>
           )}
-          <span className="pt-1.5 font-medium">只收这些人</span>
+          <span className="pt-1.5 font-medium">{L("只收这些人", "Only from")}</span>
           <div>
-            <input className={input} value={allow} placeholder="空着 = 都收" onChange={(e) => setAllow(e.target.value)} />
-            <p className="mt-1 text-muted-foreground">发送人的 ID、名字或邮箱，逗号分隔</p>
+            <input className={input} value={allow} placeholder={L("空着 = 都收", "Empty = everyone")} onChange={(e) => setAllow(e.target.value)} />
+            <p className="mt-1 text-muted-foreground">{L("发送人的 ID、名字或邮箱，逗号分隔", "Senders' IDs, names or emails, comma-separated")}</p>
           </div>
-          <span className="pt-1.5 font-medium">不收这些人</span>
+          <span className="pt-1.5 font-medium">{L("不收这些人", "Not from")}</span>
           <div>
-            <input className={input} value={deny} placeholder="空着 = 不排除" onChange={(e) => setDeny(e.target.value)} />
-            <p className="mt-1 text-muted-foreground">在「只收」之后再排除，比如群发机器人</p>
+            <input className={input} value={deny} placeholder={L("空着 = 不排除", "Empty = no one excluded")} onChange={(e) => setDeny(e.target.value)} />
+            <p className="mt-1 text-muted-foreground">{L("在「只收」之后再排除，比如群发机器人", "Excluded after “Only from”, e.g. broadcast bots")}</p>
           </div>
           <button type="button" className="col-span-full flex items-center gap-1 text-muted-foreground hover:text-foreground" onClick={() => setAdv(!adv)}>
             {adv ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-            高级：按 key 过滤{!adv && keyNow ? `（现在：${keyNow}）` : ""}
+            {L("高级：按 key 过滤", "Advanced: filter by key")}
+            {!adv && keyNow ? L("（现在：{k}）", " (now: {k})", { k: keyNow }) : ""}
           </button>
           {adv && (
             <>
               <span className="pt-1.5 font-medium">key</span>
               <div>
-                <input className={input} value={key} placeholder="空着 = 全部" onChange={(e) => setKey(e.target.value)} />
-                <p className="mt-1 text-muted-foreground">事件说的是哪个东西（一个频道、一段对话、一个邮箱…），可用 *</p>
+                <input className={input} value={key} placeholder={L("空着 = 全部", "Empty = all")} onChange={(e) => setKey(e.target.value)} />
+                <p className="mt-1 text-muted-foreground">{L("事件说的是哪个东西（一个频道、一段对话、一个邮箱…），可用 *", "What the event is about (a channel, a conversation, a mailbox…); * works")}</p>
               </div>
             </>
           )}
           {dirty && (
             <div className="col-span-full flex justify-end gap-2">
               <Button variant="ghost" disabled={busy} onClick={() => (setKey(keyNow), setAllow(allowNow), setDeny(denyNow))}>
-                还原
+                {L("还原", "Revert")}
               </Button>
               <Button disabled={busy} onClick={() => save(true)}>
-                保存
+                {L("保存", "Save")}
               </Button>
             </div>
           )}

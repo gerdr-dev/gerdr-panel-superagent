@@ -9,6 +9,7 @@
 
 import { USER } from "./_user";
 import { workflow } from "./_config";
+import { L } from "./_i18n";
 
 export const MEMORY = `${USER}/memory`;
 /** The file for what holds for every repository. Starts with _ so no repository folder can take its name. */
@@ -29,7 +30,7 @@ export function nameOf(repo: string) {
 const NAME = /^[\w一-鿿.-]+$/;
 
 export function pathOf(name: string) {
-  if (!NAME.test(name) || name.startsWith(".")) throw new Error(`记忆的名字不对：${name}`);
+  if (!NAME.test(name) || name.startsWith(".")) throw new Error(L("记忆的名字不对：", "Bad memory name: ") + name);
   return `${MEMORY}/${name}.md`;
 }
 

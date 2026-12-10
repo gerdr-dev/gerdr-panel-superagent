@@ -13,6 +13,7 @@
 import { ANY_REPO, activeAt, GATE_TEXT, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
 import { workflow } from "./_config";
 import { DATA, skillFile } from "./_user";
+import { L } from "./_i18n";
 
 export const NOTE = "superagent-panel/references/letgo.md";
 const FILE = `${DATA}/letgo.json`;
@@ -108,15 +109,16 @@ export function hhmm(ms?: number) {
 }
 
 const name = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
-const reposText = (p: Policy) => (p.repos.includes(ANY_REPO) ? "所有仓库" : p.repos.map(name).join("、") || "（没选仓库）");
+const reposText = (p: Policy) => (p.repos.includes(ANY_REPO) ? L("所有仓库", "all repositories") : p.repos.map(name).join(L("、", ", ")) || L("（没选仓库）", "(no repository picked)"));
 
 /** "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "没有策略在生效，什么都问用户". */
 export function policyText(c: ReturnType<typeof current>) {
-  const how = c.by === "manual" ? "手动选的" : c.by === "time" ? "按时间" : "";
-  const until = c.until ? `到 ${hhmm(c.until)}` : "";
-  const more = how || until ? `（${[how, until].filter(Boolean).join("，")}）` : "";
-  if (!c.policies.length) return `没有策略在生效，什么都问用户${more}`;
-  return `策略${c.policies.map((p) => `「${p.name}」（管 ${reposText(p)}）`).join("、")}在生效${more}`;
+  // Shown on the Let it go page (letgo.status) and put into agents' messages
+  const how = c.by === "manual" ? L("手动选的", "picked by hand") : c.by === "time" ? L("按时间", "by the clock") : "";
+  const until = c.until ? L("到 {t}", "until {t}", { t: hhmm(c.until) }) : "";
+  const more = how || until ? L("（{x}）", " ({x})", { x: [how, until].filter(Boolean).join(L("，", ", ")) }) : "";
+  if (!c.policies.length) return L("没有策略在生效，什么都问用户", "No policy in effect: ask the user everything") + more;
+  return L("策略{p}在生效", "Policies in effect: {p}", { p: c.policies.map((p) => L("「{n}」（管 {r}）", "\"{n}\" (for {r})", { n: p.name, r: reposText(p) })).join(L("、", ", ")) }) + more;
 }
 
 const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT[g].label}：${p?.gates.includes(g) ? GATE_TEXT[g].open : GATE_TEXT[g].closed}`;

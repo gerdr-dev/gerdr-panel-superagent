@@ -9,20 +9,23 @@
  *   back, a memory kept).
  * Things waiting on the user or on something outside have their own cards (task-step, task-wait).
  */
+import { L } from "./_i18n";
+
 export type EventKind = "progress" | "working" | "review" | "done" | "join" | "tell" | "handBack" | "remember" | "message" | "reply" | "decided";
 
-const KICKER: Record<EventKind, string> = {
-  progress: "更新进度",
-  working: "更新概要",
-  review: "等你验收",
-  done: "做完了",
-  join: "加了一部分",
-  tell: "告诉另一部分",
-  handBack: "交回 Superagent",
-  remember: "记住了",
-  message: "发给你",
-  reply: "发出去了",
-  decided: "按策略替你定了",
+// What the card's heading says, in the computer's language (the card is stored in the conversation, shown to the user)
+const KICKER: Record<EventKind, () => string> = {
+  progress: () => L("更新进度", "Progress"),
+  working: () => L("更新概要", "Summary updated"),
+  review: () => L("等你验收", "Ready for your review"),
+  done: () => L("做完了", "Done"),
+  join: () => L("加了一部分", "Part added"),
+  tell: () => L("告诉另一部分", "Told another part"),
+  handBack: () => L("交回 Superagent", "Handed back to Superagent"),
+  remember: () => L("记住了", "Remembered"),
+  message: () => L("发给你", "Needs you"),
+  reply: () => L("发出去了", "Sent"),
+  decided: () => L("按策略替你定了", "Decided for you by policy"),
 };
 
 const LOUD: Record<EventKind, "card" | "line"> = {
@@ -48,7 +51,7 @@ export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, t
     kind,
     at: Date.now(),
     level: LOUD[kind],
-    kicker: more?.kicker ?? (task ? `${KICKER[kind]} · ${task}` : KICKER[kind]),
+    kicker: more?.kicker ?? (task ? `${KICKER[kind]()} · ${task}` : KICKER[kind]()),
     title,
     body: more?.body,
     links: more?.links?.length ? more.links : undefined,

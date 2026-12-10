@@ -8,6 +8,7 @@
 // until they say otherwise.
 
 import { USER } from "./_user";
+import { L, setLang } from "./_i18n";
 
 const FILE = `${USER}/data/own.json`;
 type Standing = "review" | "done";
@@ -24,6 +25,7 @@ function load(ctx: Ctx): Record<string, Standing> {
 
 /** → { standing: { [session]: "review" | "done" } }. Conversations that are gone are dropped as it's read. */
 export function get(_input: unknown, ctx: Ctx) {
+  setLang(ctx);
   const all = load(ctx);
   const out: Record<string, Standing> = {};
   for (const [id, st] of Object.entries(all)) if (ctx.sessions.get(id)) out[id] = st;
@@ -33,8 +35,9 @@ export function get(_input: unknown, ctx: Ctx) {
 
 /** { session, status: "running" | "review" | "done" } → the new standings. "running" forgets it (the default). */
 export function set(input: { session: string; status: string }, ctx: Ctx) {
-  if (!input?.session) throw new Error("哪个对话");
-  if (!["running", "review", "done"].includes(input.status)) throw new Error(`自己开的对话只有 进行中 / 待验收 / 已完成：没有 ${input.status}`);
+  setLang(ctx);
+  if (!input?.session) throw new Error(L("哪个对话", "Which conversation?"));
+  if (!["running", "review", "done"].includes(input.status)) throw new Error(L("自己开的对话只有 进行中 / 待验收 / 已完成：没有 {s}", "A conversation you opened is only in progress / to review / done: not {s}", { s: input.status }));
   const all = load(ctx);
   if (input.status === "running") delete all[input.session];
   else all[input.session] = input.status as Standing;

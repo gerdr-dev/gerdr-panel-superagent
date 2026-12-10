@@ -7,6 +7,7 @@ import { project, run } from "./lib/gerdr";
 import { WholeWindow } from "./lib/portal";
 import { usePanelVisible } from "./lib/visible";
 import { CodeView, canHostCode, openSettings, showInCode, usePanelPlace, useSettingsTab } from "./lib/view";
+import { L } from "./lib/i18n";
 
 // The panel is a Code of its own: Gerdr's own panes and tabs (the same layout Code mode shows) beside a list we draw
 // (components/CodeSection.tsx): the secretary, then the tasks grouped by where they stand (待办, 进行中, 待验收, 已完成).
@@ -57,11 +58,11 @@ function Own() {
     <div className="h-full min-h-0 overflow-y-auto overscroll-y-contain">
       {!canHostCode && (
         <div className="mx-auto max-w-md px-6 py-16 text-center text-[13px] text-muted-foreground">
-          <div className="pb-2 text-[15px] font-medium text-foreground">这个面板要显示在 Code 里</div>
-          这份 Gerdr 太旧，还不能把面板显示在 Code 里。升级 Gerdr 后，这里就是 Code 加秘书。
+          <div className="pb-2 text-[15px] font-medium text-foreground">{L("这个面板要显示在 Code 里", "This panel shows inside Code")}</div>
+          {L("这份 Gerdr 太旧，还不能把面板显示在 Code 里。升级 Gerdr 后，这里就是 Code 加秘书。", "This Gerdr is too old to show the panel inside Code. Update Gerdr and this becomes Code with the secretary.")}
           <div className="pt-4">
             <button className="rounded-md border px-3 py-1.5 text-foreground hover:bg-accent/60" onClick={() => openSettings("settings")}>
-              打开设置
+              {L("打开设置", "Open settings")}
             </button>
           </div>
         </div>

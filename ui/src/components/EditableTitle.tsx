@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { L } from "../lib/i18n";
 
 /**
  * A title that is renamed in place: a click turns it into an input, Enter (or leaving it) saves, Esc puts it back.
@@ -39,7 +40,7 @@ export function EditableTitle({ value, onSave, className }: { value: string; onS
         autoFocus
         value={text}
         disabled={busy}
-        title={err || "回车保存，Esc 取消"}
+        title={err || L("回车保存，Esc 取消", "Enter to save, Esc to cancel")}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => void save()}
         onKeyDown={(e) => {
@@ -54,7 +55,7 @@ export function EditableTitle({ value, onSave, className }: { value: string; onS
       />
     );
   return (
-    <button title="改名" onClick={() => setEditing(true)} className={clsx("group flex min-w-0 flex-1 items-center gap-1 text-left", className)}>
+    <button title={L("改名", "Rename")} onClick={() => setEditing(true)} className={clsx("group flex min-w-0 flex-1 items-center gap-1 text-left", className)}>
       <span className="min-w-0 truncate">{value}</span>
       <Pencil className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
     </button>
