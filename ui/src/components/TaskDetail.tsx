@@ -21,6 +21,7 @@ import { isSubmitEnter } from "../lib/utils";
 import { Md } from "../lib/markdown";
 import { newCodeTab } from "../lib/view";
 import { L } from "../lib/i18n";
+import { usePrStates, type PrState } from "../lib/prstate";
 
 // A task's group is its status and only the user moves it (移到… in its menu, the buttons: 派出去 / 放弃).
 // Neither the worker nor its session's state moves it (DESIGN.md「状态只由用户改」, 2026-11-17: a /compact sent a
@@ -321,8 +322,44 @@ function localPath(url: string) {
   return url.startsWith("/") || url.startsWith("~/") ? url : null;
 }
 
+const PR_STATE: Record<PrState["state"], { text: string; tone: string }> = {
+  open: { text: L("待合并", "Open"), tone: "bg-brand/10 text-brand" },
+  draft: { text: L("草稿", "Draft"), tone: "bg-muted text-muted-foreground" },
+  merged: { text: L("已合并", "Merged"), tone: "bg-ok/10 text-ok" },
+  closed: { text: L("已关闭", "Closed"), tone: "bg-muted text-muted-foreground line-through" },
+};
+const CHECKS: Record<NonNullable<PrState["checks"]>, { text: string; tone: string }> = {
+  fail: { text: L("流水线挂了", "Checks failed"), tone: "text-bad" },
+  running: { text: L("流水线在跑", "Checks running"), tone: "text-warn" },
+  pass: { text: L("流水线通过", "Checks passed"), tone: "text-ok" },
+};
+
+/**
+ * Where a PR / MR link stands (local/prstate.ts): open / draft / merged / closed, and while it is still open what holds
+ * it up (a failed or running pipeline, a conflict) or that it was approved. After it ends only the end counts.
+ */
+function PrBadge({ s }: { s: PrState }) {
+  const open = s.state === "open" || s.state === "draft";
+  const tags = [
+    open && s.checks && CHECKS[s.checks],
+    open && s.conflict && { text: L("有冲突", "Conflicts"), tone: "text-bad" },
+    open && s.approved && { text: L("已批准", "Approved"), tone: "text-ok" },
+  ].filter(Boolean) as { text: string; tone: string }[];
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-[11px]">
+      <span className={clsx("rounded-sm px-1.5 py-px", PR_STATE[s.state].tone)}>{PR_STATE[s.state].text}</span>
+      {tags.map((g) => (
+        <span key={g.text} className={g.tone}>
+          {g.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** 产物: what the task's steps produced, oldest first, all kept so the way it went can be followed back. */
 function Links({ t }: { t: Task }) {
+  const prs = usePrStates((t.links ?? []).map((l) => l.url));
   if (!t.links?.length) return null;
   const when = (ms: number) => new Date(ms).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
@@ -350,6 +387,7 @@ function Links({ t }: { t: Task }) {
               <ExternalLink className="size-3 shrink-0 text-muted-foreground" />
               <span className="truncate">{l.label}</span>
             </a>
+            {prs[l.url] && <PrBadge s={prs[l.url]} />}
             {l.at && <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">{when(l.at)}</span>}
           </li>
         ))}
