@@ -17,8 +17,9 @@ import { txt } from "../lib/say";
 type Item = {
   id: string;
   at: number;
-  state: "filtered" | "delivered" | "pending" | "accepted" | "attached" | "stopped" | "ignored" | "unavailable" | "observed" | "waiting";
+  state: "filtered" | "delivered" | "pending" | "accepted" | "attached" | "stopped" | "ignored" | "unavailable" | "observed" | "waiting" | "handedOff";
   reason?: string;
+  handoff?: { key: string; name: string; summary: string; session?: string; folder?: string };
   inferred?: boolean;
   rule?: string;
   would?: { title?: string; parts: { repo: string; agent?: string; model?: string; title?: string }[] };
@@ -38,6 +39,7 @@ const STATE: Record<Item["state"], { label: string; tone: string }> = {
   accepted: { label: L("建了任务", "New task"), tone: "text-ok" },
   attached: { label: L("并进任务", "Joined a task"), tone: "text-ok" },
   delivered: { label: L("交给任务", "To a task"), tone: "text-ok" },
+  handedOff: { label: L("交给面板", "To a panel"), tone: "text-ok" },
   stopped: { label: L("停了任务", "Stopped a task"), tone: "text-muted-foreground" },
   ignored: { label: L("没接", "Not taken"), tone: "text-muted-foreground" },
   filtered: { label: L("没收", "Filtered"), tone: "text-muted-foreground" },
@@ -169,6 +171,11 @@ function Row({ x, onTask, onRetried }: { x: Item; onTask: (id: string) => void; 
       ) : (
         <>
           {x.reason && <p className="text-[12px] text-muted-foreground">{x.state === "pending" ? "" : x.state === "waiting" ? L("秘书问你：", "The secretary asks you: ") : L("理由：", "Why: ")}{txt(x.reason)}</p>}
+          {x.state === "handedOff" && x.handoff && (
+            <p className="text-[12px] text-muted-foreground">
+              {L("交给 {to}：{what}", "Handed to {to}: {what}", { to: x.handoff.name, what: x.handoff.summary })}
+            </p>
+          )}
           {x.state === "attached" && !x.reason && <p className="text-[12px] text-muted-foreground">{L("理由：没写（那时并进还不要求写理由）", "Why: not given (joining didn't ask for one then)")}</p>}
           {x.state === "attached" && x.linked && <p className="text-[12px] text-muted-foreground">{L("这段对话之后的消息直接给 {tasks}（看「对话」）", "Later messages in this conversation go straight to {tasks} (see Conversations)", { tasks: x.tasks?.join(L("、", ", ")) ?? "" })}</p>}
         </>
@@ -310,6 +317,7 @@ function Path({ x, onTask }: { x: Item; onTask: (id: string) => void }) {
           {L("秘书：", "Secretary: ")}<span className={clsx("font-medium", st.tone)}>{st.label}</span>
           {x.state !== "delivered" && x.tasks?.map((t) => <span key={t}> <TaskChip id={t} onTask={onTask} /></span>)}
           {said && <>{x.state === "waiting" ? L("，问你：", ", asks you: ") : L("，理由：", ", why: ")}{said}</>}
+          {x.state === "handedOff" && x.handoff && <>{L("；交给 {to}：{what}", "; handed to {to}: {what}", { to: x.handoff.name, what: x.handoff.summary })}</>}
           {x.state === "attached" && x.linked && <>{L("；这段对话之后的消息直接给它", "; later messages in this conversation go straight to it")}</>}
         </>
       ),

@@ -4,15 +4,16 @@
 import { logDone, opens } from "./_letgo";
 import { ackOrigin, add, dispatch, drop, edit, lastWords, say, start } from "./tasks";
 import { activity, find, load, memberName, members, note, update, type Task } from "./_store";
-import { evaluate, findItem, follows, followUp, followWhy, mainId, placeOf, routeOf, state, threadsOf, updateState, type Item } from "./_main";
+import { contextLines, evaluate, findItem, follows, followUp, followWhy, mainId, placeOf, routeOf, state, threadsOf, updateState, type Item } from "./_main";
 import { waitingOn } from "./_waits";
 import { workflow } from "./_config";
 import { secAsks } from "./_secask";
+import { intakeLabel, otherIntakes } from "./_intakes";
 import { L, T, say as sayT, sayAll, setLang, type KeyText, type Text } from "./_i18n";
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
-type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait"; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean };
+type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait" | "handoff"; intake?: string; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean };
 
 /**
  * The main session's decisions on a batch, in one call: { decisions: [{ item, decision?, title?, parts?, task?,
@@ -20,7 +21,8 @@ type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignor
  * true when the user said to send it out, past the policy's 待办) / attach
  * (task; told: true when the task already has the message, only linked; prompt: a card still in 待办 rewritten with
  * what the message adds) / stop (task, reason) / ignore (reason, reply?) /
- * wait (ask: the open sN its ask_human made, reason: what it asked; decided again once they answer). Each is applied on its own; the ones that failed are
+ * wait (ask: the open sN its ask_human made, reason: what it asked; decided again once they answer) / handoff (intake:
+ * another panel's intake key, reason: given to that panel, no task, nothing said back: _intakes.ts). Each is applied on its own; the ones that failed are
  * reported together, so it fixes and resends only those.
  */
 export async function decide(input: { decisions: Decision[] }, ctx: Ctx) {
@@ -147,8 +149,10 @@ async function one(d: Decision, ctx: Ctx) {
       if (d.reply?.trim() && !e.me) answer(ctx, it, d.reply.trim());
       return { item: it.id, ignored: true };
     }
+    case "handoff":
+      return handoff(ctx, it, d, settle);
     default:
-      throw new Error(`decision 是 accept / attach / stop / ignore / wait 之一，不是「${d.decision ?? ""}」`);
+      throw new Error(`decision 是 accept / attach / stop / ignore / wait / handoff 之一，不是「${d.decision ?? ""}」`);
   }
 }
 
@@ -337,6 +341,33 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
   return { item: it.id, tasks: ids, note: told ? "照用户的话直接派出去了，没进待办" : letgo ? "当前策略放开了外面来的活：没进待办，直接派出去了" : undefined };
 }
 
+/**
+ * handoff: the message goes to another panel's intake (the content panel's 收藏并分析), which keeps its result in its own
+ * page. No task, and nothing said back in the conversation (like ignore: the other side was not answered by a task).
+ * What the intake said it did is the item's 去向; an intake that throws fails this decision, to be fixed and resent.
+ */
+async function handoff(ctx: Ctx, it: Item, d: Decision, settle: (patch: Partial<Item>) => void) {
+  const e = it.event;
+  if (!d.reason?.trim()) throw new Error("handoff 要写 reason：为什么交给这个收件口");
+  const key = d.intake?.trim() ?? "";
+  const all = otherIntakes(ctx);
+  const x = all.find((y) => y.key === key);
+  if (!x) throw new Error(all.length ? `没有收件口「${key}」，可以交的：${all.map((y) => y.key).join("、")}` : "没有别的面板的收件口（Gerdr 太旧或者没有面板声明），照常 accept / ignore");
+  const text = (e.text ?? "").trim() || e.title || "";
+  const before = contextLines(e);
+  const from = [e.who, e.place, `${e.source}/${e.kind}`].filter(Boolean).join(" · ");
+  const body = [text, before && `\n这段对话之前说的：\n${before}`, `\n（${from}${e.url ? `：${e.url}` : ""}）`].filter(Boolean).join("\n");
+  const r = await ctx.intakes!.send(x.key, {
+    text: body,
+    ...(e.files?.length ? { files: e.files.map((f) => f.path) } : {}),
+    from: { label: e.who ? `${e.source} ${e.who}` : e.source, session: mainId(ctx) },
+  });
+  const summary = String(r?.summary ?? "").trim() || "交过去了";
+  const handed = { key: x.key, name: intakeLabel(x), summary, ...(r?.session ? { session: String(r.session) } : {}), ...(r?.folder ? { folder: String(r.folder) } : {}) };
+  settle({ state: "handedOff", reason: d.reason.trim(), handoff: handed });
+  return { item: it.id, handoff: handed };
+}
+
 function live(ctx: Ctx, id?: string): Task {
   if (!id) throw new Error("要给 task（tN）");
   const t = find(load(ctx).store, id);
@@ -423,6 +454,7 @@ export async function retry(input: { ids: string[]; hint?: string }, ctx: Ctx) {
   for (const id of ids) {
     const it = findItem(s, id);
     if (it.inferred || it.state === "observed") throw new Error(L("{id} 是旧触发器的记录，只供查看", "{id} is an old trigger's record, only for reading", { id }));
+    if (it.state === "handedOff") throw new Error(L("{id} 已经交给了 {to}", "{id} went to {to} already", { id, to: it.handoff?.name ?? "" }));
     if (it.state === "accepted" || it.state === "attached" || it.state === "delivered") throw new Error(L("{id} 已经交给任务了（{t}）", "{id} went to a task already ({t})", { id, t: it.tasks?.join(", ") ?? "" }));
   }
   await evaluate(ctx, ids, load(ctx).store.tasks, input?.hint);
@@ -431,7 +463,7 @@ export async function retry(input: { ids: string[]; hint?: string }, ctx: Ctx) {
 
 function hasAll(it: Item, q: string) {
   const e = it.event;
-  const hay = [e.who, e.actor, e.place, e.title, e.text, e.source, sayT(it.reason), ...(it.tasks ?? [])].filter(Boolean).join(" ").toLowerCase();
+  const hay = [e.who, e.actor, e.place, e.title, e.text, e.source, sayT(it.reason), it.handoff?.name, it.handoff?.summary, ...(it.tasks ?? [])].filter(Boolean).join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 

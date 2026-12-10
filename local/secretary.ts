@@ -36,6 +36,23 @@ export async function say(input: { text: string; files?: { path: string; name?: 
   return { main: id };
 }
 
+/**
+ * This panel's own intake (intakes/secretary.json, DESIGN.md「收件口」): another panel's AI hands over what isn't its
+ * business (work for the user to follow up, or it doesn't know whose). It reaches the main conversation as a
+ * [交来的 …] message, handled like something the user asked for. { text, files?, from?, intake } → { summary }.
+ */
+export async function intake(input: { text: string; files?: string[]; from?: { panel?: string; session?: string; task?: string; label?: string } }, ctx: Ctx) {
+  setLang(ctx);
+  const text = (input?.text ?? "").trim();
+  const files = (input?.files ?? []).filter(Boolean);
+  if (!text && !files.length) throw new Error(L("要交什么：text 写清楚要做的事", "What to hand over: say it in text"));
+  const f = input?.from ?? {};
+  const who = f.label?.trim() || f.panel || L("别的面板", "another panel");
+  const where = [f.panel && `面板 ${f.panel}`, f.session && `对话 ${f.session}`, f.task && `任务 ${f.task}`].filter(Boolean).join("，");
+  const main = await toMain(ctx, [`[交来的 ${who}]${where ? `（${where}）` : ""} ${text}`], "user", files, false);
+  return { summary: L("交给了秘书", "Handed to the secretary"), session: main };
+}
+
 /** The secretary's own questions (_secask.ts): the open ones, oldest first, and every card's state. */
 /** asks, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function asks(_input: unknown, ctx: Ctx) {

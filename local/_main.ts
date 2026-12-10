@@ -15,6 +15,7 @@
 // (user/data/superagent.json items), so "what happened to that message" always has an answer.
 
 import { agentText } from "./_letgo";
+import { intakesText } from "./_intakes";
 import { workflow } from "./_config";
 import { forRouter } from "./memory";
 import { allAgents } from "./_agents";
@@ -82,14 +83,16 @@ export function contextLines(e: Ev, only?: (c: NonNullable<Ev["context"]>[number
 
 /**
  * One event and where it went (dsh's Disposition): filtered by the gate, delivered to subscribed tasks, or through
- * Eval: pending → accepted / attached / stopped / ignored, waiting (the secretary asked the user first: decided
+ * Eval: pending → accepted / attached / stopped / ignored / handedOff (to another panel's intake), waiting (the secretary asked the user first: decided
  * once they answer), or unavailable (the main session gave no decision).
  */
 export type Item = {
   id: string;
   at: number;
   event: Ev;
-  state: "filtered" | "delivered" | "pending" | "accepted" | "attached" | "stopped" | "ignored" | "unavailable" | "observed" | "waiting";
+  state: "filtered" | "delivered" | "pending" | "accepted" | "attached" | "stopped" | "ignored" | "unavailable" | "observed" | "waiting" | "handedOff";
+  /** handedOff: the other panel's intake it went to (_intakes.ts) and what that intake said it did. */
+  handoff?: { key: string; name: string; summary: string; session?: string; folder?: string };
   /** Historical record from the retired proactive-work flow. */
   inferred?: boolean;
   reason?: Text;
@@ -476,6 +479,7 @@ async function brief(ctx: Ctx, chat = false): Promise<string> {
       `- attach：${ex({ item: "c5", decision: "attach", task: "t9", reason: "问的是 t9 那次建库" })}（reason 必填：为什么是这个任务，用户会在「去向」里看，也会回头问你；并进后这段对话之后的消息直接给 t9）。` +
         `t9 还在「待办」没派出去时再加 "prompt"：整段新的说明，把这条消息带来的材料（trace、预期值、谁说了什么）整理进去，原来的要求和材料都留着（它整段替换现在的说明，不是附言；已经用 tasks.edit 写好了就改写 "edited": true，别给 prompt）；` +
         `用户派之前读的、worker 收到的都是它。消息是某张待办卡的材料就这样并进去，别判 ignore 说「派的时候带上」：你下一轮就不记得了。` +
+        `handoff：交给别的面板的收件口（有哪些、什么时候交见「别的面板的收件口」；没有那一段就没有收件口）。` +
         `stop：${ex({ item: "c6", decision: "stop", task: "t9", reason: "…" })}（只能停还在待办、没派出去的卡；派出去的用 attach 交给它的 worker，停不停用户定）\n` +
       `- decide 的 accept 会替你建任务；派不派出去看用户当前的策略（Let it go）：没放开「外面来的活」或者仓库不在策略里，就放进任务列表的「待办」等他看过、改好再派，parts 照常写，会成为任务上的仓库和 agent，拆成几份就是几个任务；放开了就直接派出去。用户已经明说要派出去（他答你的问题说「派出去」「让 xx 做」，或者直接这样交代）就加 "dispatch": true，不进待办直接派，别先 accept 再 tasks.dispatch（卡片会在待办里闪一下）。decide 的结果会写明是哪种。` +
         `记下这条消息的去向；回不回原对话、什么时候回，按他的设置自动处理，你不用另外回。\n\n` +
@@ -508,6 +512,8 @@ async function brief(ctx: Ctx, chat = false): Promise<string> {
     `## agent 和模型\n${modelText}` +
       (modelLines.length ? `\n\n可选的模型（Gerdr 上次见到的；没列出的 agent 还没在这台电脑上跑过）：\n${modelLines.join("\n")}` : ""),
     rules && `## 怎么派（用户自己写的规则）\n${rules}`,
+    // Other panels' intakes: work that belongs to a panel goes there, not to a worker (_intakes.ts)
+    intakesText(ctx),
     forRouter(ctx),
     textOf(ctx, MIDMEM).replace(/^## /gm, "### ").replace(/^# /, "## "),
   ]
@@ -540,7 +546,8 @@ function talkText(ctx: Ctx, chat = false) {
       `调了哪些命令他也看得见（折起来的一行），所以结论写在回复的正文里。\n` +
       `- 别的消息也会出现在这段对话里，开头标着是什么：[任务 tN] / [消息 cN] / [重新安排 tN] / [重排 tN] 是要派的活（见下面）；` +
       `[检查] 是定时检查发现了卡住的任务；[简报] 是到了写简报的时间；[tN 的回答] 是你转给 worker 的问题它答了；[tN 的进度] 是你在跟的任务停下了；[任务面板] 是任务面板的提醒；` +
-      `[用户] 是用户在别处说、转给你的；[你问的 sN] 是用户在卡片上答了你的问题。` +
+      `[用户] 是用户在别处说、转给你的；[交来的 …] 是别的面板的 AI 交给你的事（它那里不归它管的、要用户跟进的），当成用户交代的事处理：是活就派，能交给别的收件口就交；`+
+        `[你问的 sN] 是用户在卡片上答了你的问题。` +
       `用户能看到它们，所以派活、分拣这种不用说话的，回复只写一句结论（「派给了 t12」「没接：道谢」），别把过程再讲一遍。\n` +
       `- 用户想闲聊、调研、慢慢聊一件没有交付的事：告诉他可以在「秘书」那一行点 + 开一条聊天会话，那里不会被外面的消息打断。\n`;
   return [
