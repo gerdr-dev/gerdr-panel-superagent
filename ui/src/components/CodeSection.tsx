@@ -441,7 +441,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       const next = (await act("switchAgent", { id: t.id, session, agent: id })) as Task;
       if (next.session) showInCode(next.session, session);
     });
-    return menu.children.length ? [...taskItems(t), menu] : taskItems(t);
+    // 忽略所有等你 in the row's right-click menu and the pane's ⋯ too: from the list, without opening the task first
+    const ignore = openAsks(t).length || heldOut(t).length ? [{ ...ignoreItem(() => void ignoreAll([t])), label: L("忽略所有等你", "Ignore all that needs you") }] : [];
+    return [...ignore, ...taskItems(t), ...(menu.children.length ? [menu] : [])];
   };
   // Which agent a conversation runs as (更换 agent...), in its menus
   const agentMenu = (session: string, current: string | undefined, select: (id: string) => Promise<void>) => ({
