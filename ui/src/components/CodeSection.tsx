@@ -458,14 +458,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   });
   // ⌘W on a task alone on screen: Gerdr closes nothing there (a task isn't closed, it moves), so it asks where the
   // task goes now (the person, 2026-11-26: done with it, ⌘W, pick 待验收 / 已完成). On a chat it closes the chat, as
-  // its menus' 关闭这条聊天, and the row next to it comes up (it did nothing: only tasks were handled). Not for the
-  // secretary's main conversation or Code's: there is nothing of theirs to close
+  // its menus' 关闭这条聊天, and the row next to it comes up (it did nothing: only tasks were handled). The secretary's
+  // main conversation has nothing to close. Anything else (a helper, another panel's window, one of Code's) is handed
+  // back: Gerdr closes it as Code does. Only the tasks and the secretary show no × (2026-12-10, the person: 只有 task 是
+  // 特殊逻辑, 其他的 pane 都有 ×); a chat keeps its ×, which closes it here
   const [closing, setClosing] = useState("");
+  const closeTasks = tasks == null ? undefined : [...(main ? [main.id] : []), ...taskOf.keys()];
   useCodeCloseFallback(({ session }) => {
     if (session && isChat(session)) return closeChat(session, true);
     const t = session ? taskOf.get(session) : undefined;
-    if (t && t.status !== "todo") (closeCodeDrawer(), setClosing(t.id));
-  });
+    if (t) return void (t.status !== "todo" && (closeCodeDrawer(), setClosing(t.id)));
+    if (!isMain(session)) return false;
+  }, closeTasks);
   // ⌘ held: the secretary's row numbered as the others (it heads the keys' order, see `order`)
   const mainNth = useCodeNumber(main?.id);
   // After the pane's title: the task's number and where it stands, in the groups' own icons and colours, and a tap on

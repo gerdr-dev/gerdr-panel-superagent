@@ -37,7 +37,7 @@ type Core = {
   useCodeRowDrop?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => (el: HTMLElement | null) => void;
   showInCodeView?: (session: string, replace?: string) => void;
   useCodeSession?: () => string | undefined;
-  useCodeCloseFallback?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => void;
+  useCodeCloseFallback?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void | boolean, tasks?: string[]) => void;
   usePanelPane?: () => { id: string; place: "pane" | "side" } | null;
 };
 const c = core as unknown as Core;
@@ -121,7 +121,15 @@ export const canHostCode = !!c.CodeView && !!c.showInCodeView && !!c.CodeRow && 
 export const showInCode = (session: string, replace?: string) => c.showInCodeView?.(session, replace);
 export const useCodeSession: () => string | undefined = c.useCodeSession ?? (() => undefined);
 /** ⌘W where Gerdr closes nothing (a task alone on screen): ours to answer. An older Gerdr: the key does nothing there. */
-export const useCodeCloseFallback: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => void = c.useCodeCloseFallback ?? (() => {});
+/**
+ * `tasks`: the conversations that show no × (closing them asks here); the rest keep it. `fn` returning false hands a
+ * close back to Gerdr, which closes it as Code does. An older Gerdr ignores both: no × on any conversation alone on
+ * screen, and what isn't answered here stays open.
+ */
+export const useCodeCloseFallback: (
+  fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void | boolean,
+  tasks?: string[],
+) => void = c.useCodeCloseFallback ?? (() => {});
 
 /** The settings sheet's open tab; null = Code. Not kept across reloads: coming back, one wants Code. */
 let settings: SettingsTab | null = null;
