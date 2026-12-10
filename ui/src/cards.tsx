@@ -6,6 +6,7 @@ import { jumpInCode } from "./lib/view";
 import { boardFresh, cardState, onCardStates } from "./lib/cardstates";
 import { Md } from "./lib/markdown";
 import { L } from "./lib/i18n";
+import { txt } from "./lib/say";
 
 // Cards the board's panel tools put in a worker's chat (local/board.ts). Gerdr loads this file at start, so they're drawn
 // this way wherever the chat is shown: the board's drawer, or the worker's tab in Code.
@@ -211,7 +212,7 @@ export function TaskStep({ card, session }: CardProps) {
           value: done ? st.handedBack : undefined,
           dropped: !done,
           // Answered, but its ask has other questions open: held until they're answered, the worker not told yet
-          note: done && st.rest?.length ? <Held rest={st.rest} session={session} /> : done ? L("已处理", "Handled") : /^(你|You )/.test(st.reason ?? "") ? st.reason : st.reason ? L("已撤回：{reason}", "Withdrawn: {reason}", { reason: st.reason }) : L("已撤回", "Withdrawn"),
+          note: done && st.rest?.length ? <Held rest={st.rest} session={session} /> : done ? L("已处理", "Handled") : /^(你|You )/.test(txt(st.reason)) ? txt(st.reason) : st.reason ? L("已撤回：{reason}", "Withdrawn: {reason}", { reason: txt(st.reason) }) : L("已撤回", "Withdrawn"),
           action: changeable && (
             <button className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => setChanging(st.handedBack ?? "")}>
               <Pencil className="size-3" />
@@ -498,14 +499,14 @@ function TaskWait({ card }: CardProps) {
       )}
       {st?.woke && (
         <p className="text-[12px] text-muted-foreground">
-          {L("上次叫醒：{how} · {time}", "Last woken: {how} · {time}", { how: st.woke.how, time: new Date(st.woke.at).toTimeString().slice(0, 5) })}
+          {L("上次叫醒：{how} · {time}", "Last woken: {how} · {time}", { how: txt(st.woke.how), time: new Date(st.woke.at).toTimeString().slice(0, 5) })}
         </p>
       )}
       {/* While on, no hint line: the same sentence on every card told the user nothing (2026-12-04) */}
       {!on && (
         // `how` can be a whole MR condition (onState's title): one line, cut
-        <p className="truncate text-[11px] text-ok" title={st?.how}>
-          {st?.how ?? L("不等了", "Stopped waiting")}
+        <p className="truncate text-[11px] text-ok" title={txt(st?.how)}>
+          {txt(st?.how) || L("不等了", "Stopped waiting")}
         </p>
       )}
     </div>

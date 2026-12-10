@@ -13,7 +13,7 @@
 // Every wake-up goes one way too (_wake.ts): it ends the waits it answers, with how, and tells the worker.
 
 import type { Ask, Store, Task } from "./_store";
-import { L } from "./_i18n";
+import { L, T, say, type KeyText, type Text } from "./_i18n";
 
 export type WaitKind = "reply" | "check" | "time" | "session" | "agent" | "user" | "task" | "teammate";
 
@@ -47,9 +47,9 @@ export type Wait = {
   item?: string;
   url?: string;
   /** The last time something woke it without ending it, and what. */
-  woke?: { how: string; at: number };
+  woke?: { how: Text; at: number };
   /** How it ended: what came, or why it no longer applies. */
-  end?: { how: string; at: number };
+  end?: { how: Text; at: number };
 };
 
 const KEEP_ENDED = 12;
@@ -66,7 +66,7 @@ export function addWait(t: Task, w: Omit<Wait, "id" | "since"> & { since?: numbe
 }
 
 /** Ends the open waits `pick` selects, saying how. Returns them. */
-export function endWaits(t: Task, pick: (w: Wait) => boolean, how: string): Wait[] {
+export function endWaits(t: Task, pick: (w: Wait) => boolean, how: Text): Wait[] {
   const now = Date.now();
   const ended = open(t).filter(pick);
   for (const w of ended) w.end = { how, at: now };
@@ -120,7 +120,7 @@ export function groupOf(t: Task, w: Wait): Wait[] {
 }
 
 /** Ends the wait_for groups that contain a wait `pick` selects. */
-export function endGroups(t: Task, pick: (w: Wait) => boolean, how: string): Wait[] {
+export function endGroups(t: Task, pick: (w: Wait) => boolean, how: Text): Wait[] {
   const since = new Set(open(t).filter((w) => isOutside(w) && pick(w)).map((w) => w.since));
   return endWaits(t, (w) => isOutside(w) && since.has(w.since), how);
 }
@@ -179,7 +179,7 @@ const short = (cmd: string) => {
 export function sync(s: Store) {
   for (const t of s.tasks) {
     if (t.status === "done" || t.status === "dropped") {
-      endWaits(t, () => true, t.status === "done" ? L("任务完成了", "Task done") : L("任务放弃了", "Task dropped"));
+      endWaits(t, () => true, t.status === "done" ? T("superagent.wait.end.taskDone") : T("superagent.wait.end.taskDropped"));
       continue;
     }
     // Open while the ask / the task blocking it is
@@ -198,17 +198,19 @@ export function sync(s: Store) {
       } else if (w.kind === "task") {
         const h = s.tasks.find((x) => x.id === w.item);
         if (h && h.status !== "done" && h.status !== "dropped" && t.blockedBy?.includes(h.id)) continue;
-        w.end = { how: !h ? L("不在了", "Gone") : h.status === "dropped" ? L("不需要了", "Not needed") : h.status === "done" ? L("{id} 做完了", "{id} done", { id: h.id }) : L("不再挡着它", "No longer blocking it"), at: Date.now() };
+        w.end = { how: !h ? T("superagent.wait.end.gone") : h.status === "dropped" ? T("superagent.wait.end.notNeeded") : h.status === "done" ? T("superagent.wait.end.idDone", { id: h.id }) : T("superagent.wait.end.unblocked"), at: Date.now() };
       }
     }
   }
 }
 
 function askEnd(a?: Ask) {
-  if (!a) return L("不在了", "Gone");
-  if (a.status === "dropped") return L("不需要了", "Not needed");
-  const back = a.handBack.kind === "secret" ? "" : a.handedBack ? L("：", ": ") + a.handedBack : "";
-  return `${a.handBack.kind === "choice" || a.handBack.kind === "questions" ? L("你答了", "You answered") : L("你做完了", "You did it")}${back}`;
+  if (!a) return T("superagent.wait.end.gone");
+  if (a.status === "dropped") return T("superagent.wait.end.notNeeded");
+  const answered = a.handBack.kind === "choice" || a.handBack.kind === "questions";
+  const v = a.handBack.kind === "secret" ? "" : a.handedBack ?? "";
+  if (!v) return answered ? T("superagent.wait.end.answered") : T("superagent.wait.end.didIt");
+  return answered ? T("superagent.wait.end.answeredV", { v }) : T("superagent.wait.end.didItV", { v });
 }
 
 type Kid = { id: string; title?: string; status: string; waiting?: string; waitingKind?: string; user?: boolean };
@@ -220,7 +222,7 @@ type Kid = { id: string; title?: string; status: string; waiting?: string; waiti
 export function syncSessions(t: Task, kids: Kid[]): Kid[] {
   if (t.status === "done" || t.status === "dropped") return [];
   const live = new Map(kids.map((k) => [k.id, k]));
-  endWaits(t, (w) => w.kind === "session" && !live.has(w.session!), L("回报了 / 结束了", "Reported / ended"));
+  endWaits(t, (w) => w.kind === "session" && !live.has(w.session!), T("superagent.wait.end.reported"));
   const started: Kid[] = [];
   for (const k of kids) {
     // Matched by sessionWakes and tasks.ts (/^它派出的/, /^Its "/): keep the openings
@@ -246,7 +248,7 @@ type Bg = { id: string; type: string; description: string; subagent?: string; to
 export function syncAgents(t: Task, worker: string | undefined, bg: Bg[]) {
   if (t.status === "done" || t.status === "dropped") return;
   const running = new Map(bg.filter((x) => x.status === "running" && !x.parent).map((x) => [x.toolCallId || x.id, x]));
-  endWaits(t, (w) => w.kind === "agent" && (w.session !== worker || !running.has(w.sub!)), L("做完了", "Done"));
+  endWaits(t, (w) => w.kind === "agent" && (w.session !== worker || !running.has(w.sub!)), T("superagent.wait.end.done"));
   for (const [sub, x] of running) {
     const who = x.type === "local_agent" ? `subagent${x.subagent ? L("（{s}）", " ({s})", { s: x.subagent }) : ""}` : L("后台命令", "background command");
     const what = L("它开的{who}：", "Its {who}: ", { who }) + (x.description || sub);
@@ -288,25 +290,31 @@ export function wakeItem(w: Wait): WakeItem {
   }
 }
 
+/** What will wake it, in words (the 在等 list, the chat card), in the current language. */
 export function wakeText(w: Wait): string {
+  return say(wakeKey(w));
+}
+
+/** wakeText as a stored text (a note keeps it). */
+export function wakeKey(w: Wait): KeyText {
   switch (w.kind) {
     case "reply":
-      return L("{w} 上有新消息 / 新动静就叫醒它", "Wakes it when there's a new message / activity on {w}", { w: w.where ?? (w.on ? `${w.on.source} ${w.on.key}` : L("那个对话", "that conversation")) });
+      return T("superagent.wake.reply", { w: w.where ?? (w.on ? `${w.on.source} ${w.on.key}` : T("superagent.wake.thatConversation")) });
     case "check":
-      return L("每 {n} 分钟跑一次它写的检查（{c}），等到了就叫醒它", "Runs its check ({c}) every {n} min, wakes it when it passes", { n: w.check?.every ?? 1, c: short(w.check?.command ?? "") });
+      return T("superagent.wake.check", { n: w.check?.every ?? 1, c: short(w.check?.command ?? "") });
     case "time":
       // The worker picked the interval (wait_for recheck): say it, not only the clock time it comes to
-      return w.at ? L("{m} 分钟后（{at}）叫醒它回来看", "Wakes it in {m} min ({at}) to look again", { m: Math.round((w.at - w.since) / 60000), at: hhmm(w.at) }) : L("到点叫醒它", "Wakes it at the set time");
+      return w.at ? T("superagent.wake.time", { m: Math.round((w.at - w.since) / 60000), at: hhmm(w.at) }) : T("superagent.wake.timeAt");
     case "agent":
-      return L("它自己的活，做完 Claude Code 会叫醒它", "Its own work: Claude Code wakes it when done");
+      return T("superagent.wake.agent");
     case "session":
-      return L("它做完会回报，Gerdr 把结果交给 worker", "Reports back when done; Gerdr hands the result to the worker");
+      return T("superagent.wake.session");
     case "user":
-      return w.item ? L("你在任务面板上做完 / 答了 {i} 就叫醒它", "Wakes it when you do / answer {i} on the task panel", { i: w.item }) : L("你在对话里回复，或在任务面板上回答，就叫醒它", "Wakes it when you reply in the chat or answer on the task panel");
+      return w.item ? T("superagent.wake.userItem", { i: w.item }) : T("superagent.wake.user");
     case "task":
-      return L("{i} 做完就叫醒它", "Wakes it when {i} is done", { i: w.item ?? "" });
+      return T("superagent.wake.task", { i: w.item ?? "" });
     case "teammate":
-      return L("队友 {w} 发来消息就叫醒它", "Wakes it when teammate {w} writes", { w: w.where ?? w.item ?? "" });
+      return T("superagent.wake.teammate", { w: w.where ?? w.item ?? "" });
   }
 }
 

@@ -15,7 +15,7 @@ import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
 import { agentText, confirmFor, logDone, NOTE, opens, policyFor } from "./_letgo";
 import { newFrom } from "./tasks";
-import { L, setLang } from "./_i18n";
+import { L, T, say, sayAll, setLang, type Text } from "./_i18n";
 
 const STEP = {
   type: "object",
@@ -272,7 +272,7 @@ export function ask_human(input: any, ctx: Ctx) {
     const t = mine(s, ctx);
     // What this one replaces goes first: a question changed since is asked anew, not left beside the old one
     const replaced = (Array.isArray(input.replaces) ? input.replaces : input.replaces ? [input.replaces] : []).map(String);
-    for (const id of replaced) takeBack(s, t, id, L("换成了新的问题", "Replaced by a new question"));
+    for (const id of replaced) takeBack(s, t, id, T("superagent.reason.replacedByNew"));
     input = { ...input, replaces: undefined };
     if (input.split) return askSeveral(s, t, input.split, ctx);
     input = { ...input, options: optionTexts(input.options) };
@@ -286,7 +286,7 @@ export function ask_human(input: any, ctx: Ctx) {
     // saying "等你看" (t52, 2026-11-05)
     const root = reqOf(s, t);
     const last = root?.activity?.[root.activity.length - 1];
-    if (reviewed && last?.kind === "review" && last.by === t.id) Object.assign(last, { kind: "progress", text: last.text.replace(/^有结论了，等你看：?/, "") || L("有结论了", "Has a result") });
+    if (reviewed && last?.kind === "review" && last.by === t.id) Object.assign(last, { kind: "progress", text: (typeof last.text === "string" ? last.text.replace(/^有结论了，等你看：?/, "") : last.text) || T("superagent.act.hasResult") });
     Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
     if (h.questions) {
       const gerdrCard = questionCard(h, ctx, h.questions[0]);
@@ -354,8 +354,8 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     };
   const why = String(input.why ?? "").trim() || undefined;
   t.decided = [...(t.decided ?? []), { title, options, pick, why, at: Date.now() }];
-  note(t, L("按策略替用户定了「{t}」：", "Decided \"{t}\" for the user by policy: ", { t: title }) + pick + (why ? L("（{w}）", " ({w})", { w: why }) : ""));
-  activity(s, t, { kind: "progress", by: t.id, text: L("按策略替你定了「{t}」：", "Decided \"{t}\" for you by policy: ", { t: title }) + pick + (why ? L("（{w}）", " ({w})", { w: why }) : "") });
+  note(t, why ? T("superagent.note.policyPickedWhy", { t: title, pick, why }) : T("superagent.note.policyPicked", { t: title, pick }));
+  activity(s, t, { kind: "progress", by: t.id, text: why ? T("superagent.act.policyPickedWhy", { t: title, pick, why }) : T("superagent.act.policyPicked", { t: title, pick }) });
   t.updatedAt = Date.now();
   logDone(ctx, { kind: "decided", task: t.id, text: `${title}：${pick}` });
   return {
@@ -372,7 +372,7 @@ export function cancel_human(input: { id: string; reason: string }, ctx: Ctx) {
 }
 
 /** Takes back a step or one question (a5#2) that t asked the user: off their board, a line in the feed. */
-function takeBack(s: Store, t: Task, id: string, reason: string) {
+function takeBack(s: Store, t: Task, id: string, reason: Text) {
   const { t: by, a: h, q: qid } = findAsk(s, id);
   if (by.id !== t.id) throw new Error(`${id} 不是你这个任务问的`);
   // One question of several (a5#2): only it goes; the ask stays for the rest (or goes when nothing is left)
@@ -380,9 +380,9 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
     const q = h.questions.find((x) => x.id === qid);
     if (!q) throw new Error(`${h.id} 没有第 ${qid} 个问题`);
     if (q.answer != null) throw new Error(`${id} 用户已经答了：${q.answer}`);
-    q.dropped = reason || L("撤回", "Taken back");
-    note(t, L("worker 撤回了「{t}」：", "The worker took back \"{t}\": ", { t: q.title }) + reason);
-    activity(s, t, { kind: "join", by: t.id, text: L("撤回了要你决定的「{t}」", "Took back \"{t}\" it asked you to decide", { t: q.title }) + (reason ? L("：", ": ") + reason : "") });
+    q.dropped = reason || T("superagent.reason.takenBack");
+    note(t, T("superagent.note.workerTookBack", { t: q.title, why: reason }));
+    activity(s, t, { kind: "join", by: t.id, text: reason ? T("superagent.act.tookBackDecideWhy", { t: q.title, why: reason }) : T("superagent.act.tookBackDecide", { t: q.title }) });
     const left = h.questions.filter((x) => !x.dropped);
     if (!left.length) Object.assign(h, { status: "dropped", doneAt: Date.now() });
     h.updatedAt = Date.now();
@@ -393,7 +393,7 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
       const sum = left.map((x) => `${x.title}：${x.answer}`).join("；");
       Object.assign(h, { status: "done", handedBack: sum, doneAt: Date.now() });
       for (const x of left) x.sent = true;
-      activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你答了 {n} 个问题：", "You answered {n} questions: ", { n: left.length }) + sum });
+      activity(s, t, { kind: "user", by: t.id, of: h.id, text: T("superagent.act.answeredN", { n: left.length, list: sum }) });
     }
     return {
       id,
@@ -405,10 +405,10 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
   }
   if (h.status === "done") throw new Error(`${h.id} 用户已经做完了${h.handedBack ? `（交回：${h.handedBack}）` : ""}`);
   if (h.status !== "dropped") {
-    note(t, L("worker 撤回了「{t}」：", "The worker took back \"{t}\": ", { t: h.title }) + reason);
+    note(t, T("superagent.note.workerTookBack", { t: h.title, why: reason }));
     Object.assign(h, { status: "dropped", doneAt: Date.now(), updatedAt: Date.now(), dropReason: reason });
     // Said in the feed: the item leaving 等你 with no word was all the user saw (t55, 2026-11-05)
-    activity(s, t, { kind: "join", by: t.id, text: L("撤回了要你做的「{t}」", "Took back \"{t}\" it asked you to do", { t: h.title }) + (reason ? L("：", ": ") + reason : "") });
+    activity(s, t, { kind: "join", by: t.id, text: reason ? T("superagent.act.tookBackDoWhy", { t: h.title, why: reason }) : T("superagent.act.tookBackDo", { t: h.title }) });
   }
   return { id: h.id, status: "dropped", gerdrCard: takenBack(h.id, h.title, reason) };
 }
@@ -417,8 +417,8 @@ function takeBack(s: Store, t: Task, id: string, reason: string) {
  * The chat's record of a step / question taken back: one quiet line (ui/src/cards.tsx "task-taken-back"), not a card
  * shaped like a new ask — it read as one more thing to do, next to the ask's own card already saying 已撤回.
  */
-function takenBack(id: string, title: string, reason: string) {
-  return { type: "task-taken-back", ref: `${id}:taken-back`, title: L("撤回了「{t}」", "Took back \"{t}\"", { t: title }), body: reason || undefined, tone: "info" };
+function takenBack(id: string, title: string, reason: Text) {
+  return { type: "task-taken-back", ref: `${id}:taken-back`, title: L("撤回了「{t}」", "Took back \"{t}\"", { t: title }), body: reason ? say(reason) : undefined, tone: "info" };
 }
 
 /** What t still asks the user, each with when it was asked: whole steps (a5) and open questions (a5#2). */
@@ -447,7 +447,12 @@ export function staleAsks(s: Store, t: Task) {
   );
 }
 
+/** my_task, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function my_task(input: unknown, ctx: Ctx) {
+  return sayAll(my_taskRaw(input, ctx));
+}
+
+function my_taskRaw(input: unknown, ctx: Ctx) {
   setLang(ctx);
   const { store } = load(ctx);
   const t = mine(store, ctx);
@@ -624,7 +629,7 @@ export async function send_message(
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
   // Taken back first: whether this one goes at once or waits, the old draft must not be sent after it
   const replaced = input.replaces?.trim();
-  if (replaced) withdraw(ctx, t.id, replaced, L("换成了新写的", "Replaced by a new one"));
+  if (replaced) withdraw(ctx, t.id, replaced, T("superagent.reason.replacedByNewer"));
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
   const policySends = policy?.gates.includes("message");
@@ -636,7 +641,7 @@ export async function send_message(
     if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: `${where}：${text}` });
     update(ctx, (s) => {
       const x = find(s, t.id);
-      note(x, L("发给了 {w}：", "Sent to {w}: ", { w: where }) + text);
+      note(x, T("superagent.note.sentTo", { w: where, text }));
       x.updatedAt = Date.now();
     });
     return {

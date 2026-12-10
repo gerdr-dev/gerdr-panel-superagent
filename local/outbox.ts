@@ -6,7 +6,7 @@
 
 import { find, load, note, noticeAgent, update, type Outgoing, type Task } from "./_store";
 import { outgoingState } from "./_cardstate";
-import { L, setLang } from "./_i18n";
+import { L, T, setLang } from "./_i18n";
 
 function split(ref: string): [string, string] {
   const [task, id] = String(ref ?? "").split("~");
@@ -46,7 +46,7 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
     const x = find(s, task);
     const y = x.outbox!.find((z) => z.id === id)!;
     Object.assign(y, { state: "sent", doneAt: Date.now(), ...(text !== o.text ? { text, edited: true } : {}) });
-    note(x, L("发给了 {w}：", "Sent to {w}: ", { w: y.where }) + text);
+    note(x, T("superagent.note.sentTo", { w: y.where, text }));
     x.updatedAt = Date.now();
     return { t: x, o: y };
   });
@@ -64,7 +64,7 @@ export function skip(input: { ref: string }, ctx: Ctx) {
     if (!y) throw new Error(L("{r} 不在了", "{r} is gone", { r: input.ref }));
     if (y.state !== "pending") throw new Error(done(y.state));
     Object.assign(y, { state: "skipped", doneAt: Date.now() });
-    note(x, L("没发给 {w}：", "Not sent to {w}: ", { w: y.where }) + y.text);
+    note(x, T("superagent.note.notSentTo", { w: y.where, text: y.text }));
     x.updatedAt = Date.now();
     return { t: x, o: y };
   });

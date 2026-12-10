@@ -26,7 +26,7 @@ import { cutLine, wake } from "./_wake";
 import { waitingOn } from "./_waits";
 import { draftLines, pendingFor } from "./_outbox";
 import { clues } from "./_clues";
-import { L } from "./_i18n";
+import { L, T, foldOpts, say, type KeyText, type Text } from "./_i18n";
 
 const STATE = `${DATA}/superagent.json`;
 /**
@@ -92,7 +92,7 @@ export type Item = {
   state: "filtered" | "delivered" | "pending" | "accepted" | "attached" | "stopped" | "ignored" | "unavailable" | "observed" | "waiting";
   /** Historical record from the retired proactive-work flow. */
   inferred?: boolean;
-  reason?: string;
+  reason?: Text;
   tasks?: string[];
   /** Workers that gave a delivered message back (not their task's business), with why. */
   handBacks?: { task: string; reason: string; at: number }[];
@@ -165,7 +165,7 @@ export type SecAsk = {
   status: "open" | "done" | "dropped";
   answer?: string;
   /** Why it was dropped: the secretary's reason (cancel_human, replaces) or the user closing it. */
-  reason?: string;
+  reason?: Text;
   /** Closed by the user, and whether the notice has been sent or left on its conversation. */
   closedByUser?: boolean;
   told?: boolean;
@@ -352,8 +352,8 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       `${mine ? "用户本人已经在那里说过话了，" : ""}看看它们还对不对：已经过时（用户自己答过了、对方问的已经变了）就 drop_reply 撤掉；要换个说法就 send_message 带 replaces。`
     : "";
   return wake(ctx, id, {
-    how: e.reply ? L("{by}回复了", "{by} replied", { by: by || L("有人", "Someone") }) : e.title || `${e.source}/${e.kind}`,
-    fold: `[${e.source}] ${by}${e.reply ? "接着说" : ""}：${cutLine(text, 50)}`,
+    how: e.reply ? T("superagent.wake.replied", { by: by || T("superagent.someone") }) : e.title || `${e.source}/${e.kind}`,
+    fold: T(e.reply ? "superagent.fold.wentOn" : "superagent.fold.said", { src: e.source, by, text: cutLine(text, 50) }),
     text:
       // How to handle it is in task.md「任务面板发给你的消息」(the worker's skill). The hand_back line is repeated here
       // anyway: a worker that hadn't read task.md since its last compaction judged two such messages "not mine" and
@@ -368,7 +368,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
     on: e.key ? { source: e.source, key: e.key } : undefined,
     followup: e.id,
     also: (x) => {
-      note(x, L("{by}接着说：", "{by} went on: ", { by }) + text);
+      note(x, T("superagent.note.wentOn", { by, text }));
       // Not sent out yet: it goes with the task when it is
       if (!x.session) {
         x.prompt = `${x.prompt ?? ""}\n\n${by}接着说：${text}`;
@@ -392,20 +392,20 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
   const text = (ev.text ?? "").trim() || ev.title || "";
   // A worker's own message as the user (send_message, the "taken" ack): the source skips only what it just posted
   const by = sentBy(ctx, tasks, ev)(text);
-  if (by) return record(ctx, ev, { state: "filtered", reason: L("是 {t} 的 worker 以你的名义发的", "Sent as you by {t}'s worker", { t: by }) });
+  if (by) return record(ctx, ev, { state: "filtered", reason: T("superagent.reason.sentAsYou", { t: by }) });
   const live = subscribers(tasks, ev);
   if (!live.length)
     return record(ctx, ev, {
       state: "filtered",
-      reason: sharers(tasks, ev).length ? L("你自己说的；跟着这段对话的任务都结束了", "Your own words; the tasks of this conversation have ended") : L("你自己说的，没有任务跟着这段对话", "Your own words; no task follows this conversation"),
+      reason: sharers(tasks, ev).length ? T("superagent.reason.yourWordsEnded") : T("superagent.reason.yourWordsNoTask"),
     });
   const workers = live.filter((t) => t.session);
   const cards = live.filter((t) => !t.session);
   for (const t of workers) {
     const drafts = ev.reply ? pendingFor(t, ev) : [];
     await wake(ctx, t.id, {
-      how: L("你在那里自己说了", "You spoke there yourself"),
-      fold: `[${ev.source}] ${L("用户本人", "The user")}：${cutLine(text, 50)}`,
+      how: T("superagent.wake.youSpoke"),
+      fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
       text:
         `[${ev.source} 上用户本人说了]（任务 ${t.id}，消息 ${ev.id}${ev.place ? `，${ev.place}` : ""}）\n\n${text}\n\n` +
         `这是用户自己在这段对话里说的，不是对方的新消息：不用回对方，也不用 hand_back。他可能已经答了对方、或者换了说法，接下来按这个调整：` +
@@ -413,7 +413,7 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
         (drafts.length ? `\n\n你写给这段对话、还在等用户发的草稿：\n${draftLines(drafts)}\n过时了就 drop_reply 撤掉，要换个说法就 send_message 带 replaces。` : ""),
       on: ev.key ? { source: ev.source, key: ev.key } : undefined,
       followup: ev.id,
-      also: (x) => note(x, L("你在那里自己说：", "You said there: ") + text),
+      also: (x) => note(x, T("superagent.note.youSaid", { text })),
     });
   }
   const via = workers.map((t) => ({ task: t.id, why: followWhy(t, ev) }));
@@ -622,7 +622,7 @@ export function mains(ctx: Ctx): string[] {
  * 设置 changed who runs it: it carries the old one on (continueFrom), so the page still reads as one conversation.
  * When the rules changed while it runs, one line says so: its agent only re-reads the system file when it starts again.
  */
-export async function toMain(ctx: Ctx, blocks: string[], why: Why = "route", attachments?: string[], fold?: string | false): Promise<string> {
+export async function toMain(ctx: Ctx, blocks: string[], why: Why = "route", attachments?: string[], fold?: Text | false): Promise<string> {
   void why;
   // Questions of its own the user ignored since: said first, so it neither waits on them nor asks again
   const lead = secIgnoredLead(ctx);
@@ -633,8 +633,8 @@ export async function toMain(ctx: Ctx, blocks: string[], why: Why = "route", att
   // The rules changed: a line of its own, folded, so it doesn't sit on top of what the user wrote
   // "Send now" to the secretary (unlike workers): it only dispatches and is waited on, so news reaches it mid-step
   // (DESIGN.md「消息按普通方式发送」)
-  if (changed) await ctx.sessions.send(id.id, `[任务面板] 你的规则有更新：重读一遍 ${abs(ctx, SYSTEM)}，以它为准。`, { fold: "[面板] 规则有更新", now: true } as any);
-  await ctx.sessions.send(id.id, body, { now: true, ...(attachments?.length ? { attachments } : {}), ...(fold ? { fold } : fold === false ? { show: true } : {}) } as any);
+  if (changed) await ctx.sessions.send(id.id, `[任务面板] 你的规则有更新：重读一遍 ${abs(ctx, SYSTEM)}，以它为准。`, { ...foldOpts(T("superagent.fold.rulesUpdated")), now: true } as any);
+  await ctx.sessions.send(id.id, body, { now: true, ...(attachments?.length ? { attachments } : {}), ...foldOpts(fold) } as any);
   if (changed) updateState(ctx, (x) => void (x.brief = h));
   return id.id;
 }
@@ -687,7 +687,7 @@ export async function writeChatSystem(ctx: Ctx): Promise<string> {
  * The secretary's session, started when there's none (or it failed, or 设置 changed who runs it). `first`: what a
  * new one is sent first (nothing: it just opens, for the page). fresh: it was started now, with `first`.
  */
-export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[], fold?: string | false): Promise<{ id: { id: string; fresh: boolean }; changed: boolean; hash: string }> {
+export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[], fold?: Text | false): Promise<{ id: { id: string; fresh: boolean }; changed: boolean; hash: string }> {
   const { hash: h, changed } = await writeSystem(ctx);
   const s = state(ctx);
   const cur = s.main ? ctx.sessions.get(s.main) : null;
@@ -718,7 +718,7 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
   updateState(ctx, (x) => {
     Object.assign(x, { main: sess.id, mains: [...(x.mains ?? []), sess.id], brief: h, who, compactedAt: undefined });
   });
-  if (lead || attachments?.length) await ctx.sessions.send(sess.id, lead || "", { ...(attachments?.length ? { attachments } : {}), ...(fold ? { fold } : fold === false ? { show: true } : {}) } as any);
+  if (lead || attachments?.length) await ctx.sessions.send(sess.id, lead || "", { ...(attachments?.length ? { attachments } : {}), ...foldOpts(fold) } as any);
   // The one it replaces finished its last turn: let it go (still readable, as every one before it)
   if (cur && cur.status !== "running") await ctx.sessions.close(cur.id).catch(() => {});
   return { id: { id: sess.id, fresh: true }, changed: false, hash: h };
@@ -802,9 +802,9 @@ function taskBlock(t: Task, agents: { id: string; name: string }[]) {
 }
 
 /** One outside message as the fold line of the chat: "[消息 c21] slack-me · 张三：好，等我看个线上问题". */
-function eventLine(it: Item) {
+function eventLine(it: Item): KeyText {
   const e = it.event;
-  return `[消息 ${it.id}] ${e.source}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}：${cut(e.text || e.title || "", 40)}`;
+  return T("superagent.fold.event", { id: it.id, src: `${e.source}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`, text: cut(e.text || e.title || "", 40) });
 }
 
 /** A one-line cut, for fold lines. */
@@ -857,7 +857,7 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
     it.handBacks?.length ? `负责它的 worker 交回了：\n${it.handBacks.map((h) => `- ${h.task}：${h.reason}`).join("\n")}` : "",
     related.length ? `这个对话里的任务：${related.map((t) => `${t.id}「${t.title}」(${t.status})`).join("、")}` : "",
     hints.length ? `线索（这条和前面对话里的编号、链接，在这些任务的对话里出现过；是不是这件事你判断）：\n${hints.join("\n")}` : "",
-    hint ? `用户让你重新判断这条${it.reason ? `（上次：${it.state}，理由：${it.reason}）` : ""}，用户的意见：${hint}\n照这个意见重新决定。` : "",
+    hint ? `用户让你重新判断这条${it.reason ? `（上次：${it.state}，理由：${say(it.reason)}）` : ""}，用户的意见：${hint}\n照这个意见重新决定。` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -894,7 +894,7 @@ export async function evaluate(ctx: Ctx, ids: string[], tasks: Task[], hint?: st
     items.map((it) => eventBlock(ctx, it, tasks, hint)),
     "route",
     items.flatMap((it) => (it.event.files ?? []).map((f) => f.path)),
-    items.length === 1 ? eventLine(items[0]) : `${items.length} 条外面来的消息：${items.map((it) => eventLine(it)).join("；")}`,
+    items.length === 1 ? eventLine(items[0]) : T("superagent.fold.events", { n: items.length, list: items.map((it) => eventLine(it)).reduce((a, b) => T("superagent.list.pair", { a, b })) }),
   );
   updateState(ctx, (x) => {
     for (const id of ids) Object.assign(findItem(x, id), { state: "pending", sentAt: Date.now(), reason: undefined, dismissed: undefined, hint });
@@ -980,7 +980,7 @@ export function sweep(ctx: Ctx) {
   if (loadTasks(ctx).store.tasks.some(redone)) {
     updateTasks(ctx, (st) => {
       for (const t of st.tasks.filter(redone)) {
-        activity(st, t, { kind: "join", text: L("秘书照你的意见重排好了", "The secretary redid it by your feedback") });
+        activity(st, t, { kind: "join", text: T("superagent.act.secretaryRedid") });
         t.reroute = undefined;
       }
     });
@@ -997,7 +997,7 @@ export function sweep(ctx: Ctx) {
       for (const it of x.items) {
         if (it.state !== "pending" || !left(it.sentAt)) continue;
         const p = cutLine((said[it.id] ?? "").split(/\n\s*\n/)[0] ?? "", 200);
-        Object.assign(it, { state: "unavailable", reason: p ? L("秘书这一轮没给决定，它说：", "The secretary's turn gave no decision. It said: ") + p : L("调度会话这一轮结束了，没给决定", "The secretary's turn ended without a decision") });
+        Object.assign(it, { state: "unavailable", reason: p ? T("superagent.reason.noDecisionSaid", { p }) : T("superagent.reason.noDecision") });
       }
     });
   }
@@ -1009,15 +1009,15 @@ export function sweep(ctx: Ctx) {
       if (unanswered(t) && t.reroute!.was !== undefined) {
         // A 待办 card redone in place (tasks.ts redraft): its turn ending is the end of it
         const changed = draftOf(t) !== t.reroute!.was;
-        activity(st, t, { kind: changed ? "join" : "stuck", text: changed ? L("秘书照你的意见重排好了", "The secretary redid it by your feedback") : L("秘书这一轮结束了，卡片没改：再说一次，或去它的对话里问问", "The secretary's turn ended and the card is unchanged: say it again, or ask in its conversation") });
+        activity(st, t, { kind: changed ? "join" : "stuck", text: changed ? T("superagent.act.secretaryRedid") : T("superagent.act.secretaryUnchanged") });
         t.reroute = undefined;
       } else if (unanswered(t)) {
         // Its workers were left as they were: the card goes on, the user can send the feedback again
-        activity(st, t, { kind: "stuck", text: L("调度这一轮结束了，没重新安排：再说一次，或去它的对话里问问", "The turn ended without rearranging it: say it again, or ask in its conversation") });
+        activity(st, t, { kind: "stuck", text: T("superagent.act.notRearranged") });
         t.reroute = undefined;
       }
       if (!stuck(t)) continue;
-      note(t, L("Superagent 这一轮结束了也没派出去：再派一次，或在它的对话里问问", "Superagent's turn ended without sending it out: send it again, or ask in its conversation"));
+      note(t, T("superagent.note.notSentOut"));
       Object.assign(t, { routing: undefined, updatedAt: Date.now() });
     }
   });

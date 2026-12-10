@@ -6,6 +6,7 @@ import { run } from "../lib/gerdr";
 import { ago } from "../lib/tasks";
 import { usePanelChange, useRefresh } from "../lib/visible";
 import { L } from "../lib/i18n";
+import { txt } from "../lib/say";
 
 // 去向: every outside message and where it went (local/superagent.ts log). Answers "what happened to the message I
 // sent it?" without reading the main session's chat: handed to a task, judged not work (and why), or let through
@@ -167,7 +168,7 @@ function Row({ x, onTask, onRetried }: { x: Item; onTask: (id: string) => void; 
         <Path x={x} onTask={onTask} />
       ) : (
         <>
-          {x.reason && <p className="text-[12px] text-muted-foreground">{x.state === "pending" ? "" : x.state === "waiting" ? L("秘书问你：", "The secretary asks you: ") : L("理由：", "Why: ")}{x.reason}</p>}
+          {x.reason && <p className="text-[12px] text-muted-foreground">{x.state === "pending" ? "" : x.state === "waiting" ? L("秘书问你：", "The secretary asks you: ") : L("理由：", "Why: ")}{txt(x.reason)}</p>}
           {x.state === "attached" && !x.reason && <p className="text-[12px] text-muted-foreground">{L("理由：没写（那时并进还不要求写理由）", "Why: not given (joining didn't ask for one then)")}</p>}
           {x.state === "attached" && x.linked && <p className="text-[12px] text-muted-foreground">{L("这段对话之后的消息直接给 {tasks}（看「对话」）", "Later messages in this conversation go straight to {tasks} (see Conversations)", { tasks: x.tasks?.join(L("、", ", ")) ?? "" })}</p>}
         </>
@@ -295,13 +296,13 @@ function Path({ x, onTask }: { x: Item; onTask: (id: string) => void }) {
           <TaskChip id={h.task} onTask={onTask} /> {L("交回", "gave it back")}
           {h.at ? L("（{t}）", " ({t})", { t: ago(h.at) }) : ""}
           {L("：", ": ")}
-          {h.reason}
+          {txt(h.reason)}
         </>
       ),
     });
   const st = STATE[x.state] ?? { label: x.state, tone: "" };
   if (x.state !== "delivered" || x.handBacks?.length) {
-    const said = x.state === "pending" ? "" : x.reason || (x.state === "attached" ? L("没写理由（那时并进还不要求写）", "no reason given (joining didn't ask for one then)") : "");
+    const said = x.state === "pending" ? "" : txt(x.reason) || (x.state === "attached" ? L("没写理由（那时并进还不要求写）", "no reason given (joining didn't ask for one then)") : "");
     hops.push({
       key: "sec",
       body: (

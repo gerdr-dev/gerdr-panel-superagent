@@ -23,7 +23,7 @@
 // the colleague it was waiting on; the user wants the agent to cancel, not the board to guess.
 
 import { activity, going, load, memberName, members, note, noticeAgent, reqOf, teamOf, update, type Task } from "./_store";
-import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGroups, sessionWakes, waitOn, wakeItem, wakeText, type Wait, type WakeOn } from "./_waits";
+import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGroups, sessionWakes, waitOn, wakeItem, wakeKey, wakeText, type Wait, type WakeOn } from "./_waits";
 
 const sessionTitle = (w: Wait) => w.what.replace(/^它派出的「(.*?)」.*$/, "$1").replace(/^Its "(.*?)".*$/, "$1");
 import { cutLine, wake } from "./_wake";
@@ -31,7 +31,7 @@ import { waitsState } from "./_cardstate";
 import { evaluate, followUp, follows, record, sharers, subscribers, compact, type Ev } from "./_main";
 import { mine, staleAsks } from "./board";
 import { USER } from "./_user";
-import { L, setLang } from "./_i18n";
+import { L, T, setLang, say } from "./_i18n";
 
 const DIR = `${USER}/triggers`;
 const PREFIX = "follow-";
@@ -194,11 +194,11 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
       // Already over (what it waited for came while it worked, often what woke it): nothing to take back
       if (!w && endedOutside(t, id)) continue;
       if (!w) throw new Error(`没有在等的 ${id}（my_task 的 waits 里有你还在等的）`);
-      endGroups(t, (x) => x.since === w.since, L("换成了新的等待", "Replaced by a new wait"));
+      endGroups(t, (x) => x.since === w.since, T("superagent.wait.end.replaced"));
     }
     const ws = waitOn(t, what, on);
     const others = outsideGroups(t).filter((g) => g.since !== ws[0]?.since);
-    note(t, L("等：{w}（{how}）", "Waiting: {w} ({how})", { w: what, how: ws.map((w) => wakeText(w)).join(L("；", "; ")) }));
+    note(t, T("superagent.note.waiting", { w: what, how: ws.map((w) => wakeKey(w)).reduce((a, b) => T("superagent.list.pair", { a, b })) }));
     // Its own part is done and it waits on something it doesn't control (CI, a teammate, a colleague): a fact for the
     // requirement's feed, like a part done. The same wait again (woken, still waiting) isn't news.
     const root = reqOf(s, t);
@@ -218,7 +218,7 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
     id: t.id,
     gerdrCard: waitCard(ctx, t, ws),
     waitId: ws[0]?.id,
-    note: `${ws.map((w) => wakeText(w).replace("叫醒它", "叫醒你").replace("它写的", "你写的")).join("；")}。哪个先到都会叫醒你；现在结束这一轮，不用再等。`,
+    note: `${ws.map((w) => say(wakeKey(w), "zh").replace("叫醒它", "叫醒你").replace("它写的", "你写的")).join("；")}。哪个先到都会叫醒你；现在结束这一轮，不用再等。`,
     ...(others.length
       ? { stillWaiting: others.map((g) => `${g.id}「${g.what}」`).join("、") + "：你之前的等待都还开着。已经不用等的现在 cancel_wait；这次是换个方式等同一件事，就该用 replaces" }
       : {}),
@@ -245,14 +245,14 @@ export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
     const gone = w ? undefined : endedOutside(t, id);
     if (gone) {
       const left = outsideGroups(t);
-      return { ok: true, ended: 0, note: `${id} 已经结束了（${gone.end!.how}），不用再撤`, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
+      return { ok: true, ended: 0, note: `${id} 已经结束了（${say(gone.end!.how)}），不用再撤`, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
     }
     if (!w) {
       const left = outsideGroups(t);
       throw new Error(`没有在等的 ${id}。${left.length ? `你还在等：${left.map((g) => `${g.id}「${g.what}」`).join("、")}` : "你现在什么都没在等"}`);
     }
-    const ended = endGroups(t, (x) => x.since === w.since, L("不等了：", "Stopped waiting: ") + reason);
-    note(t, L("不等「{w}」了：", "Stopped waiting for \"{w}\": ", { w: w.what }) + reason);
+    const ended = endGroups(t, (x) => x.since === w.since, T("superagent.wait.end.stopped", { r: reason }));
+    note(t, T("superagent.note.stoppedWaiting", { w: w.what, r: reason }));
     t.updatedAt = Date.now();
     const left = outsideGroups(t);
     return { ok: true, ended: ended.length, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
@@ -270,9 +270,9 @@ export function stop(input: { id: string; waits?: string[]; since?: number }, ct
     const t = s.tasks.find((x) => x.id === input?.id);
     if (!t) throw new Error(L("没有任务 {id}", "No task {id}", { id: input?.id ?? "" }));
     const pick = input.waits?.length ? (w: Wait) => input.waits!.includes(w.id) : (w: Wait) => w.since === input.since;
-    const ws = endGroups(t, pick, L("你关掉了，不等了", "You closed it: no more waiting"));
+    const ws = endGroups(t, pick, T("superagent.wait.end.userClosed"));
     if (!ws.length) throw new Error(L("这个等待已经结束了", "This wait is over already"));
-    note(t, L("用户关掉了等待「{w}」", "The user closed the wait \"{w}\"", { w: ws[0].what }));
+    note(t, T("superagent.note.userClosedWait", { w: ws[0].what }));
     t.updatedAt = Date.now();
     return { session: t.session, id: ws[0].id, what: ws[0].what };
   });
@@ -475,8 +475,8 @@ export async function tick(input: unknown, ctx: Ctx) {
         ? `\n你派出的还没回报：${out.map((x) => x.what.replace(/^(它派出的|Its )/, "")).join("；")}。用 gerdr session read 看它卡在哪：在等批准就 ask_human 让用户批；卡住了、那台电脑下线了、做偏了，就换个做法、自己接手或 ask_human，别再原样干等。`
         : "";
       await wake(ctx, t.id, {
-        how: L("到点了，回来看", "Time's up, back to look"),
-        fold: `[面板] 到点了，回来看：${cutLine(w.what, 50)}`,
+        how: T("superagent.wake.timeUp"),
+        fold: T("superagent.fold.timeUp", { w: cutLine(w.what, 50) }),
         text: `[任务面板] 到时间了，回来看一下（任务 ${t.id}）：${w.what}。先自己查有没有结果；等的人一直没回就在原对话里催一句再等，已经催过还没动静就别再催，ask_human 交给用户（见 task.md「到点了还没动静」）。${late}`,
         // That wait_for ends (all its items): it looks again and waits again if it must. Others stay open
         ends: (x) => x.since === w.since && isOutside(x),
@@ -521,11 +521,11 @@ async function runChecks(ctx: Ctx): Promise<string[]> {
     const fails = broke ? (c.fails ?? 0) + 1 : 0;
     const last = { at: Date.now(), code, out: lastLine(tail) };
     if (code === 0 || fails >= 3) {
-      const how = code === 0 ? L("检查到了：", "Check passed: ") + (last.out || "exit 0") : L("检查命令连着 3 次出错：", "The check failed 3 times in a row: ") + lastLine(broke);
+      const how = code === 0 ? T("superagent.wait.end.checkPassed", { out: last.out || "exit 0" }) : T("superagent.wait.end.checkBroke", { err: lastLine(broke) });
       try {
         await wake(ctx, t.id, {
           how,
-          fold: code === 0 ? `[面板] 等到了「${cutLine(w.what, 30)}」：${cutLine(last.out || "exit 0", 50)}` : `[面板] 检查命令连着 3 次出错：${cutLine(w.what, 30)}`,
+          fold: code === 0 ? T("superagent.fold.checkPassed", { w: cutLine(w.what, 30), out: cutLine(last.out || "exit 0", 50) }) : T("superagent.fold.checkBroke", { w: cutLine(w.what, 30) }),
           text:
             code === 0
               ? `[任务面板] 你等的「${w.what}」检查到了（任务 ${t.id}）。检查命令的输出：\n\n${tail || "（没有输出）"}`

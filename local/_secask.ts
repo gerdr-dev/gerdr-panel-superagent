@@ -8,7 +8,7 @@ import { isChat } from "./_chats";
 import { findAsk, load as loadBoard, noteIgnored, noticeAgent, optionTexts, type Store } from "./_store";
 import { logDone, NOTE, opens } from "./_letgo";
 import { skillFile } from "./_user";
-import { L } from "./_i18n";
+import { L, T, foldOpts, say, type Text } from "./_i18n";
 
 const SHOWN = "这个问题已经作为卡片显示在你的对话里，用户能直接在卡片上答，任务列表里「秘书」那一行也会亮着「等你」计数：回复里不要再把问题、选项写一遍，一句话说为什么要问就够了。";
 
@@ -65,7 +65,7 @@ export function secAsk(input: any, ctx: Ctx) {
     x.asks ??= [];
     for (const id of replaced) {
       const old = x.asks.find((y) => y.id === id && y.status === "open");
-      if (old) Object.assign(old, { status: "dropped", reason: L("换成了新的问题", "Replaced by a new question"), doneAt: Date.now() });
+      if (old) Object.assign(old, { status: "dropped", reason: T("superagent.reason.replacedByNew"), doneAt: Date.now() });
     }
     const n = x.nextAsk ?? 1;
     // Messages waiting on a replaced question wait on this one (decide's wait links them by id)
@@ -118,20 +118,20 @@ export function secAsk(input: any, ctx: Ctx) {
 /** cancel_human from the secretary's conversation: { id, reason }. */
 export function secCancel(input: { id: string; reason: string }, ctx: Ctx) {
   const id = String(input?.id ?? "").split("#")[0];
-  const reason = String(input?.reason ?? "").trim() || L("撤回", "Taken back");
+  const reason: Text = String(input?.reason ?? "").trim() || T("superagent.reason.takenBack");
   const a = updateState(ctx, (x) => {
     const a = findSec(x.asks, id);
     if (a.status === "done") throw new Error(`${id} 用户已经答了：${a.answer ?? "做完了"}`);
     if (a.status === "open") Object.assign(a, { status: "dropped", reason, doneAt: Date.now() });
     return a;
   });
-  return { id: a.id, status: "dropped", gerdrCard: { type: "task-taken-back", ref: `${a.id}:taken-back`, title: L("撤回了「{t}」", "Took back \"{t}\"", { t: a.title }), body: reason, tone: "info" } };
+  return { id: a.id, status: "dropped", gerdrCard: { type: "task-taken-back", ref: `${a.id}:taken-back`, title: L("撤回了「{t}」", "Took back \"{t}\"", { t: a.title }), body: say(reason), tone: "info" } };
 }
 
 /** Where one stands, the shape cards.tsx TaskStep reads (as _cardstate.ts askState). */
 export function secAskState(a: SecAsk | undefined) {
   if (!a) return { status: "missing" };
-  return { status: a.status === "open" ? "todo" : a.status, title: a.title, handedBack: a.answer, kind: a.kind, reason: a.closedByUser ? L("你忽略了", "You ignored it") : a.reason };
+  return { status: a.status === "open" ? "todo" : a.status, title: a.title, handedBack: a.answer, kind: a.kind, reason: a.closedByUser ? L("你忽略了", "You ignored it") : a.reason && say(a.reason) };
 }
 
 export function secStatus(id: string, ctx: Ctx) {
@@ -209,7 +209,7 @@ export function relayedState(store: Store, ref: string): { task: string; how?: s
     const said = a.handedBack ?? (answers.length ? answers.join("；") : undefined);
     return { task: t.id, how: said ? `${where}答了：${said}` : `${where}做完了` };
   }
-  if (a.status === "dropped") return { task: t.id, how: `不用管了（${t.id} 撤回了它${a.dropReason ? `：${a.dropReason}` : ""}）` };
+  if (a.status === "dropped") return { task: t.id, how: `不用管了（${t.id} 撤回了它${a.dropReason ? `：${say(a.dropReason, "zh")}` : ""}）` };
   return { task: t.id };
 }
 
@@ -284,10 +284,10 @@ export async function settleRelayed(ctx: Ctx, store: Store) {
       `还开着的是 ${c.left.map((r) => `${r.ref}（${r.task ?? "?"}）`).join("、")}。` +
       `现在重新问一次，只问还开着的这几项：ask_human 带 replaces ["${c.ask.id}"]（旧卡随之撤掉）和 for ${JSON.stringify(left)}。` +
       `问题、选项照剩下的几项重写，别留已经答了的。这一轮只做这件事，回复一句「换成只问剩下的了」就结束。`;
-    const fold = `[面板] ${c.ask.id} 用户答了一部分，换成只问剩下的`;
+    const fold = T("superagent.fold.reaskRest", { id: c.ask.id });
     // Asked in one of its chats: re-asked there; the main conversation otherwise. A chat gone since: the main one
     const toMainNow = () => toMain(ctx, [text], "notice", undefined, fold);
-    await (c.session && c.session !== state(ctx).main ? ctx.sessions.send(c.session, text, { fold, now: true } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
+    await (c.session && c.session !== state(ctx).main ? ctx.sessions.send(c.session, text, { ...foldOpts(fold), now: true } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
       ctx.log(`${c.ask.id} 过时了，没能让秘书重新问：${err?.message ?? err}`),
     );
   }

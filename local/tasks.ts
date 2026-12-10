@@ -16,7 +16,7 @@ import { isMain, mains, rerouteTask, routeTask, sweep, toMain } from "./_main";
 import { isChat } from "./_chats";
 import { compactCommand } from "./_compact";
 import { liveTasks, said } from "./_clues";
-import { L, setLang } from "./_i18n";
+import { L, T, foldOpts, say as sayT, sayAll, setLang, type Text } from "./_i18n";
 
 /** The title of a task the person opened themselves (local/blank.ts) until its first message names it. */
 export const BLANK_TITLE = "新任务";
@@ -68,7 +68,12 @@ function writeWorkerSystem(ctx: Ctx, id: string, repo: string) {
  * `{ id: "t12" }`: only that task and what belongs to it (its members, the user's steps they asked for), for an agent
  * asking about one task: the whole board is tens of thousands of characters. Syncing still covers every task.
  */
+/** list, its stored texts as sentences in the caller's language (_i18n.ts). */
 export async function list(input: unknown, ctx: Ctx) {
+  return sayAll(await listRaw(input, ctx));
+}
+
+async function listRaw(input: unknown, ctx: Ctx) {
   setLang(ctx);
   // Archived ones asked for by id, or whose worker is running again (the user wrote to it): back on the board first
   const want = (input as { id?: string } | null)?.id;
@@ -136,7 +141,7 @@ export async function list(input: unknown, ctx: Ctx) {
         t.heard = ps.at;
         // A slash command (/compact) is upkeep of the conversation, nothing the feed needs
         if (!/^\/\S/.test(ps.text.trim()))
-          activity(s, t, { kind: "user", by: t.id, text: L("你在对话里说：", "You said in the chat: ") + ps.text.trim(), at: ps.at } as any);
+          activity(s, t, { kind: "user", by: t.id, text: T("superagent.act.saidInChat", { text: ps.text.trim() }), at: ps.at } as any);
       }
       syncSessions(t, kids[t.id] ?? []);
       syncAgents(t, t.session, (sess?.tasks ?? []) as any[]);
@@ -181,9 +186,7 @@ export async function list(input: unknown, ctx: Ctx) {
   });
   for (const n of nudge) {
     await ctx.sessions
-      .send(n.session, `[任务面板] 你把活派出去了，但没有等它（任务 ${n.id}）：${n.out.join("；")}。照 task.md「等别人」用 wait_for 等它（带超时），然后结束这一轮。`, {
-        fold: "[面板] 提醒：派出去的活要用 wait_for 等着",
-      } as any)
+      .send(n.session, `[任务面板] 你把活派出去了，但没有等它（任务 ${n.id}）：${n.out.join("；")}。照 task.md「等别人」用 wait_for 等它（带超时），然后结束这一轮。`, foldOpts(T("superagent.fold.remindWait")) as any)
       .catch(() => {});
   }
   // Workers' system files follow the user's memory (a worker restarted later reads what was learned since)
@@ -299,7 +302,12 @@ function readPart(ctx: Ctx, file: string): PartFile | null {
 }
 
 /** Read-only view for Code's sidebar. A snapshot carries all parts; live changes ask for only the parts that moved. */
+/** view, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function view(input: { parts?: string[]; helpers?: LiveSession[] } | null, ctx: Ctx) {
+  return sayAll(viewRaw(input, ctx));
+}
+
+function viewRaw(input: { parts?: string[]; helpers?: LiveSession[] } | null, ctx: Ctx) {
   setLang(ctx);
   const files = input?.parts ?? ctx.fs.list(PARTS).filter((f) => !f.dir).map((f) => f.path);
   const parts = [...new Set(files)].filter(isPart)
@@ -377,7 +385,12 @@ export function lines(input: { ids?: string[]; parts?: Record<string, string> },
 }
 
 /** One task as stored, whole (notes, the full brief, asks with their answers): a finished card's view. */
+/** get, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function get(input: { id: string }, ctx: Ctx) {
+  return sayAll(getRaw(input, ctx));
+}
+
+function getRaw(input: { id: string }, ctx: Ctx) {
   setLang(ctx);
   const t = load(ctx).store.tasks.find((x) => x.id === input?.id);
   if (!t) throw new Error(L("没有 {id}", "No {id}", { id: input?.id ?? "" }));
@@ -451,20 +464,20 @@ function repliedLast(s: Store, t: Task) {
   return mine?.kind === "message" && mine.at >= user;
 }
 
-function stopWhy(t: Task, sess: any, s?: Store) {
-  if (sess?.status === "error") return L("出错了", "Error") + (sess.error ? L("：", ": ") + sess.error : "");
+function stopWhy(t: Task, sess: any, s?: Store): Text {
+  if (sess?.status === "error") return sess.error ? T("superagent.stop.errorSaid", { e: String(sess.error) }) : T("superagent.stop.error");
   if (sess?.stopReason === "cancelled") {
     const err = String(sess.reply ?? "").split(/\n\s*\n/).reverse().find((p) => /^(出错：|Error: )/.test(p.trim()));
-    return err ? err.trim().replace(/^(出错：|Error: )/, "") : L("你停下了它", "You stopped it");
+    return err ? err.trim().replace(/^(出错：|Error: )/, "") : T("superagent.stop.youStopped");
   }
-  if (sess?.stopReason && sess.stopReason !== "end_turn") return L("这一轮没正常结束（{r}）", "The turn didn't end normally ({r})", { r: sess.stopReason });
-  if (!sess) return L("对话关掉了", "Conversation closed");
+  if (sess?.stopReason && sess.stopReason !== "end_turn") return T("superagent.stop.abnormal", { r: sess.stopReason });
+  if (!sess) return T("superagent.stop.closed");
   // Never had a turn: a conversation the person opened themselves (local/blank.ts, a fork) starts quiet and waits for
   // their first message; it hasn't stopped anything (the row said 停下了 the moment it was opened, 2026-11-25)
-  if (!sess.stopReason && !String(sess.reply ?? "").trim() && !sess.personSaid) return L("还没开始，等你说第一句", "Not started: waiting for your first message");
-  if (s && repliedLast(s, t)) return L("回了你的话，等你接着说", "Replied to you, waiting for your next message");
+  if (!sess.stopReason && !String(sess.reply ?? "").trim() && !sess.personSaid) return T("superagent.stop.notStarted");
+  if (s && repliedLast(s, t)) return T("superagent.stop.replied");
   // ui/src/lib/tasks.ts compares this one ("停下了" / "Stopped"): keep both exact
-  return L("停下了", "Stopped");
+  return T("superagent.stop.stopped");
 }
 
 /**
@@ -705,7 +718,7 @@ async function startUnblocked(ctx: Ctx) {
     const prompt = before.length ? `${t.prompt ?? t.title}\n\n## 你等的任务\n${before.join("\n")}` : undefined;
     await start({ id: t.id, prompt }, ctx).catch((e: any) => {
       ctx.log(`${t.id} 等的任务做完了，但没派出去：${e?.message ?? e}`);
-      update(ctx, (s) => note(find(s, t.id), L("等的任务做完了，自动派出失败：", "The task it waited on is done, but sending it out failed: ") + (e?.message ?? e)));
+      update(ctx, (s) => note(find(s, t.id), T("superagent.note.autoStartFailed", { e: String(e?.message ?? e) })));
     });
   }
 }
@@ -848,7 +861,7 @@ export async function start(
       }
     return update(ctx, (s) => {
       const x = find(s, out.id);
-      if (x.replyOnStart) note(x, L("派出去时回了对方：", "Replied to them when sending it out: ") + x.replyOnStart);
+      if (x.replyOnStart) note(x, T("superagent.note.repliedOnStart", { text: x.replyOnStart }));
       x.replyOnStart = undefined;
       return x;
     });
@@ -965,11 +978,11 @@ export async function accept(input: { id: string }, ctx: Ctx) {
     Object.assign(t, { status: "done", doneAt: Date.now(), updatedAt: Date.now() });
     // The requirement accepted: every member's part with it. A member marked done alone: only that part.
     closing = members(s, t).filter((m) => m.id !== t.id && m.team === t.id && m.status !== "done" && m.status !== "dropped").map((m) => {
-      note(m, L("需求标为完成了", "The requirement was marked done"));
+      note(m, T("superagent.note.reqDone"));
       Object.assign(m, { status: "done", doneAt: Date.now(), updatedAt: Date.now() });
       return m.session;
     }).filter((x): x is string => !!x);
-    activity(s, t, { kind: "user", by: t.id, text: t.team ? L("你把这部分标为完成", "You marked this part done") : L("你标为完成了", "You marked it done") });
+    activity(s, t, { kind: "user", by: t.id, text: t.team ? T("superagent.act.partDone") : T("superagent.act.markedDone") });
     return t;
   });
   // Helpers its worker started go with it
@@ -999,11 +1012,11 @@ export async function setStatus(input: { id: string; status: string }, ctx: Ctx)
   }
   if (to !== "running" && to !== "review") throw new Error(L("没有这个状态：{s}（todo / running / review / done）", "No such status: {s} (todo / running / review / done)", { s: to }));
   if (!t.session) throw new Error(L("{id} 还没派出去：先派出去", "{id} isn't sent out yet: send it out first", { id: t.id }));
-  const label = to === "review" ? L("待验收", "To review") : L("进行中", "In progress");
+  const label = to === "review" ? T("superagent.col.review") : T("superagent.col.running");
   return update(ctx, (s) => {
     const x = find(s, t.id);
     Object.assign(x, { status: to, doneAt: undefined, updatedAt: Date.now(), ...(to === "review" ? { reportedAt: Date.now() } : {}) });
-    activity(s, x, { kind: "user", by: x.id, text: L("你移到了{l}", "You moved it to {l}", { l: label }) });
+    activity(s, x, { kind: "user", by: x.id, text: T("superagent.act.moved", { l: label }) });
     return x;
   });
 }
@@ -1014,13 +1027,13 @@ export async function reject(input: { id: string; feedback: string }, ctx: Ctx) 
   if (!input.feedback?.trim()) throw new Error(L("写一句哪里不对", "Say in a sentence what's wrong"));
   const t = update(ctx, (s) => {
     const t = find(s, input.id);
-    note(t, L("打回：", "Sent back: ") + input.feedback.trim());
-    activity(s, t, { kind: "user", by: t.id, text: L("你打回了：", "You sent it back: ") + input.feedback.trim() });
+    note(t, T("superagent.note.sentBack", { text: input.feedback.trim() }));
+    activity(s, t, { kind: "user", by: t.id, text: T("superagent.act.sentBack", { text: input.feedback.trim() }) });
     Object.assign(t, { status: "running", updatedAt: Date.now() });
     return t;
   });
   // Folded to what the user said (like an answer, deliver): shown whole, the panel's wrapping read as typed by the user
-  await wake(ctx, t.id, { how: L("你打回了：", "You sent it back: ") + input.feedback.trim(), text: `验收没通过：${input.feedback.trim()}\n改完在回复里说改了什么。` });
+  await wake(ctx, t.id, { how: T("superagent.act.sentBack", { text: input.feedback.trim() }), text: `验收没通过：${input.feedback.trim()}\n改完在回复里说改了什么。` });
   return t;
 }
 
@@ -1039,7 +1052,7 @@ export async function complete(input: { id: string; value?: string }, ctx: Ctx) 
     if (h.handBack.kind === "questions") throw new Error(L("「{t}」是几个问题：一个一个答（tasks.answerQuestion）", "\"{t}\" is several questions: answer them one by one (tasks.answerQuestion)", { t: h.title }));
     if ((h.handBack.kind === "value" || h.handBack.kind === "choice") && !input.value?.trim()) throw new Error(h.handBack.kind === "choice" ? L("选一个，或者写下你的决定", "Pick one, or write your decision") : L("要交回：", "To hand back: ") + (h.handBack.label || L("一个值", "a value")));
     Object.assign(h, { status: "done", handedBack: input.value?.trim() || undefined, doneAt: Date.now(), updatedAt: Date.now() });
-    activity(s, t, { kind: "user", by: t.id, of: h.id, text: (h.handBack.kind === "choice" ? L("你答了「{t}」", "You answered \"{t}\"", { t: h.title }) : L("你做完了「{t}」", "You did \"{t}\"", { t: h.title })) + (h.handBack.kind === "secret" || !h.handedBack ? "" : L("：", ": ") + h.handedBack) });
+    activity(s, t, { kind: "user", by: t.id, of: h.id, text: h.handBack.kind === "secret" || !h.handedBack ? T(h.handBack.kind === "choice" ? "superagent.act.answeredT" : "superagent.act.didT", { t: h.title }) : T(h.handBack.kind === "choice" ? "superagent.act.answeredTV" : "superagent.act.didTV", { t: h.title, v: h.handedBack }) });
     return { t, h };
   });
   let back = "";
@@ -1051,7 +1064,7 @@ export async function complete(input: { id: string; value?: string }, ctx: Ctx) 
       : `你请用户做的「${h.title}」（${h.id}）他做完了。${back}\n先按你说的方式核验${h.verify ? `（${h.verify}）` : ""}，没问题再继续；核验不过就用 ask_human 再问一次，说明哪里不对。`;
   // Its wait on h ended in the write above (_waits.ts sync); this only tells the worker, the one way every wake goes
   const woke = t.session && t.status !== "dropped";
-  if (woke) await wake(ctx, t.id, { how: h.handBack.kind === "choice" ? L("你答了：", "You answered: ") + h.handedBack : L("你做完了「{t}」", "You did \"{t}\"", { t: h.title }), text });
+  if (woke) await wake(ctx, t.id, { how: h.handBack.kind === "choice" ? T("superagent.wait.end.answeredV", { v: h.handedBack ?? "" }) : T("superagent.act.didT", { t: h.title }), text });
   return { ask: h, task: t.id, woke: woke ? [t.id] : [] };
 }
 
@@ -1065,12 +1078,12 @@ export async function redo(input: { id: string }, ctx: Ctx) {
   if (!t.session) throw new Error(L("{id} 没有 worker 对话", "{id} has no worker conversation", { id: t.id }));
   update(ctx, (s) => {
     const { t: x, a } = findAsk(s, h.id);
-    note(x, L("「{t}」过期了，让 worker 重新生成", "\"{t}\" expired: asked the worker for a new one", { t: a.title }));
-    Object.assign(a, { status: "dropped", dropReason: L("过期了", "Expired"), doneAt: Date.now(), updatedAt: Date.now() });
+    note(x, T("superagent.note.expired", { t: a.title }));
+    Object.assign(a, { status: "dropped", dropReason: T("superagent.reason.expired"), doneAt: Date.now(), updatedAt: Date.now() });
   });
   // Folded (like an answer, deliver): shown whole, the panel's instructions read as a message the user typed
   await wake(ctx, t.id, {
-    how: L("你让它重新生成「{t}」", "You asked it to redo \"{t}\"", { t: h.title }),
+    how: T("superagent.wake.redo", { t: h.title }),
     text: `你请用户做的「${h.title}」（${h.id}）过期了，用户还没来得及做。重新生成一个（新的链接 / 验证码），再用 ask_human 问一次。`,
   });
   return { asked: t.id };
@@ -1086,11 +1099,11 @@ export async function dropAsk(input: { id: string; reason?: string }, ctx: Ctx) 
   const { t, h } = update(ctx, (s) => {
     const { t, a: h } = findAsk(s, input.id);
     if (h.status !== "open") throw new Error(L("「{t}」已经不在等你了", "\"{t}\" no longer waits for you", { t: h.title }));
-    Object.assign(h, { status: "dropped", dropReason: why ? L("你说不用了：", "You said it's not needed: ") + why : L("你说不用了", "You said it's not needed"), doneAt: Date.now(), updatedAt: Date.now() });
-    activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你说「{t}」不用了", "You said \"{t}\" isn't needed", { t: h.title }) + (why ? L("：", ": ") + why : "") });
+    Object.assign(h, { status: "dropped", dropReason: why ? T("superagent.reason.notNeededWhy", { why }) : T("superagent.reason.notNeeded"), doneAt: Date.now(), updatedAt: Date.now() });
+    activity(s, t, { kind: "user", by: t.id, of: h.id, text: why ? T("superagent.act.notNeededWhy", { t: h.title, why }) : T("superagent.act.notNeeded", { t: h.title }) });
     return { t, h };
   });
-  if (worker(t)) await wake(ctx, t.id, { how: L("你说「{t}」不用了", "You said \"{t}\" isn't needed", { t: h.title }), text: `你请用户做 / 答的「${h.title}」（${h.id}），用户说不用了${why ? `：${why}` : ""}。别再等它：换个做法接着做，真的少不了就用 ask_human 说明为什么再问一次。` }).catch(() => {});
+  if (worker(t)) await wake(ctx, t.id, { how: T("superagent.act.notNeeded", { t: h.title }), text: `你请用户做 / 答的「${h.title}」（${h.id}），用户说不用了${why ? `：${why}` : ""}。别再等它：换个做法接着做，真的少不了就用 ask_human 说明为什么再问一次。` }).catch(() => {});
   return { ask: h, task: t.id };
 }
 
@@ -1117,13 +1130,13 @@ export async function refreshAsk(input: { id: string }, ctx: Ctx) {
   const ids = qs.length ? qs.map((q) => `${h.id}#${q.id}「${q.title}」`).join("、") : `${h.id}「${h.title}」`;
   update(ctx, (s) => Object.assign(findAsk(s, h.id).a, { refreshing: Date.now() }));
   await wake(ctx, w.id, {
-    how: L("你请它按最新情况更新「{t}」", "You asked it to update \"{t}\" to how things are now", { t: h.title }),
+    how: T("superagent.wake.refresh", { t: h.title }),
     text:
       `[任务面板] 用户请你把还在问他的 ${ids} 按现在的情况更新：这些是在你们后来的对话之前问的。\n` +
       `- 还要问但问法变了：ask_human 带 replaces（写上旧的 id）重新问，写清现在的情况和选项；\n` +
       `- 已经不用问了：cancel_human，说明原因；\n` +
       `- 还是原样要问：不用改，在回复里说一句「这个问题还是要你定」。\n做完就结束这一轮。`,
-    feed: L("你请 {w} 按最新情况更新「{t}」", "You asked {w} to update \"{t}\" to how things are now", { w: w.repo?.split("/").pop() || w.id, t: h.title }),
+    feed: T("superagent.act.refresh", { w: w.repo?.split("/").pop() || w.id, t: h.title }),
   });
   return { sent: w.id };
 }
@@ -1156,11 +1169,11 @@ export async function message(input: { id: string; to?: string[]; text: string; 
   const name = (m: Task) => m.repo?.split("/").pop() || m.id;
   const list = files.length ? `\n附件：\n${files.map((a) => `- ${a.name ?? a.path.split("/").pop()}：${a.path}`).join("\n")}` : "";
   // The files go with the line (feedFiles): the feed shows them under the words, as the chat does
-  const feed = L("你对 {w} 说：", "You told {w}: ", { w: targets.map(name).join(L("、", ", ")) }) + text;
+  const feed = T("superagent.act.told", { w: targets.map(name).join(", "), text });
   for (const [i, m] of targets.entries()) {
     const others = targets.filter((x) => x !== m);
     await wake(ctx, m.id, {
-      how: L("你发了消息", "You sent a message"),
+      how: T("superagent.wake.sentMessage"),
       fold: false, // the user's question, as they asked it
       text:
         `[任务面板] 用户在秘书那里问你：\n\n${text}${list}`,
@@ -1232,7 +1245,7 @@ export function unfollow(input: { id: string }, ctx: Ctx) {
 }
 
 /** Drops a task (not doing it). { id, reason? } */
-export async function drop(input: { id: string; reason?: string }, ctx: Ctx) {
+export async function drop(input: { id: string; reason?: Text }, ctx: Ctx) {
   setLang(ctx);
   const closing: string[] = [];
   const t = update(ctx, (s) => {
@@ -1242,14 +1255,14 @@ export async function drop(input: { id: string; reason?: string }, ctx: Ctx) {
     const all = t.team ? [t] : members(s, t);
     for (const x of all) {
       if (x.status === "dropped" || (x !== t && x.status === "done")) continue;
-      if (input.reason) note(x, L("放弃：", "Dropped: ") + input.reason);
+      if (input.reason) note(x, T("superagent.note.dropped", { why: input.reason }));
       // Kept so it can be undone (restore): a click on 放弃 is easy to make by mistake
       x.droppedFrom = x.status;
       Object.assign(x, { status: "dropped", doneAt: Date.now(), updatedAt: Date.now() });
       if (x.session) closing.push(x.session);
       closing.push(...helperSessions(ctx, x));
     }
-    activity(s, t, { kind: "user", by: t.id, text: (t.team ? L("你放弃了这部分", "You dropped this part") : L("你放弃了", "You dropped it")) + (input.reason ? L("：", ": ") + input.reason : "") });
+    activity(s, t, { kind: "user", by: t.id, text: input.reason ? T(t.team ? "superagent.act.droppedPartWhy" : "superagent.act.droppedWhy", { why: input.reason }) : T(t.team ? "superagent.act.droppedPart" : "superagent.act.dropped") });
     return t;
   });
   for (const id of closing) if ((ctx.sessions as any).close) await (ctx.sessions as any).close(id).catch(() => {});
@@ -1282,7 +1295,7 @@ async function redraft(t: Task, feedback: string, ctx: Ctx) {
   update(ctx, (s) => {
     const x = find(s, t.id);
     x.reroute = { feedback, at: Date.now(), was: draftOf(x) };
-    activity(s, x, { kind: "user", by: x.id, text: L("你让秘书重排：", "You asked the secretary to redo it: ") + feedback });
+    activity(s, x, { kind: "user", by: x.id, text: T("superagent.act.redraft", { text: feedback }) });
   });
   try {
     return await rerouteTask(ctx, t.id, block);
@@ -1332,7 +1345,7 @@ export async function reroute(input: { id: string; feedback: string }, ctx: Ctx)
   update(ctx, (s) => {
     const t = find(s, root.id);
     t.reroute = { feedback, at: Date.now() };
-    activity(s, t, { kind: "user", by: t.id, text: L("你让调度重新安排：", "You asked for it to be rearranged: ") + feedback });
+    activity(s, t, { kind: "user", by: t.id, text: T("superagent.act.reroute", { text: feedback }) });
   });
   try {
     return await rerouteTask(ctx, root.id, block);
@@ -1362,10 +1375,10 @@ function takeOver(ctx: Ctx, id: string, from: string) {
       old.asks = (old.asks ?? []).filter((a) => !moving.includes(a));
       t.asks = [...(t.asks ?? []), ...moving.map((a) => ({ ...a, updatedAt: Date.now() }))];
       // The old task's waits on them would end as "不在了": they aren't over, they moved
-      for (const w of old.waits ?? []) if (w.item && moving.some((a) => a.id === w.item) && !w.end) w.end = { how: L("交给了 {id}", "Handed to {id}", { id: t.id }), at: Date.now() };
+      for (const w of old.waits ?? []) if (w.item && moving.some((a) => a.id === w.item) && !w.end) w.end = { how: T("superagent.wait.end.handedTo", { id: t.id }), at: Date.now() };
     }
     // The card's first line: whose work this goes on with (the feed used to start at its first wait)
-    activity(s, t, { kind: "join", by: t.id, text: L("接手了 {id}「{t}」", "Took over {id} \"{t}\"", { id: old.id, t: old.title }) + (moving.length ? L("，连同要你做的：", ", with what it needs from you: ") + moving.map((h) => h.title).join(L("；", "; ")) : "") });
+    activity(s, t, { kind: "join", by: t.id, text: moving.length ? T("superagent.act.tookOverWith", { id: old.id, t: old.title, asks: moving.map((h) => h.title).join(" · ") }) : T("superagent.act.tookOver", { id: old.id, t: old.title }) });
   });
 }
 
@@ -1393,7 +1406,12 @@ function handover(t: Task, said: string) {
  * tasks (id, title, status, when done, last summary). q: only those whose id / title / summary / repository has it.
  * Asking for one by id anywhere (tasks.list {id}, any action) brings it back; so does tasks.unarchive.
  */
+/** archived, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function archived(input: { q?: string; limit?: number } | null, ctx: Ctx) {
+  return sayAll(archivedRaw(input, ctx));
+}
+
+function archivedRaw(input: { q?: string; limit?: number } | null, ctx: Ctx) {
   setLang(ctx);
   const q = input?.q?.trim().toLowerCase();
   const hit = (t: { id: string; title: string; summary?: string; repo?: string }) => [t.id, t.title, t.summary, t.repo].some((x) => x?.toLowerCase().includes(q!));
@@ -1409,7 +1427,12 @@ export function archived(input: { q?: string; limit?: number } | null, ctx: Ctx)
  * one it wants. The conversation counts because ids and names a worker deals with are often only there: 2026-11-23,
  * the defect numbers t123 had fixed and told the tester about were in no title or summary.
  */
+/** search, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function search(input: { q: string; limit?: number }, ctx: Ctx) {
+  return sayAll(searchRaw(input, ctx));
+}
+
+function searchRaw(input: { q: string; limit?: number }, ctx: Ctx) {
   setLang(ctx);
   const words = (input?.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) throw new Error('q 写要找的词，空格分开：{"q":"模型 客服"}');
@@ -1422,8 +1445,8 @@ export function search(input: { q: string; limit?: number }, ctx: Ctx) {
   const tasks = load(ctx).store.tasks;
   const live = new Set(liveTasks(tasks).map((t) => t.id));
   for (const t of tasks) {
-    const own = hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => x.text));
-    const n = live.has(t.id) ? hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => x.text), said(ctx, t)) : own;
+    const own = hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text)));
+    const n = live.has(t.id) ? hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text)), said(ctx, t)) : own;
     if (n) rows.push({ at: t.updatedAt ?? t.createdAt, n, line: `- ${t.id}「${t.title}」(${t.status})${t.origin?.title ? ` 来自 ${cut(t.origin.title, 40)}` : ""}${t.summary ? `：${cut(t.summary, 120)}` : ""}${n > own ? "（词在它的对话里）" : ""}` });
   }
   for (const g of archived({ limit: 1000 }, ctx).groups)
@@ -1450,7 +1473,7 @@ export function restore(input: { id: string }, ctx: Ctx) {
     if (t.status !== "dropped") throw new Error(L("{id} 没有被放弃", "{id} wasn't dropped", { id: t.id }));
     for (const x of t.team ? [t] : members(s, t)) {
       if (x.status !== "dropped" || (x !== t && !x.droppedFrom)) continue;
-      note(x, L("恢复了（撤销放弃）", "Restored (drop undone)"));
+      note(x, T("superagent.note.restored"));
       Object.assign(x, { status: x.droppedFrom ?? (x.session ? "running" : "todo"), droppedFrom: undefined, doneAt: undefined, updatedAt: Date.now() });
     }
     return t;
@@ -1559,7 +1582,12 @@ export async function newFrom(input: { id: string; prompt: string; title?: strin
  * the task it was split off and the ones split off it. Read a conversation with `gerdr session read <id>`. The
  * sessions those workers started in turn (any depth) are in tasks.tree.
  */
+/** trace, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function trace(input: { id: string }, ctx: Ctx) {
+  return sayAll(traceRaw(input, ctx));
+}
+
+function traceRaw(input: { id: string }, ctx: Ctx) {
   setLang(ctx);
   const { store } = load(ctx);
   const t = find(store, input.id);
@@ -1609,7 +1637,12 @@ function subagents(session: any): TreeNode[] {
  * they started (Gerdr records each session's parent), down to helpers of helpers. `up`: who handed out the task
  * itself (the chain above its router: the panel's agent that called tasks.add, …). For the drawer's 链路.
  */
+/** tree, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function tree(input: { id: string }, ctx: Ctx) {
+  return sayAll(treeRaw(input, ctx));
+}
+
+function treeRaw(input: { id: string }, ctx: Ctx) {
   setLang(ctx);
   const { store } = load(ctx);
   const t = find(store, input.id);
@@ -1680,7 +1713,12 @@ async function closeRouters(ctx: Ctx, live: Record<string, any>) {
  * Where an ask stands, cheaply (the chat's task-step card asks for it): status, and what the user handed back. { id:
  * a5, a5#2 for one question of several, or a human task's old id (t206) for a card drawn before 2026-11-19 }.
  */
+/** status, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function status(input: { id: string }, ctx: Ctx) {
+  return sayAll(statusRaw(input, ctx));
+}
+
+function statusRaw(input: { id: string }, ctx: Ctx) {
   setLang(ctx);
   // One of the secretary's own questions (sN, _secask.ts): drawn by the same card
   if (isSecAsk(String(input?.id ?? ""))) return secStatus(String(input.id), ctx);
@@ -1716,7 +1754,7 @@ export async function answerQuestion(input: { id: string; q: string; value: stri
     q.answer = value;
     if (h.status === "done" && old) {
       changed = { q, old };
-      note(t, L("改了「{t}」的答案：", "Changed the answer to \"{t}\": ", { t: q.title }) + `${old} → ${value}`);
+      note(t, T("superagent.note.changedAnswer", { t: q.title, old, v: value }));
     } else if (asked(h).every((x) => x.answer)) {
       finished = true;
       finish(s, t, h);
@@ -1731,7 +1769,7 @@ export async function answerQuestion(input: { id: string; q: string; value: stri
     const c = changed as { q: Question; old: string };
     // Folded like the first answer (deliver): shown whole, the panel's wrapping read as a message the user typed
     await wake(ctx, t.id, {
-      how: L("你改了答案：", "You changed the answer: ") + `${c.old} → ${value}`,
+      how: T("superagent.wake.changedAnswer", { old: c.old, v: value }),
       text: `用户改了「${c.q.title}」（${h.id}）的答案：原来是「${c.old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来。`,
     }).catch(() => {});
   }
@@ -1751,7 +1789,7 @@ function worker(t: Task) {
 function finish(s: Store, t: Task, h: Ask) {
   Object.assign(h, { status: "done", handedBack: summary(h), doneAt: Date.now() });
   for (const q of asked(h)) q.sent = true;
-  activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你答了 {n} 个问题：", "You answered {n} questions: ", { n: asked(h).length }) + summary(h) });
+  activity(s, t, { kind: "user", by: t.id, of: h.id, text: T("superagent.act.answeredN", { n: asked(h).length, list: summary(h) }) });
 }
 
 /** The answers of a finished ask go to its worker, with the questions the user set aside. */
@@ -1765,9 +1803,9 @@ async function deliver(ctx: Ctx, t: Task, h: Ask, noticeOnly = false) {
   // Folded to one line that carries the answers: shown whole, the panel's wrapping (你问的问题…照这些接着做) read as a
   // message the user typed themselves (2026-11-25); the folded row's own look says it came from the panel, so the line
   // is just 「你答了：…」 (a 「[任务面板]」 in front made the user's answer read as the panel's)
-  const how = asked(h).length ? L("你答了：", "You answered: ") + asked(h).map((q) => q.answer).join(L("；", "; ")) : L("你说「{t}」都不用答了", "You said none of \"{t}\" needs an answer", { t: h.title });
+  const how = asked(h).length ? T("superagent.wait.end.answeredV", { v: asked(h).map((q) => q.answer).join(" · ") }) : T("superagent.wake.noneNeeded", { t: h.title });
   if (noticeOnly) {
-    if (!noticeAgent(ctx, t.session, `ignored:${h.id}`, text, how)) {
+    if (!noticeAgent(ctx, t.session, `ignored:${h.id}`, text, sayT(how))) {
       update(ctx, (s) => void (findAsk(s, h.id).a.ignoredReply = text));
     }
     return;
@@ -1793,9 +1831,9 @@ async function setAsideQuestion(input: { id: string; q: string }, ctx: Ctx, noti
     if (h.status !== "open" || q.dropped) throw new Error(L("这个问题已经不在等你了", "This question no longer waits for you"));
     if (q.answer != null) throw new Error(L("这个问题你已经答了：", "You answered this question already: ") + q.answer);
     finished = false;
-    Object.assign(q, { dropped: L("你说不用答了", "You said no answer is needed"), skipped: true });
-    note(t, L("用户说「{t}」不用答了", "The user said \"{t}\" needs no answer", { t: q.title }));
-    activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你说「{t}」不用答了", "You said \"{t}\" needs no answer", { t: q.title }) });
+    Object.assign(q, { dropped: T("superagent.reason.noAnswerNeeded"), skipped: true });
+    note(t, T("superagent.note.noAnswerNeeded", { t: q.title }));
+    activity(s, t, { kind: "user", by: t.id, of: h.id, text: T("superagent.act.noAnswerNeeded", { t: q.title }) });
     const left = asked(h);
     const hasUnsentAnswers = left.some((q) => q.answer != null && !q.sent);
     if (!left.length) {
@@ -1829,9 +1867,9 @@ export async function ignore(input: { id: string }, ctx: Ctx) {
   const { session, ask } = update(ctx, (s) => {
     const { t, a: h } = findAsk(s, aid);
     if (h.status !== "open") throw new Error(L("「{t}」已经不在等你了", "\"{t}\" no longer waits for you", { t: h.title }));
-    for (const q of h.questions ?? []) if (!q.dropped && q.answer == null) Object.assign(q, { dropped: L("你忽略了", "You ignored it"), skipped: true });
-    Object.assign(h, { status: "dropped", dropReason: L("你忽略了", "You ignored it"), ignored: true, told: true, doneAt: Date.now(), updatedAt: Date.now() });
-    activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你忽略了「{t}」", "You ignored \"{t}\"", { t: h.title }) });
+    for (const q of h.questions ?? []) if (!q.dropped && q.answer == null) Object.assign(q, { dropped: T("superagent.reason.ignored"), skipped: true });
+    Object.assign(h, { status: "dropped", dropReason: T("superagent.reason.ignored"), ignored: true, told: true, doneAt: Date.now(), updatedAt: Date.now() });
+    activity(s, t, { kind: "user", by: t.id, of: h.id, text: T("superagent.act.ignored", { t: h.title }) });
     return { session: t.session, ask: h };
   });
   if (!noteIgnored(ctx, session, ask)) update(ctx, (s) => void (findAsk(s, aid).a.told = false));
@@ -1853,13 +1891,13 @@ export async function sendAnswered(input: { id: string }, ctx: Ctx) {
     rest = asked(h).filter((q) => q.answer == null);
     if (!fresh.length) throw new Error(L("还没有答了没发的", "Nothing answered and unsent yet"));
     for (const q of fresh) q.sent = true;
-    activity(s, t, { kind: "user", by: t.id, of: h.id, text: L("你先发了答案：", "You sent answers so far: ") + fresh.map((q) => `${q.title}${L("：", ": ")}${q.answer}`).join(L("；", "; ")) });
+    activity(s, t, { kind: "user", by: t.id, of: h.id, text: T("superagent.act.sentSoFar", { list: fresh.map((q) => `${q.title}: ${q.answer}`).join(" · ") }) });
     h.updatedAt = Date.now();
     return { t, h };
   });
   if (worker(t))
     await wake(ctx, t.id, {
-      how: L("你先发了答案：", "You sent answers so far: ") + fresh.map((q) => q.answer).join(L("；", "; ")),
+      how: T("superagent.act.sentSoFar", { list: fresh.map((q) => q.answer).join(" · ") }),
       text:
         `用户先把答了的发给你（${h.id}）：\n${fresh.map((q) => `- ${q.title}\n  → ${q.answer}`).join("\n")}\n` +
         `还没答、之后再答的：${rest.map((q) => `${h.id}#${q.id}「${q.title}」`).join("、")}（答了会再发给你）。能照已答的先做的就先做；还没答的里已经不用问的，cancel_human 它。`,
@@ -1895,7 +1933,7 @@ export async function reanswer(input: { id: string; value: string }, ctx: Ctx) {
     if (h.handBack.kind !== "choice" && h.handBack.kind !== "value") throw new Error(L("「{t}」没有可以改的答案", "\"{t}\" has no answer to change", { t: h.title }));
     old = h.handedBack ?? "";
     if (old === value) return { t, h };
-    note(t, L("改了「{t}」的答案：", "Changed the answer to \"{t}\": ", { t: h.title }) + `${old} → ${value}`);
+    note(t, T("superagent.note.changedAnswer", { t: h.title, old, v: value }));
     Object.assign(h, { handedBack: value, updatedAt: Date.now() });
     return { t, h };
   });
@@ -1905,7 +1943,7 @@ export async function reanswer(input: { id: string; value: string }, ctx: Ctx) {
   // Folded like the first answer (complete): shown whole, the panel's wrapping read as a message the user typed
   if (told)
     await wake(ctx, t.id, {
-      how: L("你改了{w}：", "You changed {w}: ", { w: h.handBack.kind === "choice" ? L("决定", "the decision") : h.handBack.label || L("交回的值", "the value handed back") }) + `${old} → ${value}`,
+      how: T("superagent.wake.changedV", { w: h.handBack.kind === "choice" ? T("superagent.word.decision") : h.handBack.label || T("superagent.word.value"), old, v: value }),
       text: `用户改了「${h.title}」（${h.id}）的${what}：原来是「${old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来（改不了的用 ask_human 说明）。`,
     }).catch(() => {});
   return { ask: h, changed: true, told: told ? [t.id] : [] };

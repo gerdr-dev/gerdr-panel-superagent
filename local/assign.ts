@@ -18,7 +18,7 @@ import { add, drop, start } from "./tasks";
 import { cutLine, wake } from "./_wake";
 import { addWait, endWaits } from "./_waits";
 import { compact } from "./_main";
-import { L, setLang } from "./_i18n";
+import { L, T, setLang } from "./_i18n";
 
 export type Assigned = {
   /** ask: waiting for the user to agree; agreed: being done; delivered: waiting for whoever asked; done. */
@@ -85,14 +85,14 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
       case "agreed":
       case "rejected":
         // Decided on another computer of theirs: this card goes
-        if (t.assigned?.state === "ask") await drop({ id: t.id, reason: u.state === "agreed" ? L("在别的电脑上同意了", "Agreed on another computer") : L("在别的电脑上拒绝了", "Declined on another computer") }, ctx);
+        if (t.assigned?.state === "ask") await drop({ id: t.id, reason: u.state === "agreed" ? T("superagent.reason.agreedElsewhere") : T("superagent.reason.declinedElsewhere") }, ctx);
         break;
       case "accepted":
         update(ctx, (s) => {
           const x = find(s, t.id);
           Object.assign(x, { status: "done", doneAt: Date.now(), updatedAt: Date.now(), assigned: { ...x.assigned, state: "done" } });
-          endWaits(x, delivered, L("通过了", "Accepted"));
-          note(x, L("对方验收通过了", "They accepted it") + (text ? L("：", ": ") + text : ""));
+          endWaits(x, delivered, T("superagent.wait.end.accepted"));
+          note(x, text ? T("superagent.note.theyAcceptedText", { text }) : T("superagent.note.theyAccepted"));
         });
         break;
       case "returned":
@@ -100,15 +100,15 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
         update(ctx, (s) => {
           const x = find(s, t.id);
           x.assigned = { ...(x.assigned as Assigned), state: "agreed" };
-          endWaits(x, delivered, L("打回了", "Sent back"));
-          note(x, L("对方打回了：", "They sent it back: ") + text);
+          endWaits(x, delivered, T("superagent.wait.end.sentBack"));
+          note(x, T("superagent.note.theySentBack", { text }));
           x.updatedAt = Date.now();
         });
         if (t.session)
-          await wake(ctx, t.id, { how: L("对方打回了", "They sent it back"), fold: `发起人没通过：${cutLine(text, 60)}`, text: `[任务面板] 发起人没通过：\n\n${text}\n\n照这个改，改完在回复里说改了什么。` });
+          await wake(ctx, t.id, { how: T("superagent.wake.assignRejected"), fold: T("superagent.fold.assignRejected", { text: cutLine(text, 60) }), text: `[任务面板] 发起人没通过：\n\n${text}\n\n照这个改，改完在回复里说改了什么。` });
         break;
       case "dropped":
-        if (t.status !== "done") await drop({ id: t.id, reason: L("对方不要了", "They no longer want it") + (text ? L("：", ": ") + text : "") }, ctx);
+        if (t.status !== "done") await drop({ id: t.id, reason: text ? T("superagent.reason.unwantedText", { text }) : T("superagent.reason.unwanted") }, ctx);
         break;
       case "taken":
         // Someone else took it over: off the user's hands, but its worker stays (not closed) — whoever took it may
@@ -117,8 +117,8 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
         update(ctx, (s) => {
           const x = find(s, t.id);
           Object.assign(x, { status: "done", doneAt: Date.now(), updatedAt: Date.now(), assigned: { ...x.assigned, state: "done" } });
-          endWaits(x, () => true, L("被接手了", "Taken over"));
-          note(x, text || L("被别人接手了", "Someone else took it over"));
+          endWaits(x, () => true, T("superagent.wait.end.takenOver"));
+          note(x, text || T("superagent.note.takenOver"));
         });
         break;
     }
@@ -199,7 +199,7 @@ export async function decline(input: { id: string; reason: string }, ctx: Ctx) {
   const why = input.reason?.trim();
   if (!why) throw new Error(L("写一句为什么不做", "Say in a sentence why not"));
   tell(ctx, t, why, { step: "reject" });
-  return drop({ id: t.id, reason: L("拒绝了：", "Declined: ") + why }, ctx);
+  return drop({ id: t.id, reason: T("superagent.reason.declined", { why }) }, ctx);
 }
 
 /**
@@ -218,7 +218,8 @@ export async function replyOrigin(input: { id: string; text: string; deliver?: b
   tell(ctx, t, text, { step: input.deliver ? "deliver" : "say", ...(input.byAgent ? { byAgent: input.byAgent } : {}) });
   return update(ctx, (s) => {
     const x = find(s, t.id);
-    note(x, `${input.byAgent ? `${input.byAgent} ` : ""}${input.deliver ? L("交付了", "delivered") : L("回复了", "replied")}${text ? L("：", ": ") + text : ""}`);
+    const by = input.byAgent ? `${input.byAgent} ` : "";
+    note(x, input.deliver ? (text ? T("superagent.note.deliveredText", { by, text }) : T("superagent.note.delivered", { by })) : text ? T("superagent.note.repliedText", { by, text }) : T("superagent.note.replied", { by }));
     if (input.deliver) {
       x.assigned = { ...(x.assigned as Assigned), state: "delivered", draft: undefined };
       // Woken by whatever happens on that conversation (accepted, returned, a question): it's theirs now

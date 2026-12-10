@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import { type Attachment } from "../components/Attachments";
 import { TaskBox, TaskDialog, mentionsOf, uploading, type AgentInfo } from "../components/TaskBox";
 import { askSecret, secretNames } from "../lib/bridge";
+import { txt } from "../lib/say";
 import { Menu, type ChatAction } from "../components/Menu";
 import { Trail } from "../components/Trail";
 import { RepoBar, WhoBar } from "../components/WhoBar";
@@ -1083,7 +1084,7 @@ function DoneDetail({ t: card, act }: { t: Task; act?: Act }) {
       <Links t={t} />
       {t.notes?.map((n) => (
         <p key={n.at} className="text-[12px] whitespace-pre-wrap text-muted-foreground">
-          {n.text}
+          {txt(n.text)}
         </p>
       ))}
       {t.prompt && (

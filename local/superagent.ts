@@ -8,7 +8,7 @@ import { evaluate, findItem, follows, followUp, followWhy, mainId, placeOf, rout
 import { waitingOn } from "./_waits";
 import { workflow } from "./_config";
 import { secAsks } from "./_secask";
-import { L, setLang } from "./_i18n";
+import { L, T, say as sayT, sayAll, setLang, type KeyText, type Text } from "./_i18n";
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
@@ -50,7 +50,7 @@ async function one(d: Decision, ctx: Ctx) {
   const settle = (patch: Partial<Item>) =>
     updateState(ctx, (s) => Object.assign(findItem(s, it.id), { decidedAt: Date.now(), ...patch }));
   if (it.inferred) {
-    settle({ state: "filtered", reason: L("主动工作已移除，这条旧记录只供查看", "Proactive work was removed: this old record is only for reading") });
+    settle({ state: "filtered", reason: T("superagent.reason.proactiveRemoved") });
     return { item: it.id, filtered: true };
   }
   switch (d.decision) {
@@ -116,7 +116,7 @@ async function one(d: Decision, ctx: Ctx) {
           `${t.id} 已经派出去了（${t.status}），不能从消息停掉：用 attach 把这条交给它，worker 看完会自己说清楚，停不停由用户定。` +
             `对方确实说了不用做了，就在 attach 的 reason 里写明`,
         );
-      await drop({ id: t.id, reason: (e.me ? L("你在对话里自己答了：", "You answered it there yourself: ") : L("{who} 说停：", "{who} said stop: ", { who: e.who ?? e.source })) + d.reason }, ctx);
+      await drop({ id: t.id, reason: e.me ? T("superagent.reason.answeredThere", { why: d.reason ?? "" }) : T("superagent.reason.saidStop", { who: e.who ?? e.source, why: d.reason ?? "" }) }, ctx);
       settle({ state: "stopped", tasks: [t.id], reason: d.reason });
       // Nothing is said back in the conversation: the task is the user's bookkeeping, not the other side's. Telling a
       // colleague "好，t492「千一问：…」停了。" (2026-12-02, c1686) leaked the board's ids and titles into his DM, after a
@@ -181,7 +181,7 @@ async function boardTask(d: Decision, ctx: Ctx) {
  */
 async function rearrange(d: Decision, self: Task, ctx: Ctx) {
   const fb = self.reroute!.feedback;
-  const settle = (text: string) =>
+  const settle = (text: Text) =>
     update(ctx, (s) => {
       const t = find(s, self.id);
       t.reroute = undefined;
@@ -197,13 +197,13 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
     case "attach": {
       const t = d.task ? onCard(d.task) : self;
       await say({ id: t.id, text: `用户对这件事的安排有意见，调度转给你，照着调整：${fb}${d.reason ? `\n调度补充：${d.reason}` : ""}` }, ctx);
-      settle(L("调度把你的意见转给了 {m}，让它自己调整", "Passed your feedback to {m} to adjust itself", { m: memberName(t) }));
+      settle(T("superagent.act.feedbackPassed", { m: memberName(t) }));
       return { item: self.id, tasks: [t.id] };
     }
     case "stop": {
       if (!d.reason) throw new Error("stop 要写 reason");
       update(ctx, (s) => (find(s, self.id).reroute = undefined));
-      await drop({ id: self.id, reason: L("调度照你的意见停了：", "Stopped by your feedback: ") + d.reason }, ctx);
+      await drop({ id: self.id, reason: T("superagent.reason.stoppedByFeedback", { why: d.reason ?? "" }) }, ctx);
       return { item: self.id, stopped: self.id };
     }
     case "accept":
@@ -237,13 +237,13 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
     for (const m of gone) {
       if (m.id === self.id) continue;
       const x = find(s, m.id);
-      note(x, L("调度重新安排时停掉了：", "Stopped when rearranged: ") + fb);
+      note(x, T("superagent.note.stoppedRearranged", { fb }));
       x.droppedFrom = x.status;
       Object.assign(x, { status: "dropped", doneAt: Date.now(), updatedAt: Date.now() });
     }
   });
   const told = `\n\n## 用户对上一次安排的意见\n${fb}` + (before.length ? `\n\n停掉的之前的 worker（有用的结论可以去它的对话里找，但按上面的意见做，别沿用它错的前提）：\n${before.join("\n")}` : "");
-  const changes: string[] = [];
+  const changes: KeyText[] = [];
   const errors: string[] = [];
   let rest = fresh;
   if (!kept.has(self.id)) {
@@ -251,7 +251,7 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
     rest = r;
     const was = self.repo?.split("/").pop();
     await start({ id: self.id, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, prompt: `${p.prompt?.trim() || req}${told}` }, ctx);
-    changes.push(L("{id} 从 {a} 换到 {b}", "{id} moved from {a} to {b}", { id: self.id, a: was ?? L("（无）", "(none)"), b: p.repo.split("/").pop() ?? "" }));
+    changes.push(T("superagent.change.moved", { id: self.id, a: was ?? T("superagent.word.none"), b: p.repo.split("/").pop() ?? "" }));
   }
   for (const p of rest) {
     try {
@@ -259,19 +259,19 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
         { title: p.title, prompt: `${p.prompt?.trim() || req}${told}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: self.attachments, from: self.id, router: self.router, routerClosed: true, start: true },
         ctx,
       )) as Task;
-      changes.push(L("加了 {m}", "added {m}", { m: memberName(t) }));
+      changes.push(T("superagent.change.added", { m: memberName(t) }));
     } catch (e: any) {
       errors.push(`${p.title ?? p.repo}：${e?.message ?? e}`);
     }
   }
-  for (const m of gone) if (m.id !== self.id) changes.push(L("停了 {m}", "stopped {m}", { m: memberName(m) }));
+  for (const m of gone) if (m.id !== self.id) changes.push(T("superagent.change.stopped", { m: memberName(m) }));
   for (const [id, p] of kept) {
     const m = find(load(ctx).store, id);
     const yours = p.prompt?.trim() ? `\n你这份现在是：${p.prompt.trim()}` : "";
     await say({ id, text: `调度按用户的意见重新安排了这件事。用户说：${fb}${yours}` }, ctx).catch((e: any) => errors.push(`${id}：${e?.message ?? e}`));
-    if (p.prompt?.trim()) changes.push(L("{m} 改做：", "{m} now does: ", { m: memberName(m) }) + p.prompt.trim().slice(0, 40));
+    if (p.prompt?.trim()) changes.push(T("superagent.change.nowDoes", { m: memberName(m), p: p.prompt.trim().slice(0, 40) }));
   }
-  settle(L("调度重新安排：", "Rearranged: ") + (changes.join(L("；", "; ")) || L("保持不变", "unchanged")));
+  settle(T("superagent.act.rearranged", { list: changes.length ? changes.reduce((a, b) => T("superagent.list.pair", { a, b })) : T("superagent.word.unchanged") }));
   if (errors.length) throw new Error(`已重新安排 ${self.id}；没成的：\n${errors.join("\n")}`);
   // The card and the cards split off it that are still going
   const now = load(ctx).store.tasks.filter((m) => (m.id === self.id || m.from === self.id) && m.status !== "dropped" && m.status !== "done");
@@ -319,7 +319,7 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
     // A card per part, each to look at, change and send out on its own
     for (const p of rest)
       ids.push(((await add({ title: p.title, prompt: `${p.prompt?.trim() || text}\n\n${source}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: e.files, from: t.id, router: mainId(ctx) } as any, ctx)) as Task).id);
-    settle({ state: "accepted", tasks: ids, reason: L("放进待办，等你过目再派", "Put in To do for you to look at before sending out") });
+    settle({ state: "accepted", tasks: ids, reason: T("superagent.reason.putInTodo") });
     if (ack === "accept") ackOrigin(ctx, find(load(ctx).store, t.id));
     return { item: it.id, tasks: ids, review: "放进了待办，用户看过、改好再派出去" };
   }
@@ -374,7 +374,12 @@ function firstLine(text: string) {
  * one item (cN) whole, q keeps the items whose sender / text / place has every word — what the secretary runs when the
  * user asks why a message went somewhere.
  */
+/** log, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function log(input: { limit?: number; id?: string; q?: string }, ctx: Ctx) {
+  return sayAll(logRaw(input, ctx));
+}
+
+function logRaw(input: { limit?: number; id?: string; q?: string }, ctx: Ctx) {
   setLang(ctx);
   const s = state(ctx);
   if (input?.id) return { item: findItem(s, input.id) };
@@ -402,7 +407,7 @@ export function dismiss(input: { ids: string[] }, ctx: Ctx) {
       const it = findItem(s, id);
       if (it.state !== "pending" && it.state !== "unavailable" && it.state !== "waiting") throw new Error(L("{id} 已经处理过了（{s}）", "{id} was handled already ({s})", { id, s: it.state }));
     }
-    for (const id of ids) Object.assign(findItem(s, id), { state: "ignored", dismissed: true, reason: L("你手动关掉了", "You closed it"), decidedAt: Date.now() });
+    for (const id of ids) Object.assign(findItem(s, id), { state: "ignored", dismissed: true, reason: T("superagent.reason.youClosed"), decidedAt: Date.now() });
   });
   return { closed: ids };
 }
@@ -426,7 +431,7 @@ export async function retry(input: { ids: string[]; hint?: string }, ctx: Ctx) {
 
 function hasAll(it: Item, q: string) {
   const e = it.event;
-  const hay = [e.who, e.actor, e.place, e.title, e.text, e.source, it.reason, ...(it.tasks ?? [])].filter(Boolean).join(" ").toLowerCase();
+  const hay = [e.who, e.actor, e.place, e.title, e.text, e.source, sayT(it.reason), ...(it.tasks ?? [])].filter(Boolean).join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 
@@ -453,7 +458,12 @@ type Conv = {
  * { q? }: only conversations whose place / task has every word. Ended tasks are listed too (dropped ones aren't): a
  * conversation they're in goes to the secretary, which sees them.
  */
+/** threads, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function threads(input: { q?: string }, ctx: Ctx) {
+  return sayAll(threadsRaw(input, ctx));
+}
+
+function threadsRaw(input: { q?: string }, ctx: Ctx) {
   setLang(ctx);
   const tasks = load(ctx).store.tasks;
   const s = state(ctx);

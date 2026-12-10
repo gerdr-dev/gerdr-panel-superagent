@@ -5,7 +5,7 @@
 import { sync, type Wait } from "./_waits";
 import { readAll, split, writeChanged } from "./_parts";
 import { byCaller, unarchive } from "./_archive";
-import { L } from "./_i18n";
+import { L, type Text } from "./_i18n";
 
 /**
  * ask_human's options as the lines the card shows. The schema says strings, but agents sometimes send objects shaped
@@ -96,14 +96,14 @@ export type HandBack = { kind: "none" | "value" | "secret" | "choice" | "questio
  * (options) or a value. They're one ask because the worker can't go on until all are answered; it hears every answer
  * at once (tasks.answerQuestion).
  */
-export type Question = { id: string; title: string; kind: "choice" | "value"; options?: string[]; multi?: boolean; label?: string; steps?: string; answer?: string; dropped?: string; at?: number; skipped?: boolean; sent?: boolean };
+export type Question = { id: string; title: string; kind: "choice" | "value"; options?: string[]; multi?: boolean; label?: string; steps?: string; answer?: string; dropped?: Text; at?: number; skipped?: boolean; sent?: boolean };
 
 /**
  * One line in a requirement's activity feed (活动): what the user follows instead of its workers' chats. Milestones
  * and hand-offs only — a member finishing its part, telling a teammate, pulling one in, the user answering.
  * by: the member it's about (a task id); kind: what sort of line, for its icon.
  */
-export type Activity = { at: number; by?: string; kind: "progress" | "tell" | "join" | "done" | "review" | "user" | "stuck" | "wait" | "got" | "message"; text: string; to?: string; files?: { path: string; name?: string }[]; /** The ask (or one of its questions) whose answer this line records: drawn by that item's record instead (DESIGN.md「一个架构」) */ of?: string };
+export type Activity = { at: number; by?: string; kind: "progress" | "tell" | "join" | "done" | "review" | "user" | "stuck" | "wait" | "got" | "message"; text: Text; to?: string; files?: { path: string; name?: string }[]; /** The ask (or one of its questions) whose answer this line records: drawn by that item's record instead (DESIGN.md「一个架构」) */ of?: string };
 
 /** One message a worker wrote for a chat, waiting for the user (local/outbox.ts). */
 export type Outgoing = {
@@ -120,7 +120,7 @@ export type Outgoing = {
   /** When the user sent it or let it go, or the worker took it back. */
   doneAt?: number;
   /** Why the worker took it back (withdrawn): the card says so. */
-  reason?: string;
+  reason?: Text;
   /** The user changed the words before sending. */
   edited?: boolean;
 };
@@ -151,7 +151,7 @@ export type Ask = {
   expiresAt?: number;
   handedBack?: string;
   /** Why its worker took it back (cancel_human): the card in the worker's chat says so. */
-  dropReason?: string;
+  dropReason?: Text;
   /**
    * The user ignored it (the card's ✕, tasks.ignore): usually moot and its worker never took it back. Not a wake of its
    * own; `told` once its notice was sent or left on the conversation.
@@ -311,7 +311,7 @@ export type Task = {
   /** Reminders sent for stops without a report since its last one: one, then the stop goes to the user. */
   nudges?: number;
   /** Feedback history (rejections, answers), newest last. */
-  notes?: { at: number; text: string }[];
+  notes?: { at: number; text: Text }[];
   /** The session `updatedAt` whose reply was last applied, so a reply is applied once. */
   synced?: number;
   /**
@@ -460,7 +460,7 @@ export function find(s: Store, id: string): Task {
   return t;
 }
 
-export function note(t: Task, text: string) {
+export function note(t: Task, text: Text) {
   t.notes = [...(t.notes ?? []), { at: Date.now(), text }];
 }
 

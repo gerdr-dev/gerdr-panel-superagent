@@ -10,11 +10,11 @@
 
 import { activity, find, ignoredLead, update, type Task } from "./_store";
 import { endWaits, isOutside, open, type Wait } from "./_waits";
-import { L } from "./_i18n";
+import { T, foldOpts, type Text } from "./_i18n";
 
 export type Wake = {
   /** What came, in a few words, said to the user (the default fold line): "石石 回复了", "你答了：用方案 B". */
-  how: string;
+  how: Text;
   /** The message for the worker. */
   text: string;
   /** Which open waits this answers (ended). Default: none. */
@@ -27,7 +27,7 @@ export type Wake = {
   /** Also before telling, on the same write. */
   also?: (t: Task) => void;
   /** A line for the activity feed of its requirement, when it has teammates (the user's answer, say). */
-  feed?: string;
+  feed?: Text;
   /** What the user attached to that line (shown with it in the feed). */
   feedFiles?: { path: string; name?: string }[];
   /**
@@ -37,7 +37,7 @@ export type Wake = {
    * user's own answer read as if the panel had answered (2026-11-25). What the panel says on its own (到点了, 等到了, a
    * reminder) passes its own fold starting with 「[面板]」. false: shown whole.
    */
-  fold?: string | false;
+  fold?: Text | false;
 };
 
 /** A line cut short, for a fold line. */
@@ -65,7 +65,7 @@ export async function wake(ctx: Ctx, id: string, m: Wake): Promise<Task> {
     // next line). Only the world's answers: the user's are logged as theirs (feed), a teammate's as its tell, and
     // "time's up" is no result.
     const came = ended.find((w) => w.kind === "reply" || w.kind === "check");
-    if (came) activity(s, x, { kind: "got", by: x.id, text: L("等到了：{w}（{how}）", "Came: {w} ({how})", { w: came.what.replace(/^等待?\s*/, "").replace(/^wait(ing)? (for )?/i, ""), how: m.how }) });
+    if (came) activity(s, x, { kind: "got", by: x.id, text: T("superagent.wait.got", { w: came.what.replace(/^等待?\s*/, "").replace(/^wait(ing)? (for )?/i, ""), how: m.how }) });
     const now = Date.now();
     if (m.on) for (const w of open(x)) if (w.on && w.on.source === m.on.source && w.on.key === m.on.key) w.woke = { how: m.how, at: now };
     m.also?.(x);
@@ -73,9 +73,9 @@ export async function wake(ctx: Ctx, id: string, m: Wake): Promise<Task> {
     x.updatedAt = now;
     return x;
   });
-  const fold = m.fold === false ? undefined : m.fold || cutLine(m.how, 80);
+  const fold = m.fold === false ? false : m.fold || (typeof m.how === "string" ? cutLine(m.how, 80) : m.how);
   // fold false: shown whole (Gerdr folds a message from code by default). A plain send, not "send now": a busy worker
   // reads it when its current step ends instead of being cut into (DESIGN.md「消息按普通方式发送」)
-  if (t.session) await ctx.sessions.send(t.session, lead ? `${lead}\n\n${m.text}` : m.text, { attachments: m.files, ...(m.fold === false ? { show: true } : { fold }) } as any);
+  if (t.session) await ctx.sessions.send(t.session, lead ? `${lead}\n\n${m.text}` : m.text, { attachments: m.files, ...foldOpts(fold) } as any);
   return t;
 }

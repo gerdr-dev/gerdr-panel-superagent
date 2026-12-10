@@ -5,7 +5,7 @@
 
 import { current, hhmm, policyText, state, updateState, type Done } from "./_letgo";
 import { toMain } from "./_main";
-import { L, setLang } from "./_i18n";
+import { L, T, setLang } from "./_i18n";
 
 /** → { policies (those in effect, in order), by (manual / time / none), until, text, manual, log so far } */
 export function status(input: unknown, ctx: Ctx) {
@@ -79,7 +79,7 @@ export async function tick(input: unknown, ctx: Ctx) {
     ],
     "brief",
     undefined,
-    "[面板] 策略换了，写简报",
+    T("superagent.fold.policyChanged"),
   );
   return { policy: now, was, briefed: log.length };
 }

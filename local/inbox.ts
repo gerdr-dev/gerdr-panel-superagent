@@ -9,7 +9,7 @@
 import { load } from "./_store";
 import { compact, evaluate, followUp, followWhy, onMine, record, routeOf, state } from "./_main";
 import { onAssignEvent } from "./assign";
-import { L, setLang } from "./_i18n";
+import { L, T, setLang } from "./_i18n";
 
 // Which events this person takes in is theirs: their trigger files live in user/triggers/ (Gerdr reads them beside the
 // panel's own triggers/, like triggers/mr.json)
@@ -206,12 +206,12 @@ export async function onEvent(input: { event: GerdrEvent; trigger?: string; allo
   }
   const allow = input.allow ?? [];
   if (allow.length && ![ev.actor, ev.who].some((w) => w && allow.includes(w))) {
-    const it = record(ctx, ev, { state: "filtered", reason: L("{who} 不在「只收这些人」里", "{who} isn't in \"only from these people\"", { who: ev.who || ev.actor || L("发送人不明", "Unknown sender") }) });
+    const it = record(ctx, ev, { state: "filtered", reason: T("superagent.reason.notInAllow", { who: ev.who || ev.actor || T("superagent.word.unknownSender") }) });
     return { item: it.id, filtered: true };
   }
   const deny = input.deny ?? [];
   if (deny.length && [ev.actor, ev.who].some((w) => w && deny.includes(w))) {
-    const it = record(ctx, ev, { state: "filtered", reason: L("{who} 在「不收这些人」里", "{who} is in \"not from these people\"", { who: ev.who || ev.actor || "" }) });
+    const it = record(ctx, ev, { state: "filtered", reason: T("superagent.reason.inDeny", { who: ev.who || ev.actor || "" }) });
     return { item: it.id, filtered: true };
   }
   const it = record(ctx, ev, { state: "pending", sentAt: Date.now() });
