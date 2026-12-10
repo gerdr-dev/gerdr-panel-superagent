@@ -12,7 +12,7 @@ import { L, setLang } from "./_i18n";
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
-type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait"; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; dispatch?: boolean };
+type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait"; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean };
 
 /**
  * The main session's decisions on a batch, in one call: { decisions: [{ item, decision?, title?, parts?, task?,
@@ -68,9 +68,20 @@ async function one(d: Decision, ctx: Ctx) {
       // promised for later. 2026-11-26, c898: a trace for t341 was judged ignore with "派的时候我一起带上" — the
       // secretary remembers nothing between turns, so it would never have been.
       const todo = t.status === "todo" && !t.session;
-      if (todo && !d.told && !d.prompt?.trim())
+      if (todo && !d.told && !d.edited && !d.prompt?.trim())
         throw new Error(
-          `${t.id} 还在待办，没派出去：并进时带上 "prompt"，把这条消息带来的材料整理进它的说明（整段新的说明，原来的要求和已有材料都留着，新材料放到对应的地方），用户派之前看的就是它`,
+          `${t.id} 还在待办，没派出去：并进时带上 "prompt"，把这条消息带来的材料整理进它的说明（整段新的说明，原来的要求和已有材料都留着，新材料放到对应的地方），用户派之前看的就是它；` +
+            `已经用 tasks.edit 把材料写进说明了，就写 "edited": true，不要再给 prompt`,
+        );
+      // prompt replaces the whole description. A pointer in its place ("见 tasks.edit 已更新") wiped out what the
+      // secretary had just written with tasks.edit, round after round (t574 / t585, 2026-12-10: the card read only that
+      // line). One far shorter than what's there drops the original request: refused before anything else happens.
+      const cur = String(t.request ?? t.prompt ?? "").trim();
+      const next = d.prompt?.trim() ?? "";
+      if (todo && next && cur.length > 80 && next.length < cur.length / 2)
+        throw new Error(
+          `"prompt" 会整段替换 ${t.id} 现在的说明（${cur.length} 字），你给的只有 ${next.length} 字，原来的要求会丢：` +
+            `要么给整段新的说明（原来的都留着），要么已经用 tasks.edit 改好了就写 "edited": true、不给 prompt`,
         );
       const linked =
         !!e.key &&
