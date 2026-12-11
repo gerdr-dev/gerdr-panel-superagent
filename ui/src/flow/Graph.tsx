@@ -1,4 +1,3 @@
-import { Settings as Gear } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { L } from "../lib/i18n";
 import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels";
@@ -68,6 +67,22 @@ const SRC_Y = 12; // the sources' row
 const HELP = { x: 11, r: 7 };
 const GEAR = { x: HELP.x + 2 * HELP.r + 3, r: 7 };
 const LEFT = GEAR.x + GEAR.r + 6;
+// The gear itself, filled: six teeth and a hole. Lucide's outlined one, eight teeth in lines under a pixel wide, blurred
+// into a blob at the picture's size, about 8 px in a narrow column (the person, 2026-12-11: "这个icon 糊成一坨了").
+// Drawn five ways at that size, the filled six-toothed one read as a gear and weighs what the "?" beside it does
+const GEAR_D = (() => {
+  const [cx, cy, R, r, hole, n] = [GEAR.x, SRC_Y, 4.7, 3.3, 1.45, 6];
+  const per = (2 * Math.PI) / n;
+  const tip = (0.42 * per) / 2; // half a tooth's top
+  const flank = (0.2 * per) / 2; // its side, out from the root
+  const at = (a: number, d: number) => `${(cx + d * Math.cos(a)).toFixed(2)},${(cy + d * Math.sin(a)).toFixed(2)}`;
+  const pts: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * per - Math.PI / 2;
+    pts.push(at(a - tip, R), at(a + tip, R), at(a + tip + flank, r), at(a + per - tip - flank, r));
+  }
+  return `M${pts.join(" L")} Z M${cx + hole},${cy} A${hole},${hole} 0 1 0 ${cx - hole},${cy} A${hole},${hole} 0 1 0 ${cx + hole},${cy} Z`;
+})();
 const MEET = 27; // where what came in meets, above her
 const TURN = 33; // where a line straight to a task turns toward its lane
 const CARD = { x: 116, y: 44, w: 128, h: 46 };
@@ -489,7 +504,7 @@ export default function Graph(props: {
       </g>
       <g data-hit="settings" className="cursor-pointer">
         <circle cx={GEAR.x} cy={SRC_Y} r={GEAR.r} fill={props.settingsOpen ? "var(--accent)" : "var(--card)"} stroke={props.settingsOpen ? "var(--muted-foreground)" : "var(--border)"} />
-        <Gear x={GEAR.x - 4.5} y={SRC_Y - 4.5} size={9} strokeWidth={2.2} color={props.settingsOpen ? "var(--foreground)" : "var(--muted-foreground)"} />
+        <path d={GEAR_D} fillRule="evenodd" fill={props.settingsOpen ? "var(--foreground)" : "var(--muted-foreground)"} />
       </g>
 
       {/* the secretary */}
