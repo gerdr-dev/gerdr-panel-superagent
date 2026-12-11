@@ -1188,8 +1188,8 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
 - **Lines that stay, not letters that move** (t836): the first version was a pixel sorting station with belts and
   pipes, where a message showed only while it rode a belt, and only if the part was open when it came in. Most of the
   time it showed the tasks' states, which the list beside it already shows (the person: "现在只能显示出现状……而不是
-  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". Every message of the last 8 hours
-  (`superagent.log`, `at`) is a line; lines of the same way merge, thicker for more, and fade with age; a message under 3
+  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". Every message of the last 8 hours (设置
+  sortingRoom.hours; `superagent.log`, `at`) is a line; lines of the same way merge, thicker for more, and fade with age; a message under 3
   minutes old has a dot flowing along its line. Hovering a line says who wrote what.
 - **A tree, our own** (t836): a honeycomb like the hive came first, and the person turned it down as a copy ("我们需要有
   自己的想法和创意 ui 布局"). Three layouts were drawn on the same sample: a metro map (a line per state, tasks as
@@ -1245,6 +1245,15 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   where that one stands. The brand ring stays what the list below is narrowed to: open and narrowed are two things.
   The "?" in the top-left corner says in six short lines what looking can't tell (the person: "在这里加一个问号，写一些简
   短的话吧"); a tap shows it too, as a phone has no hover. The whole account, for people, is docs/sorting-room.md.
+- **Its settings, from a gear beside the "?"** (t836): the person asked for one ("在问号旁边添加一个设置能力把，点击下拉
+  弹窗中可以进行一些常规的设置"). It opens a small dropdown with the values the picture had fixed: how far back it looks
+  (2 / 8 / 24 hours: lines, counts, which idle tasks a message went to, the replay), a branch's rows before "+N" (5 / 8
+  / 12), idle tasks folded or drawn too (the folding the person picked stays the default), the legend, the replay's
+  speed. They are a setting, `sortingRoom` (`lib/settings.ts`), not the device's: the secretary changes them with
+  `settings.set` too (docs/secretary-and-assistant.md), and every device draws the same picture. A value an agent set
+  that isn't one of the choices (12 hours) shows as one more, picked. With the hours a setting, the picture asks the
+  log for them (`superagent.log` `since`) instead of the last 60 messages, which on the lb board had reached back two
+  of the eight hours it said it drew.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
   once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's;
   the secretary keeps the first concept's look (side bun, red bow, navy vest). Drawn by hand at their real size: the
