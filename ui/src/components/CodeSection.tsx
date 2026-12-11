@@ -109,6 +109,7 @@ const secKey = `${project}:secretary`;
 // Gerdr's bot conversations (core BotChats, 2026-12-11); an older Gerdr lists none
 const NO_CHATS = { listed: [], recent: [], older: [], working: false };
 const BotChats: ((p: { bot: string; row?: (id: string) => Record<string, unknown> }) => any) | undefined = (core as any).BotChats;
+const BotGroups: ((p: { panel: string; exclude?: string[] }) => any) | undefined = (core as any).BotGroups;
 const useBotChats: (key: string) => { listed: any[]; recent: any[]; older: any[]; working: boolean } = (core as any).useBotChats ?? (() => NO_CHATS);
 const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = {
   main: null,
@@ -873,6 +874,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           <BotChats bot={secKey} row={(id: string) => ({ where: chatBadge(id), untitled: L("新的聊天", "New chat"), current: cur === id })} />
         </>
       )}
+
+      {/* This panel's other bots (Settings → Bots, placed in this panel), each a group as in every panel: core BotGroups,
+          the secretary left out (its row is above). Made in Settings, it showed nowhere (2026-12-11) */}
+      {BotGroups && <BotGroups panel={project} exclude={[secKey]} />}
 
       {/* 待办 first (the person, 2026-11-25): what hasn't been started is what to look at before what runs by itself */}
       <Drop to="todo" onMove={onMove}>
