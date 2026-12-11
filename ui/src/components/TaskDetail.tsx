@@ -1404,7 +1404,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
             />
             <div className="flex items-center gap-1 px-2 pb-2">
               {/* On a phone the chips keep their width (cut, "Auto" read "A") and the row scrolls sideways */}
-              <div className="flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&_*]:shrink-0">
+              <div className="flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden max-md:[&_*]:shrink-0">
                 <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
                 <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
               </div>
