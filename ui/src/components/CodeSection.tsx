@@ -372,8 +372,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // per empty workspace, and closing one only made Code put it back. Not listed at all, not even the one in front: it
   // is gone as soon as it's left (Code drops an unused new-conversation page), so its row was only the page on screen
   // shown a second time (the person, 2026-12-07: 这行都不显示).
-  // …and a conversation that isn't a task while it is the one in front, so the list still says where one is
-  const other = rows.filter((r) => (r.kind !== "session" && r.kind !== "new" && !r.owner) || (r.current && importable.includes(r)));
+  // …and a conversation that isn't a task while it is the one in front, so the list still says where one is.
+  // A page a block on this screen opened (an article from the 内容 block, its entry's page: Gerdr's inBlock) is that
+  // block's, which lists it and is its way back, so it isn't listed here a second time; once the block isn't on screen
+  // it is 其他 again (the person, 2026-12-11: 不进列表，跟着块走).
+  const other = rows.filter((r) => (r.kind !== "session" && r.kind !== "new" && !r.owner && !r.inBlock) || (r.current && importable.includes(r)));
   // 从 Code 导入: this project's workspaces (as repositories) and those conversations
   const [importing, setImporting] = useState(false);
   const wsDirs = [...new Map(codeRows.filter((r) => r.workspace.cwd).map((r) => [r.workspace.cwd!.replace(/\/+$/, ""), r.workspace.name])).entries()];
