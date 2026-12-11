@@ -465,9 +465,12 @@ worker 回那段对话里的人（任务从 Slack 私信、thread 来的），�
 - 「任务自己的对话」只算任务来的那段（`origin`）：它因为 `wait_for` 跟着的同事私信也按「别人」算，催一句直接发。
 - 同一天 t462 的 worker 在 `my_task` 里看不到任务来的那段对话，说「没有关联原始对话」。
 - **秘书也能发**（2026-12-11）：秘书问用户「自己回还是让我代回」，用户选了代回，`send_message` 却因为秘书不是任何任务的
-  worker 报错，用户只好自己去回。秘书没有任务，就没有草稿（`outbox` 挂在任务上）、也没有按仓库的策略：它只在用户让它回
-  （或策略让它替用户定）时发，直接发出，对话里一张「已发送」卡片，去向的日志里一行（`board.ts` `secSend`）。`to` 可以写
-  它收到的消息编号 cN。`decide` 的 ignore 带 `reply` 也能回，但用户看不到发了什么，所以说明里只教 `send_message`。
+  worker 报错，用户只好自己去回。现在秘书的对话也能用 `send_message` / `drop_reply`（`board.ts` `secSend`），规矩和 worker 一样：
+  回它收到的消息（`to` 写 cN）默认是「待发送」卡片，`delivery: "send"` 才直接发；找别人默认直接发。秘书没有任务，草稿存在
+  它自己的状态里（`superagent.json` 的 `outbox`，`local/_secout.ts`），卡片 ref 是 `sec~oN`，同一张 `task-outgoing` 卡片、
+  同一套 `outbox.send / skip`；用户发了或不发，用 `sessions.note` 告诉写它的那段秘书对话。待发送的草稿算在「秘书」那一行的
+  「等你」里（`secAsks` 的 `drafts`），分拣室的「待发送」也列出来。它只在用户让它回（或策略让它替用户定）时用。
+  `decide` 的 ignore 带 `reply` 也能回，但用户看不到发了什么，说明里只教 `send_message`。
 - **不替 worker 挑收件人**（同一天）：原来不写收件人就回任务来的那条。一个任务可能连着两个人的对话（合成了一个任务），
   程序挑的不一定对，用户原话「不应该由我们程序来判断，而是 AI 可以自己判断」。现在 `to` 必填，去掉了 `event`；
   `my_task.conversations` 列出任务的每段对话（`threads` 是 task，`wait_for` 等着的是 waiting），各带最后一条能回的消息的 id 当 `to`。

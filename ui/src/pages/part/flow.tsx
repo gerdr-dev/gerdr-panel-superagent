@@ -34,6 +34,8 @@ type LogItem = {
   via?: { task: string; why: "thread" | "wait" }[];
   event: { source: string; who?: string; actor?: string; text?: string; title?: string };
 };
+/** A draft the secretary holds for the person (local/_secout.ts): ref "sec~o1" is its card's. */
+type SecDraft = { ref: string; where: string; text: string; session?: string };
 type SecOpen = { id: string; title: string; session?: string; kind?: "choice" | "value" | "none"; steps?: string; options?: string[]; multi?: boolean; label?: string };
 type Draft = { t: Task; o: NonNullable<Task["outbox"]>[number] };
 
@@ -135,11 +137,11 @@ export default function FlowPart() {
   const windowMs = room.hours * 3600_000;
   // Every message of those hours: asked by time, not a count. The last 60 reached back two hours of the eight on a
   // busy board (2026-12-11), and the picture said eight
-  const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; project?: string; busy: boolean; main?: string } | null>(null);
+  const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; secDrafts: SecDraft[]; project?: string; busy: boolean; main?: string } | null>(null);
   useRefresh(
     () =>
-      run<{ items: LogItem[]; main?: { id?: string; status: string } | null; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { since: Date.now() - windowMs }).then(
-        (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], project: r.asks?.project, busy: r.main?.status === "running", main: r.main?.id }),
+      run<{ items: LogItem[]; main?: { id?: string; status: string } | null; asks?: { open: SecOpen[]; drafts?: SecDraft[]; project?: string } }>("superagent.log", { since: Date.now() - windowMs }).then(
+        (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], secDrafts: r.asks?.drafts ?? [], project: r.asks?.project, busy: r.main?.status === "running", main: r.main?.id }),
         () => {},
       ),
     [usePanelChange("user/data/superagent.json"), windowMs],
@@ -383,6 +385,7 @@ export default function FlowPart() {
   const shownOthers = only === "sec" ? [] : only ? others.filter((t) => t.id === only) : others;
   const shownSec = !only || only === "sec" ? (log?.sec ?? []) : [];
   const shownDrafts = mine(drafts);
+  const shownSecDrafts = !only || only === "sec" ? (log?.secDrafts ?? []) : [];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -454,7 +457,7 @@ export default function FlowPart() {
         {(
           [
             ["you", L("等你", "Needs you"), youCount, "text-warn"],
-            ["out", L("待发送", "To send"), drafts.length, "text-bad"],
+            ["out", L("待发送", "To send"), drafts.length + (log?.secDrafts.length ?? 0), "text-bad"],
           ] as const
         ).map(([k, label, n, tone]) => (
           <button key={k} className={clsx("rounded-full px-2 py-0.5", tab === k ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")} onClick={() => setTab(k)}>
@@ -501,7 +504,12 @@ export default function FlowPart() {
                 {(_, corner) => <TaskOutgoing card={{ type: "task-outgoing", ref: `${d.t.id}~${d.o.id}`, project: board, task: d.t.id, where: d.o.where, text: d.o.text } as unknown as Card} session={d.t.session ?? ""} corner={corner} />}
               </Entry>
             ))}
-            {!shownDrafts.length && <Empty text={L("没有等你发的消息", "No messages to send")} />}
+            {shownSecDrafts.map((d) => (
+              <Entry key={d.ref} session={d.session ?? log?.main}>
+                {(_, corner) => <TaskOutgoing card={{ type: "task-outgoing", ref: d.ref, project: board, where: d.where, text: d.text } as unknown as Card} session={d.session ?? log?.main ?? ""} corner={corner} />}
+              </Entry>
+            ))}
+            {!shownDrafts.length && !shownSecDrafts.length && <Empty text={L("没有等你发的消息", "No messages to send")} />}
           </>
         )}
       </div>

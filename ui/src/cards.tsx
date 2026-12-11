@@ -630,7 +630,9 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
       : sent
         ? L("已发送给", "Sent to")
         : st!.state === "withdrawn"
-          ? L("worker 撤回了", "The worker withdrew it")
+          ? String(c.ref).startsWith("sec~")
+            ? L("秘书撤回了", "The secretary withdrew it")
+            : L("worker 撤回了", "The worker withdrew it")
           : L("没发", "Not sent");
   return (
     <div className={`my-1.5 space-y-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${edge}`}>

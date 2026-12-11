@@ -105,6 +105,8 @@ type Main = { id: string; status: string; waiting?: string } | null;
 type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
 /** What the functions last answered, for the next mount to start from. */
 type SecOpen = { id: string; title: string; session?: string };
+/** A draft the secretary holds for the person (local/_secout.ts): ref "sec~o1" is its card's. */
+type SecDraft = { ref: string; where: string; text: string; session?: string };
 // The secretary as a bot: its intake's key (intakes/secretary.json), its chats' bot tag
 const secKey = `${project}:secretary`;
 // Gerdr's bot row and conversations (core BotGroup / useBotChats, 2026-12-11); an older Gerdr draws none
@@ -166,11 +168,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Which session is the secretary only changes with the log (pushed); its status is followed live below
   useRefresh(
     () =>
-      run<{ main: Main; asks?: { open: SecOpen[] } }>("superagent.log", { limit: 1 }).then(
+      run<{ main: Main; asks?: { open: SecOpen[]; drafts?: SecDraft[] } }>("superagent.log", { limit: 1 }).then(
         (r) => {
           last.main = r.main;
-          last.asks = r.asks?.open?.length ?? 0;
-          last.secOpen = r.asks?.open ?? [];
+          // Its drafts to people wait on the person too: listed with its questions, the id being the card's ref
+          last.secOpen = [...(r.asks?.open ?? []), ...(r.asks?.drafts ?? []).map((d) => ({ id: d.ref, title: L("待发送：回给 {w}", "To send: reply to {w}", { w: d.where }), session: d.session }))];
+          last.asks = last.secOpen.length;
           setMain(last.main);
           setAsks(last.asks);
           setSecOpen(last.secOpen);
@@ -401,9 +404,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         if (a.handBack.kind === "questions" && qs.length) ids.push(...qs.map((q) => `${a.id}#${q.id}`));
         else ids.push(a.id);
       }
-    ids.push(...sec.map((a) => a.id));
+    ids.push(...sec.filter((a) => !a.id.includes("~")).map((a) => a.id));
     try {
       for (const id of ids) await act("ignore", { id });
+      for (const a of sec) if (a.id.includes("~")) await run("outbox.skip", { ref: a.id });
       for (const t of ts) for (const o of heldOut(t)) await run("outbox.skip", { ref: `${t.id}~${o.id}` });
     } catch (e: any) {
       toast?.error?.(String(e?.message ?? e));

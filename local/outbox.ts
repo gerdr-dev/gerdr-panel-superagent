@@ -7,6 +7,7 @@
 import { find, load, note, noticeAgent, update, type Outgoing, type Task } from "./_store";
 import { outgoingState } from "./_cardstate";
 import { L, T, setLang } from "./_i18n";
+import { SEC, secDrafts, secSettle, tellSecretary } from "./_secout";
 
 function split(ref: string): [string, string] {
   const [task, id] = String(ref ?? "").split("~");
@@ -22,6 +23,7 @@ function done(state: string) {
 export function status(input: { ref: string }, ctx: Ctx) {
   setLang(ctx);
   const [task, id] = split(input?.ref);
+  if (task === SEC) return outgoingState(secDrafts(ctx).find((x) => x.id === id));
   const t = load(ctx).store.tasks.find((x) => x.id === task);
   return outgoingState(t?.outbox?.find((x) => x.id === id));
 }
@@ -33,6 +35,7 @@ export function status(input: { ref: string }, ctx: Ctx) {
 export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   setLang(ctx);
   const [task, id] = split(input?.ref);
+  if (task === SEC) return sendSec(id, input, ctx);
   const t = find(load(ctx).store, task);
   const o = t.outbox?.find((x) => x.id === id);
   if (!o) throw new Error(L("{r} 不在了", "{r} is gone", { r: input.ref }));
@@ -54,10 +57,30 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   return { ref: input.ref, state: r.o.state };
 }
 
+/** The user sends one of the secretary's drafts (_secout.ts): the same as a worker's, kept in its own state. */
+function sendSec(id: string, input: { ref: string; text?: string }, ctx: Ctx) {
+  const o = secDrafts(ctx).find((x) => x.id === id);
+  if (!o) throw new Error(L("{r} 不在了", "{r} is gone", { r: input.ref }));
+  if (o.state !== "pending") throw new Error(done(o.state));
+  const text = (input.text ?? o.text).trim();
+  if (!text) throw new Error(L("内容是空的", "It's empty"));
+  const ev = (ctx as any).events;
+  if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
+  ev.reply(o.to as any, text);
+  const y = secSettle(ctx, id, { state: "sent", ...(text !== o.text ? { text, edited: true } : {}) }, done);
+  tellSecretary(ctx, y);
+  return { ref: input.ref, state: y.state };
+}
+
 /** The user lets it go: { ref }. Nothing is sent; the worker hears it with its next message. */
 export function skip(input: { ref: string }, ctx: Ctx) {
   setLang(ctx);
   const [task, id] = split(input?.ref);
+  if (task === SEC) {
+    const o = secSettle(ctx, id, { state: "skipped" }, done);
+    tellSecretary(ctx, o);
+    return { ref: input.ref, state: o.state };
+  }
   const r = update(ctx, (s) => {
     const x = find(s, task);
     const y = x.outbox?.find((z) => z.id === id);

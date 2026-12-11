@@ -10,6 +10,7 @@ import { eventCard } from "./_cards";
 import { conversationKeys, open } from "./_waits";
 import { secAsk, secCancel } from "./_secask";
 import { isChat } from "./_chats";
+import { SEC, secDrafts, secHold, secWithdraw } from "./_secout";
 import { GENERAL, MEMORY, nameOf } from "./_memory";
 import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
@@ -93,7 +94,7 @@ export const tools = {
       "To one of the task's own conversations: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable 发送 / 不发 card before the user and you carry on without waiting. " +
       "To anyone else: sent at once and shown in the task as a sent message (delivery review to have the user look first; a policy's always-review recipients still get a card). To wait for their answer, wait_for a message item on the same conversation. " +
       "Not for a task someone asked of the user through another panel (my_task shows requestedBy): that's reply_requester. " +
-      "The secretary (no task) uses it too, only when the user told it to write (or a Let it go policy let it decide for them): sent at once, no draft; to answer a message it was given, to is its cN.",
+      "The secretary (no task) uses it too, only when the user told it to write (or a Let it go policy let it decide for them): to answer a message it was given, to is its cN, and it is a draft card unless delivery send; anyone else is sent at once.",
     input: {
       type: "object",
       properties: {
@@ -669,18 +670,18 @@ export async function send_message(
 }
 
 /**
- * The secretary's send_message: it has no task, so no drafts held for the user and no policy by repository. It writes
- * when the user told it to (or a Let it go policy let it decide for them): sent at once, a 已发送 card in its chat, a
- * line in its log. `to` is a message it was given (cN, or the event's id: answered in that message's own thread) or
- * anyone else, written as for a worker.
+ * The secretary's send_message: it has no task, so its drafts are kept in its own state (_secout.ts) and no policy by
+ * repository applies. As a worker's: answering a message it was given (`to` its cN, or the event's id: in that
+ * message's own thread) is a draft card the user edits and sends, unless delivery send (the user told it to send these
+ * words); anyone else is sent at once with a 已发送 card, unless delivery review. Either way only when the user told it
+ * to write, or a Let it go policy let it decide for them.
  */
 function secSend(input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review" }, ctx: Ctx) {
   const text = input?.text?.trim();
   if (!text) throw new Error("text 不能为空");
   const want = input?.to?.trim();
   if (!want) throw new Error("to 要写发给谁：回外面来的一条消息写它的编号（c12），找别人写私信 id、成员 id 或链接");
-  if (input.delivery === "review" || input.replaces)
-    throw new Error("秘书发的不出待发送卡片、没有草稿：措辞要用户先看，就 ask_human 把要发的话给他看，他同意了再发");
+  if (input.delivery !== undefined && input.delivery !== "send" && input.delivery !== "review") throw new Error("delivery 必须是 send 或 review");
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
   const items = mainState(ctx).items;
@@ -690,14 +691,27 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
     ? { ...it.event, where: placeOf({ ...it.event, who: input.name?.trim() || it.event.who } as any) }
     : outsideTarget(ctx, undefined, want, input.name?.trim(), input.via?.trim());
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
-  ev.reply(msg, text);
-  logDone(ctx, { kind: "sent", text: `${to.where}：${text}` });
+  const replaced = input.replaces?.trim().replace(/^.*~/, "");
+  if (replaced) secWithdraw(ctx, replaced, T("superagent.reason.replacedByNewer"));
   const open = it && (it.state === "pending" || it.state === "waiting" || it.state === "unavailable");
+  const settle = open ? `${it!.id} 还没定：回完了没别的事就 superagent.decide 把它 ignore（reason 写已代回），要做的照常 accept / attach。` : "";
+  const send = it ? input.delivery === "send" : input.delivery !== "review";
+  if (send) {
+    ev.reply(msg, text);
+    logDone(ctx, { kind: "sent", text: `${to.where}：${text}` });
+    return {
+      note: `已发给 ${to.where}。不用在回复里再贴一遍，卡片上有。` + settle,
+      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: to.where }) }),
+    };
+  }
+  const o = secHold(ctx, text, msg, to.where, ctx.caller.session);
+  const others = secDrafts(ctx).filter((x) => x.state === "pending" && x.id !== o.id && x.to.source === msg.source && (x.to.key ?? "") === (msg.key ?? ""));
   return {
     note:
-      `已发给 ${to.where}。不用在回复里再贴一遍，卡片上有。` +
-      (open ? `${it!.id} 还没定：回完了没别的事就 superagent.decide 把它 ignore（reason 写已代回），要做的照常 accept / attach。` : ""),
-    gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: to.where }) }),
+      "交给用户过目了：他在卡片上改、决定发不发，结果会在你下一条消息里告诉你。不用等、不用问；这段话也不用在回复里再写一遍。" +
+      settle +
+      (others.length ? `\n同一段对话里你还有没发的草稿：\n${draftLines(others)}\n被这条取代或已经过时的，现在就 drop_reply 撤掉。` : ""),
+    gerdrCard: { type: "task-outgoing", ref: `${SEC}~${o.id}`, project: ctx.workspace.project, where: to.where, text },
   };
 }
 
@@ -761,11 +775,15 @@ function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, 
 /** The worker takes back a draft of its own still waiting for the user (_outbox.ts withdraw). */
 export function drop_reply(input: { id: string; reason: string }, ctx: Ctx) {
   setLang(ctx);
-  const t = mine(load(ctx).store, ctx);
   const id = input?.id?.trim().replace(/^.*~/, "");
   const reason = input?.reason?.trim();
   if (!id) throw new Error("id 不能为空（草稿的编号，比如 o1）");
   if (!reason) throw new Error("reason 不能为空");
+  if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) {
+    const o = secWithdraw(ctx, id, reason);
+    return `撤回了要发给 ${o.where} 的草稿 ${id}。`;
+  }
+  const t = mine(load(ctx).store, ctx);
   const o = withdraw(ctx, t.id, id, reason);
   return `撤回了要发给 ${o.where} 的草稿 ${id}。`;
 }

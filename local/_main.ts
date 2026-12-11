@@ -22,7 +22,7 @@ import { allAgents } from "./_agents";
 import { compactCommand } from "./_compact";
 import { textOf } from "./playbooks";
 import { DATA } from "./_user";
-import { activity, draftOf, find, ignoredText, load as loadTasks, note, update as updateTasks, type Task } from "./_store";
+import { activity, draftOf, find, ignoredText, load as loadTasks, note, update as updateTasks, type Outgoing, type Task } from "./_store";
 import { cutLine, wake } from "./_wake";
 import { waitingOn } from "./_waits";
 import { draftLines, pendingFor } from "./_outbox";
@@ -147,6 +147,8 @@ type State = {
   /** What the secretary asked the user with ask_human (_secask.ts): s1, s2…, open, answered and closed. */
   asks?: SecAsk[];
   nextAsk?: number;
+  /** The secretary's drafts to people, waiting for the user to send or not (_secout.ts), and settled ones a while. */
+  outbox?: (Outgoing & { session?: string })[];
 };
 
 /**

@@ -146,7 +146,9 @@ export function secAsks(ctx: Ctx) {
     const { title, ...st } = secAskState(a) as { title?: string };
     cards[`step:${a.id}`] = st;
   }
-  return { project: ctx.workspace.project, open: all.filter((a) => a.status === "open").map((a) => ({ id: a.id, title: a.title, kind: a.kind, at: a.at, session: a.session, steps: a.steps, options: a.options, multi: a.multi, label: a.label })), cards };
+  // Its drafts to people (_secout.ts): the card reads their states through outbox.status, the 秘书 row counts them
+  const drafts = (state(ctx).outbox ?? []).filter((o) => o.state === "pending").map((o) => ({ ref: `sec~${o.id}`, where: o.where, text: o.text, at: o.at, session: o.session }));
+  return { project: ctx.workspace.project, open: all.filter((a) => a.status === "open").map((a) => ({ id: a.id, title: a.title, kind: a.kind, at: a.at, session: a.session, steps: a.steps, options: a.options, multi: a.multi, label: a.label })), drafts, cards };
 }
 
 /** The user answered on the card: { id, value }. Goes to the secretary as a message of its own, shown whole. */
