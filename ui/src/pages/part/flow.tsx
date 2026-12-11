@@ -1,8 +1,8 @@
-import { DefaultCard, type CardProps } from "@gerdr/core";
+import type { CardProps } from "@gerdr/core";
 import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
+import { CornerCard, TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
 import Graph, { WINDOW, type Doing, type Hit, type Msg, type Status, type Worker } from "../../flow/Graph";
 import { ago, MessageCard, ReplayBar, STEP_MS, type Said } from "../../flow/Replay";
 import { run } from "../../lib/gerdr";
@@ -383,17 +383,23 @@ export default function FlowPart() {
           <>
             {shownSec.map((s) => (
               <Entry key={s.id} session={s.session} body={s.steps}>
-                {(body) => <TaskStep card={secCard(s, board, body)} session={s.session ?? ""} />}
+                {(body, corner) => <TaskStep card={secCard(s, board, body)} session={s.session ?? ""} corner={corner} />}
               </Entry>
             ))}
             {shownAsks.map(({ t, a }) => (
               <Entry key={a.id} session={t.session} body={a.questions ? undefined : a.steps}>
-                {(body) => (a.questions ? <TaskSteps card={questionsCard(a, board, kickerOf(t))} session={t.session ?? ""} /> : <TaskStep card={askCard(a, board, kickerOf(t), body)} session={t.session ?? ""} />)}
+                {(body, corner) =>
+                  a.questions ? (
+                    <TaskSteps card={questionsCard(a, board, kickerOf(t))} session={t.session ?? ""} corner={corner} />
+                  ) : (
+                    <TaskStep card={askCard(a, board, kickerOf(t), body)} session={t.session ?? ""} corner={corner} />
+                  )
+                }
               </Entry>
             ))}
             {shownOthers.map((t) => (
               <Entry key={t.id} session={t.session}>
-                {() => <DefaultCard card={{ type: "flow-other", kicker: kickerOf(t), title: t.live?.waiting || t.stopWhy || L("等你接着说", "Waiting for your next message"), tone: "warn" }} />}
+                {(_, corner) => <CornerCard card={{ type: "flow-other", kicker: kickerOf(t), title: t.live?.waiting || t.stopWhy || L("等你接着说", "Waiting for your next message"), tone: "warn" }} corner={corner} />}
               </Entry>
             ))}
             {!shownSec.length && !shownAsks.length && !shownOthers.length && <Empty text={L("没有等你定的事", "Nothing waits on you")} />}
@@ -402,7 +408,7 @@ export default function FlowPart() {
           <>
             {shownDrafts.map((d) => (
               <Entry key={`${d.t.id}~${d.o.id}`} session={d.t.session}>
-                {() => <TaskOutgoing card={{ type: "task-outgoing", ref: `${d.t.id}~${d.o.id}`, project: board, task: d.t.id, where: d.o.where, text: d.o.text } as unknown as Card} session={d.t.session ?? ""} />}
+                {(_, corner) => <TaskOutgoing card={{ type: "task-outgoing", ref: `${d.t.id}~${d.o.id}`, project: board, task: d.t.id, where: d.o.where, text: d.o.text } as unknown as Card} session={d.t.session ?? ""} corner={corner} />}
               </Entry>
             ))}
             {!shownDrafts.length && <Empty text={L("没有等你发的消息", "No messages to send")} />}
@@ -423,19 +429,21 @@ function Empty({ text }: { text: string }) {
  * instead of 等你, which the tab already says. A long explanation shows its first paragraph until 展开说明: in a side
  * column a whole one pushed the options a screen down. The person (2026-12-11) found hand-made cards, and then a row
  * of ours over the real card, out of place.
+ * The ↗ goes to the card as its `corner`, into the kicker's line: laid over the card, it and the ✕ sat on the words of
+ * a long task title (the person, 2026-12-11: "这个按钮有点问题，重叠看不清").
  */
-function Entry({ session, body, children }: { session?: string; body?: string; children: (body?: string) => React.ReactNode }) {
+function Entry({ session, body, children }: { session?: string; body?: string; children: (body: string | undefined, corner: React.ReactNode) => React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const short = brief(body);
   const cut = !!body && short !== body.trim();
+  const go = session && (
+    <button className="flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground" title={L("打开对话", "Open the conversation")} onClick={() => showInCode(session)}>
+      <ArrowUpRight className="size-3.5" />
+    </button>
+  );
   return (
-    <div className="relative">
-      {children(open || !cut ? body : short)}
-      {session && (
-        <button className="absolute top-1 right-9 flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground" title={L("打开对话", "Open the conversation")} onClick={() => showInCode(session)}>
-          <ArrowUpRight className="size-3.5" />
-        </button>
-      )}
+    <div>
+      {children(open || !cut ? body : short, go)}
       {cut && (
         <button className="px-2.5 pt-0.5 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
           {open ? L("收起说明", "Less") : L("展开说明", "Show all")}

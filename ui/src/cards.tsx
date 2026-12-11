@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { X, Activity, Gavel, AlarmClock, BookmarkPlus, Bot, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
-import { DefaultCard, registerCard, usePanelChange, type CardProps } from "@gerdr/core";
+import * as core from "@gerdr/core";
+import { DefaultCard, registerCard, usePanelChange, type CardDone, type CardProps } from "@gerdr/core";
 import { run } from "./lib/gerdr";
 import { jumpInCode } from "./lib/view";
 import { boardFresh, cardState, onCardStates } from "./lib/cardstates";
@@ -152,13 +153,28 @@ function useUndoMs(board: string | undefined): number | undefined {
   return ms;
 }
 
+// DefaultCard draws a card type's buttons in its kicker's line (`corner`) in a Gerdr from 2026-12-11. An older one has
+// no such place: there they're laid over the card's corner, as they were, and a long kicker runs under them
+const CORNER = !!(core as { cardCorner?: boolean }).cardCorner;
+
+/** DefaultCard with buttons at the end of its kicker's line: a question's ✕, the sorting room list's ↗. */
+export function CornerCard({ corner, ...props }: { card: CardProps["card"]; done?: CardDone; undoMs?: number; corner?: ReactNode }) {
+  if (CORNER || !corner) return <DefaultCard {...props} corner={corner} />;
+  return (
+    <div className="relative">
+      <DefaultCard {...props} />
+      <span className="absolute top-5 right-2.5 flex items-center">{corner}</span>
+    </div>
+  );
+}
+
 /**
  * A step or decision the worker asked the user for (ask_human; an ask on its task, ref a5 or a5#2 — a human task's old
  * id, t206, on cards drawn before 2026-11-19): the built-in card while it waits, so it can be answered right there;
  * once it's done or taken back, the same card settled (green with the answer, or grey), keeping its height. Its state
  * comes from the board's list, else it asks every 30s while on screen.
  */
-export function TaskStep({ card, session }: CardProps) {
+export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of the list it is shown in (↗), before its ✕ */ corner?: ReactNode }) {
   const id = String(card.ref ?? "");
   // Which board it belongs to: one person can have this panel in several projects, each with its own a4. Not the page's
   // project — this runs in Gerdr's own page. Older cards only carried it in their answer button (choose.project);
@@ -193,7 +209,7 @@ export function TaskStep({ card, session }: CardProps) {
     return (
       <div>
         {/* Its own ref: the first answer's pick (sent) is kept under the card's ref, and would show here as already made */}
-        <DefaultCard card={{ ...card, ref: `${id}:change:${changing}`, kicker: L("改答案 · {id} · 现在是「{now}」", "Change answer · {id} · now \"{now}\"", { id, now: changing }), choose }} undoMs={undoMs} />
+        <CornerCard card={{ ...card, ref: `${id}:change:${changing}`, kicker: L("改答案 · {id} · 现在是「{now}」", "Change answer · {id} · now \"{now}\"", { id, now: changing }), choose }} undoMs={undoMs} corner={corner} />
         <button className="mb-1.5 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setChanging(false)}>
           {L("不改了", "Never mind")}
         </button>
@@ -205,9 +221,10 @@ export function TaskStep({ card, session }: CardProps) {
     // The whole card, settled: the answer picked and green, or grey when taken back — never a one-line record instead,
     // whose change of height moved the chat being read (2026-11-19)
     return (
-      <DefaultCard
+      <CornerCard
         card={card}
         undoMs={undoMs}
+        corner={corner}
         done={{
           value: done ? st.handedBack : undefined,
           dropped: !done,
@@ -228,11 +245,18 @@ export function TaskStep({ card, session }: CardProps) {
   // yet too: it was shown only once the status said "todo", and a card whose first ask failed or came back "missing"
   // (asked a moment too early) waited 30 s or more without one — "the ✕ is often missing until I reload" (t150,
   // 2026-11-27). An ✕ on a card already settled elsewhere just brings its real state (the ignore fails, it asks again).
+  // In the kicker's line (DefaultCard corner), not laid over the card: over it, it sat on a kicker longer than 等你
   return (
-    <div className="relative">
-      <DefaultCard card={card} undoMs={undoMs} />
-      {board && id && (!st || st.status === "todo" || st.status === "missing") && <IgnoreButton id={id} board={board} onDone={refresh} />}
-    </div>
+    <CornerCard
+      card={card}
+      undoMs={undoMs}
+      corner={
+        <>
+          {corner}
+          {board && id && (!st || st.status === "todo" || st.status === "missing") && <IgnoreButton id={id} board={board} onDone={refresh} />}
+        </>
+      }
+    />
   );
 }
 
@@ -267,7 +291,7 @@ function IgnoreButton({ id, board, onDone }: { id: string; board: string; onDone
         // Failed (most often: it was settled meanwhile): its real state, which draws the card settled
         run("tasks.ignore", { id }, { project: board }).then(onDone, () => (setBusy(false), void onDone()));
       }}
-      className="absolute top-5 right-2.5 flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-40"
+      className="flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-40"
     >
       <X className="size-3.5" />
     </button>
@@ -280,12 +304,12 @@ registerCard("task-step", TaskStep);
  * Several questions asked in one ask_human (a `questions` array): a tool result carries one card, so this one holds a
  * task-step card per question, each answered, settled and ignored on its own as if asked one by one.
  */
-export function TaskSteps({ card, session }: CardProps) {
+export function TaskSteps({ card, session, corner }: CardProps & { /** On the first question's card */ corner?: ReactNode }) {
   const steps = ((card as { steps?: unknown }).steps ?? []) as CardProps["card"][];
   return (
     <div className="flex flex-col">
       {steps.map((c, i) => (
-        <TaskStep key={String(c.ref ?? i)} card={c} session={session} />
+        <TaskStep key={String(c.ref ?? i)} card={c} session={session} corner={i ? undefined : corner} />
       ))}
     </div>
   );
@@ -546,7 +570,7 @@ type Out = { state: "pending" | "sent" | "skipped" | "withdrawn" | "missing"; te
  * the same card, read-only, coloured by how it ended. Asked again every 30s while on screen, since the board's card
  * can answer it too.
  */
-export function TaskOutgoing({ card }: CardProps) {
+export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the list it is shown in (↗), at its heading's end */ corner?: ReactNode }) {
   const c = card as { ref?: string; project?: string; task?: string; where?: string; text?: string };
   const [st, get] = useCardStatus<Out>(
     c.project,
@@ -613,7 +637,8 @@ export function TaskOutgoing({ card }: CardProps) {
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         {!over ? <MessageSquare className="size-3.5 shrink-0 text-warn" /> : sent ? <Send className="size-3.5 shrink-0 text-ok" /> : <Undo2 className="size-3.5 shrink-0" />}
         {/* Once it ended, only whom it was for: how it ended is the last row's (sent and when, not sent, why) */}
-        <span className="min-w-0 truncate">{!over ? `${head} · ${L("回给 {where}", "reply to {where}", { where })}${c.task ? ` · ${c.task}` : ""}` : st!.state === "missing" ? head : L("发给 {where}", "To {where}", { where })}</span>
+        <span className="min-w-0 flex-1 truncate">{!over ? `${head} · ${L("回给 {where}", "reply to {where}", { where })}${c.task ? ` · ${c.task}` : ""}` : st!.state === "missing" ? head : L("发给 {where}", "To {where}", { where })}</span>
+        {corner && <span className="-my-1 -mr-1 flex shrink-0 items-center">{corner}</span>}
       </div>
       {!over ? (
         <textarea
