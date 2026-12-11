@@ -181,10 +181,13 @@
 /* The sorting room's list (pages/part/flow.tsx): the chat's own cards, tighter for a side column, and without the
    yellow left edge — everything there waits on the person, so the edge said nothing (2026-12-11). The classes are
    the built-in card's (@gerdr/chat ChoiceCard: my-1.5 p-4 border-l-2; the ✕ of cards.tsx IgnoreButton: top-5);
-   its text is in em, so the font size here sizes it all. */
+   its text is in em, so the font size here sizes it all. Ours (cards.tsx) draw the words of a message at the chat's
+   own size, --gerdr-font: a draft to send, a reply sent. Here that size is the list's, as the built-in card's 1em
+   body is: at the chat's 14px+ beside the 12px heading and buttons, a draft looked too big (the user, 2026-12-11). */
 .flow-cards {
   font-size: 12.5px;
   line-height: 1.5;
+  --gerdr-font: 12.5px;
 }
 .flow-cards .border-l-2 {
   border-left-width: 1px;
