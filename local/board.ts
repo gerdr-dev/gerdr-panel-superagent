@@ -92,7 +92,8 @@ export const tools = {
       "Write to someone as the user, in a chat (Slack, a Meegle work item…): the people in the conversations your task came from or follows, or anyone else (a colleague asked for a review, an approval, how something stands). to is always required: nothing is picked for you. A task may hold several conversations (two people's messages made one task): my_task's conversations lists them, each with the `to` that answers there, and each message passed to you comes with its id — decide yourself who each message is for. This is the only way to send a message as the user: never with another command-line tool or an API, so the user sees in the task what went out. " +
       "To one of the task's own conversations: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable 发送 / 不发 card before the user and you carry on without waiting. " +
       "To anyone else: sent at once and shown in the task as a sent message (delivery review to have the user look first; a policy's always-review recipients still get a card). To wait for their answer, wait_for a message item on the same conversation. " +
-      "Not for a task someone asked of the user through another panel (my_task shows requestedBy): that's reply_requester.",
+      "Not for a task someone asked of the user through another panel (my_task shows requestedBy): that's reply_requester. " +
+      "The secretary (no task) uses it too, only when the user told it to write (or a Let it go policy let it decide for them): sent at once, no draft; to answer a message it was given, to is its cN.",
     input: {
       type: "object",
       properties: {
@@ -603,6 +604,9 @@ export async function send_message(
   ctx: Ctx,
 ) {
   setLang(ctx);
+  // The secretary has no task: it writes for the user when they tell it to (2026-12-11: "让秘书代回" picked on its card,
+  // and send_message refused it as no task's worker, so the user had to answer Shawn themselves)
+  if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secSend(input, ctx);
   const t = mine(load(ctx).store, ctx);
   const text = input?.text?.trim();
   if (!text) throw new Error("text 不能为空");
@@ -665,19 +669,52 @@ export async function send_message(
 }
 
 /**
+ * The secretary's send_message: it has no task, so no drafts held for the user and no policy by repository. It writes
+ * when the user told it to (or a Let it go policy let it decide for them): sent at once, a 已发送 card in its chat, a
+ * line in its log. `to` is a message it was given (cN, or the event's id: answered in that message's own thread) or
+ * anyone else, written as for a worker.
+ */
+function secSend(input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review" }, ctx: Ctx) {
+  const text = input?.text?.trim();
+  if (!text) throw new Error("text 不能为空");
+  const want = input?.to?.trim();
+  if (!want) throw new Error("to 要写发给谁：回外面来的一条消息写它的编号（c12），找别人写私信 id、成员 id 或链接");
+  if (input.delivery === "review" || input.replaces)
+    throw new Error("秘书发的不出待发送卡片、没有草稿：措辞要用户先看，就 ask_human 把要发的话给他看，他同意了再发");
+  const ev = (ctx as any).events;
+  if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
+  const items = mainState(ctx).items;
+  const it = items.find((x) => x.id === want) ?? items.filter((x) => x.event.id === want).pop();
+  if (it && !it.event.reply) throw new Error(`消息 ${want} 没有可以回的地方`);
+  const to = it
+    ? { ...it.event, where: placeOf({ ...it.event, who: input.name?.trim() || it.event.who } as any) }
+    : outsideTarget(ctx, undefined, want, input.name?.trim(), input.via?.trim());
+  const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
+  ev.reply(msg, text);
+  logDone(ctx, { kind: "sent", text: `${to.where}：${text}` });
+  const open = it && (it.state === "pending" || it.state === "waiting" || it.state === "unavailable");
+  return {
+    note:
+      `已发给 ${to.where}。不用在回复里再贴一遍，卡片上有。` +
+      (open ? `${it!.id} 还没定：回完了没别的事就 superagent.decide 把它 ignore（reason 写已代回），要做的照常 accept / attach。` : ""),
+    gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: to.where }) }),
+  };
+}
+
+/**
  * Where send_message's `to` goes. A conversation that wrote in lately answers through that message's own reply address
  * (the add-on knows its channels and threads). One nobody wrote in from yet (a colleague written to first) goes to the
  * add-on that sends, with `to` as written: the add-on reads it (slack-me: a link, event id, channel / DM / member id).
  * Which add-on: the one whose messages came with a reply address lately, `via` when there are several. The panel
  * never names a source itself (docs/dev/EVENTS.md in gerdr, "without naming them").
  */
-function outsideTarget(ctx: Ctx, t: Task, c: string, name?: string, via?: string) {
+function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, via?: string) {
   const since = Date.now() - 30 * 86_400_000;
   const keys = conversationKeys(ctx, c, since);
   const found = (e: GerdrEvent) => {
     const ce = compact(e);
     const where = placeOf({ ...ce, who: name || ce.who });
-    const followed = threadsOf(t).some((x) => x.source === e.source && x.key === e.key);
+    const followed = !!t && threadsOf(t).some((x) => x.source === e.source && x.key === e.key);
     return { id: e.id, source: e.source, kind: e.kind, key: e.key, actor: e.actor, title: e.title, url: e.url, reply: e.reply, who: name || ce.who, where, followed, conversation: c };
   };
   for (const key of keys) {
