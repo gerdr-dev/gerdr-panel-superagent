@@ -289,15 +289,16 @@ function Card({ children }: { children: React.ReactNode }) {
   return <article className="space-y-3">{children}</article>;
 }
 
-function Meta({ t, byId, extra }: { t: Task; byId: Record<string, Task>; extra?: React.ReactNode }) {
+function Meta({ t, byId, extra, compact }: { t: Task; byId: Record<string, Task>; extra?: React.ReactNode; compact?: boolean }) {
   const blockers = (t.blockedBy ?? []).map((b) => byId[b]).filter((b) => b && b.status !== "done" && b.status !== "dropped");
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+    // compact (TodoChat's top line): one line on a phone, the date left out there
+    <div className={clsx("flex items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground", compact ? "flex-wrap max-md:flex-nowrap max-md:overflow-hidden max-md:whitespace-nowrap" : "flex-wrap")}>
       <span className="font-mono">{t.id}</span>
       {t.repo && <span>· {t.repo.split("/").pop()}</span>}
       {(t.agent || t.model) && <span>· {[t.agent, t.model].filter(Boolean).join(" / ")}</span>}
         {t.from && <span>· {L("拆自", "Split from")} {t.from}</span>}
-      {t.createdAt ? <span>· {createdFull(t.createdAt)}</span> : null}
+      {t.createdAt ? <span className={clsx(compact && "max-md:hidden")}>· {createdFull(t.createdAt)}</span> : null}
       {extra}
       {blockers.map((b) => (
         <span key={b.id} className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-warn">
@@ -1220,6 +1221,7 @@ const putInPane = (session: string, pane?: string) =>
 export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string, Task>; act: Act; pane?: string }) {
   openChat = (session) => showInCodeNow(session);
   const { busy, err, go } = useAction(act);
+  const touch = matchMedia("(hover: none)").matches;
   // Handed out (here, by its ▶ in the list, or by the secretary): this pane becomes its worker's conversation
   useEffect(() => {
     if (t.session && t.status !== "todo") putInPane(t.session, pane);
@@ -1300,7 +1302,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     // One line over the chat's column, so the bubble sits where the worker's chat will draw its first message
     <div className="flex items-center gap-2 px-3 py-1.5">
       <div className="min-w-0 flex-1">
-        <Meta t={t} byId={byId} extra={<span>· {liveText(t)}</span>} />
+        <Meta compact t={t} byId={byId} extra={<span>· {liveText(t)}</span>} />
       </div>
       {toggle}
       <TaskMenu t={t} act={act} />
@@ -1313,7 +1315,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
         <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
           {bubbleText && (
             <div className={clsx("flex justify-end transition-opacity duration-500", sent !== null && "opacity-60")}>
-              <div className="w-fit max-w-[max(80%,280px)] min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] break-words text-white dark:bg-brand/70">
+              <div className="w-fit max-w-[max(80%,280px)] min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50">
                 <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
                   <Md>{bubbleText}</Md>
                 </div>
@@ -1385,21 +1387,27 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               onChange={(e) => setText(e.target.value)}
               onBlur={() => void save()}
               onKeyDown={(e) => {
-                if (!isSubmitEnter(e)) return;
+                if (touch || !isSubmitEnter(e)) return;
                 e.preventDefault();
                 void start();
               }}
               placeholder={
                 quoted
-                  ? L("补充你的判断、重点、约束（会接在上面这段后面），回车派出去", "Add your take, focus, constraints (sent after the text above); Enter assigns")
-                  : L("要 agent 做什么，回车派出去", "What should the agent do; Enter assigns")
+                  ? touch
+                    ? L("补充你的判断和约束", "Your take and constraints")
+                    : L("补充你的判断和约束（接在上面这段后面），回车派出去", "Your take and constraints (sent after the text above); Enter assigns")
+                  : touch
+                    ? L("要 agent 做什么", "What should the agent do")
+                    : L("要 agent 做什么，回车派出去", "What should the agent do; Enter assigns")
               }
               className={`block w-full resize-none bg-transparent px-4 pt-3 pb-1 ${txt} leading-relaxed outline-none`}
             />
             <div className="flex items-center gap-1 px-2 pb-2">
-              <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
-              <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
-              <span className="min-w-0 flex-1" />
+              {/* On a phone the chips keep their width (cut, "Auto" read "A") and the row scrolls sideways */}
+              <div className="flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&_*]:shrink-0">
+                <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+                <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+              </div>
               {editable && !t.assigned && (
                 <Button
                   variant="ghost"
@@ -1408,8 +1416,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                   title={L("把框里的话交给秘书，它按你的意见重排（换仓库、拆开、换人）", "Hand the box's words to the secretary to reassign (another repository, split, someone else)")}
                   onClick={() => void reroute()}
                 >
-                  {busy === "reroute" && <Loader2 className="size-3.5 animate-spin" />}
-                  {L("让秘书重排", "Ask secretary to reassign")}
+                  {busy === "reroute" ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5 md:hidden" />}
+                  <span className="max-md:sr-only">{L("让秘书重排", "Ask secretary to reassign")}</span>
                 </Button>
               )}
               <button
