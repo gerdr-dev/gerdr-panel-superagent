@@ -1230,6 +1230,13 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
 - **Keeps its height**: "要保持克制，高度不能太高". A branch shows five leaves at most, the rest fold into "+N" (the ones a
   message went to lately stay out, after the ones that need the person); the picture is as tall as its longest
   branch, two to five rows. Idle tasks nothing went to lately aren't drawn (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
+- **The task open beside it, and a "?"** (t836): the person asked for the task open on the left to show ("能做到当前激活的
+  （左边已经打开的 task），给一个状态显式吗"). Its leaf takes the background the task list gives its current row
+  (`bg-accent`, the conversation in Code's focused pane, `useCodeSession`), her card does when her conversation is open,
+  a "+N" does when the task is folded into it; a task not drawn otherwise is while it is open, so the picture always says
+  where that one stands. The brand ring stays what the list below is narrowed to: open and narrowed are two things.
+  The "?" in the top-left corner says in six short lines what looking can't tell (the person: "在这里加一个问号，写一些简
+  短的话吧"); a tap shows it too, as a phone has no hover. The whole account, for people, is docs/sorting-room.md.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
   once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's;
   the secretary keeps the first concept's look (side bun, red bow, navy vest). Drawn by hand at their real size: the

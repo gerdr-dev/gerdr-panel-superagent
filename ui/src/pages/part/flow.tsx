@@ -82,6 +82,16 @@ const STATUS_TEXT: Record<Task["status"], string> = {
   done: L("已完成", "Done"),
   dropped: L("已放弃", "Dropped"),
 };
+// What the "?" in the picture's corner says: the few rules looking can't tell, short (the person, 2026-12-11: "在这里加
+// 一个问号，写一些简短的话吧"); the whole story is docs/sorting-room.md
+const HELP_LINES = [
+  L("白线：最新一条消息，下一条进来才换", "White: the newest message, until the next one comes in"),
+  L("灰线：之前的消息，越旧越淡，8 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after 8 hours; numbers count them"),
+  L("虚线：直达跟着那段对话的任务，不经过秘书", "Dashed: straight to the task following that conversation, past the secretary"),
+  L("分支：任务的状态，和任务列表一样", "Branches: the tasks' statuses, as in the task list"),
+  L("小人：黄底编号等你，绿点在干活，蓝点在等别人，变暗已完成", "Robots: amber id needs you, green dot working, blue dots waiting on others, dim done"),
+  L("铺底色：你正开着的。点小人下面只列它的，双击打开", "Shaded: the one you have open. Click a robot to list only its cards, double-click to open"),
+];
 const DOING_TEXT: Record<Doing, string> = { you: L("等你", "Needs you"), run: L("在干活", "Working"), wait: L("在等别人", "Waiting on others") };
 
 /** A task in words, for the card under the tree and the tooltips: one in progress by what its worker does (its branch
@@ -191,13 +201,14 @@ export default function FlowPart() {
   // ---- choosing what the list below shows ----
   const [tab, setTab] = useState<"you" | "out">("you");
   const [only, setOnly] = useState<string | null>(null); // a task id, or "sec"
-  const [tip, setTip] = useState<{ x: number; y: number; flip: boolean; text: string; sub?: string } | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number; flip: boolean; text: string; sub?: string; lines?: string[] } | null>(null);
   const pickTask = (id: string) => {
     const next = only === id ? null : id;
     setOnly(next);
     if (next) setTab(asks.some((x) => x.t.id === next) || others.some((t) => t.id === next) || !drafts.some((d) => d.t.id === next) ? "you" : "out");
   };
-  const onPick = (h: Hit) => {
+  const onPick = (h: Hit, e: React.MouseEvent) => {
+    if (h?.kind === "help") return onPoint(h, e); // a tap shows it too: a phone has no hover
     const id = h?.kind === "task" ? h.id : h?.kind === "line" ? h.msgs.find((m) => m.target)?.target : undefined;
     if (id) pickTask(id);
     else if (h?.kind === "sec") (setOnly(only === "sec" ? null : "sec"), setTab("you"));
@@ -294,6 +305,7 @@ export default function FlowPart() {
     }
     if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到她这里，由她判断派给谁", "Messages no task follows come to her first; she decides who takes them") });
     if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个", "{n} more", { n: h.ids.length }), sub: h.ids.join(" ") });
+    if (h?.kind === "help") return setTip({ ...at, text: L("怎么看这张图", "How to read this"), lines: HELP_LINES });
     setTip(null);
   };
 
@@ -331,9 +343,20 @@ export default function FlowPart() {
           onReplay={!replay && timeline.length > 1 ? play : undefined}
         />
         {tip && (
-          <div ref={tipBox} className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ top: tip.y }}>
-            <div className="line-clamp-2">{tip.text}</div>
+          <div
+            ref={tipBox}
+            className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow"
+            style={{ top: tip.y, maxWidth: tip.lines ? "min(18rem, calc(100% - 8px))" : undefined }}
+          >
+            <div className={tip.lines ? "font-medium" : "line-clamp-2"}>{tip.text}</div>
             {tip.sub && <div className="text-muted-foreground">{tip.sub}</div>}
+            {tip.lines && (
+              <ul className="mt-0.5 space-y-0.5 text-muted-foreground">
+                {tip.lines.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>

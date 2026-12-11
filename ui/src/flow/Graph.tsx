@@ -35,6 +35,7 @@ export type Hit =
   | { kind: "src"; key: string }
   | { kind: "more"; ids: string[] }
   | { kind: "line"; msgs: Msg[] }
+  | { kind: "help" }
   | null;
 
 /** How long a message's line stays, fading: older ones are history the list keeps. */
@@ -59,6 +60,10 @@ const PICK = "var(--brand)"; // what the list below is narrowed to
 // Words and counts drawn over lines get a rim of the background, so a line passes behind them
 const HALO = { stroke: "var(--background)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
 const SRC_Y = 12; // the sources' row
+// The "?" in the top-left corner, whose tooltip says how to read the picture (the person, 2026-12-11: "在这里加一个
+// 问号，写一些简短的话吧"); the sources' row keeps clear of it
+const HELP = { x: 11, r: 7 };
+const LEFT = HELP.x + HELP.r + 6;
 const MEET = 27; // where what came in meets, above her
 const TURN = 33; // where a line straight to a task turns toward its lane
 const CARD = { x: 116, y: 44, w: 128, h: 46 };
@@ -211,17 +216,18 @@ export default function Graph(props: {
       return { key: s.key, label: s.label, color: s.color, n, w: Math.ceil(textW(s.label, 10) + (n ? textW(` ${n}`, 10) : 0) + 24), keys: [s.key] };
     });
     const span = (xs: { w: number }[]) => xs.reduce((t, p) => t + p.w, 0) + gap * Math.max(0, xs.length - 1);
+    const room = W - 4 - LEFT;
     let shown = all;
-    if (span(all) > W - 8) {
+    if (span(all) > room) {
       shown = [];
       for (const p of all) {
-        if (span([...shown, p]) + gap + 30 > W - 8) break;
+        if (span([...shown, p]) + gap + 30 > room) break;
         shown.push(p);
       }
     }
     const folded = all.slice(shown.length);
     const row = folded.length ? [...shown, { key: "+", label: `+${folded.length}`, color: "", n: 0, w: 30, keys: folded.map((s) => s.key) }] : shown;
-    let x = (W - span(row)) / 2;
+    let x = Math.max(LEFT, (W - span(row)) / 2);
     return row.map((p) => {
       const out = { ...p, left: x, x: x + p.w / 2 };
       x += p.w + gap;
@@ -357,7 +363,7 @@ export default function Graph(props: {
     const [kind, ...rest] = el.getAttribute("data-hit")!.split(":");
     const v = rest.join(":");
     if (kind === "task") return { kind, id: v };
-    if (kind === "sec") return { kind };
+    if (kind === "sec" || kind === "help") return { kind };
     if (kind === "src") return { kind, key: v };
     if (kind === "srcs") return { kind: "more", ids: (pills.find((p) => p.key === "+")?.keys ?? []).map((k) => sources.find((s) => s.key === k)?.label ?? k) };
     if (kind === "more") return { kind, ids: (branches.find((b) => b.s === v)?.list.find((l) => !l.w)?.more ?? []).map((w) => w.id) };
@@ -456,6 +462,12 @@ export default function Graph(props: {
           {L("没有开着的来源", "No sources on")}
         </text>
       )}
+      <g data-hit="help" className="cursor-help">
+        <circle cx={HELP.x} cy={SRC_Y} r={HELP.r} fill="var(--card)" stroke="var(--border)" />
+        <text x={HELP.x} y={SRC_Y + 3.3} textAnchor="middle" fontSize={9.5} fontWeight={600} fill="var(--muted-foreground)">
+          ?
+        </text>
+      </g>
 
       {/* the secretary */}
       <g data-hit="sec" className="cursor-pointer">
