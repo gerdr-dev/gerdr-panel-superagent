@@ -653,12 +653,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const chatAsks = (id: string) => secOpen.filter((a) => a.session === id).length;
   // The chats as Gerdr lists every bot's (core useBotChats): not closed, running first, quiet a week under 更早
   const chats = botChats.listed as Sess[];
-  // The +: Gerdr's, as every bot's (an empty chat comes back; else the panel's chats.open starts one)
-  const newChat = () =>
-    (core as any).openBotChat(secKey).then(
-      (id?: string) => id && showInCode(id),
-      (e: any) => toast?.error?.(String(e?.message ?? e)),
-    );
+  // The +: Gerdr's, as every bot's (an empty chat comes back; else the panel's chats.open starts one), the cursor in its box
+  const newChat = () => (core as any).openBotChat(secKey, (id: string) => showInCode(id)).catch((e: any) => toast?.error?.(String(e?.message ?? e)));
   const busyChat = chats.some((c) => busy(c.id));
   // A repository's name as the rows show it, in the colour the person gave it (设置 → 仓库)
   const repoLabel = (path?: string) => {
