@@ -530,9 +530,11 @@ export default function Graph(props: {
                   </text>
                 </g>
               );
-            // At rest (idle, or finished) it is drawn dim, its eyes half shut or happy; doing something, bright
+            // Dim says finished and nothing else. An idle one in progress was dim too, beside a task to review just as
+            // idle and bright, and the person asked why the two differed (2026-12-11): what a worker is doing is told
+            // only by the mark after its id (and its eyes, half shut and gray when idle)
             const eyes = w.doing ?? (w.status === "running" ? "idle" : "done");
-            const rest = !w.doing && (w.status === "running" || w.status === "done");
+            const rest = w.status === "done" && !w.doing;
             const tx = l.x + ID_X;
             const tw = textW(w.id, 9.5);
             return (

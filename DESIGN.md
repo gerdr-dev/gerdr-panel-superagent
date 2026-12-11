@@ -1209,8 +1209,10 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   first inside 进行中, not a group, so a task doesn't jump branches each time its worker asks something. By who has to
   move, 等你 read 19, every one a task to review, and the questions to answer drowned in them. On a leaf, its id is
   amber when its worker needs the person (read as the list reads 等你: in any status but done), a dot pulses after it
-  while it works, three dots while it waits on someone else; idle and done ones are dim, and a task not handed out has
-  no robot (no worker yet), only its id in a dashed outline. A branch counts the tasks in the picture, not the list's
+  while it works, three dots while it waits on someone else, and an idle one has no mark (its eyes half shut and
+  gray). Only done ones are dim: idle ones in progress were too, and beside a task to review just as idle but bright
+  the person asked why (2026-12-11), so dim says finished and nothing else. A task not handed out has no robot (no
+  worker yet), only its id in a dashed outline. A branch counts the tasks in the picture, not the list's
   total: 进行中 39 would be 37 idle ones the person doesn't want drawn.
 - **One message white, the rest gray and counted, and a replay** (t836): taken from Antigravity's swarm graph, whose
   mentions are gray arrows with counts, whose post at the playhead is white and which replays a board post by post;
