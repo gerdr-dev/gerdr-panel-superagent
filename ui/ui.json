@@ -8,6 +8,10 @@
       "title": "秘书",
       "titles": {
         "en": "Secretary"
+      },
+      "description": "和秘书的对话：交代事、问进度",
+      "descriptions": {
+        "en": "Your conversation with the secretary: hand it work, ask how things stand"
       }
     },
     {
@@ -15,6 +19,10 @@
       "title": "去向",
       "titles": {
         "en": "Log"
+      },
+      "description": "外面来的每条消息去了哪",
+      "descriptions": {
+        "en": "Where each message from outside went"
       }
     },
     {
@@ -22,6 +30,10 @@
       "title": "分拣站",
       "titles": {
         "en": "Sorting room"
+      },
+      "description": "消息经秘书分到各任务的流向图，下面是等你处理的事",
+      "descriptions": {
+        "en": "How messages went through the secretary to tasks, and what waits on you"
       }
     }
   ]
