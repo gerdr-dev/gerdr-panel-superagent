@@ -1,3 +1,4 @@
+import { L } from "../lib/i18n";
 import { PALETTE, SPRITES, type Sprite } from "./sprites";
 
 // The sorting room (pages/part/flow.tsx): a pixel-art picture of where outside messages go, laid out like the concept
@@ -20,17 +21,17 @@ export type Hit = { kind: "task"; id: string } | { kind: "in"; key: string } | {
 const W = 300;
 const RANK: Record<CellState, number> = { you: 0, run: 1, wait: 2, done: 3, idle: 4 };
 const STATE_WORD: Record<CellState, [string, string]> = { you: ["等你", "Needs you"], run: ["在干活", "Working"], wait: ["等别人", "Waiting"], done: ["待验收", "To review"], idle: ["空着", "Idle"] };
-const zh = (document.documentElement.lang || navigator.language || "zh").startsWith("zh");
-const word = (s: CellState) => STATE_WORD[s][zh ? 0 : 1];
-const T = (z: string, e: string) => (zh ? z : e);
+// The panel's language, as the rest of its text (lib/i18n), not the browser's
+const T = (z: string, e: string) => L(z, e);
+const word = (s: CellState) => T(...STATE_WORD[s]);
 
 // Layout, in sprite pixels
 const BELT_Y = 18; // the belt in
 const SPX = 150; // the sorter's middle, where letters drop in and come out
 const SORTER_Y = 34;
-const LINE_Y = 96; // the line handing letters out to the cards
-const PIPE_X = 287; // the following pipe, down the right
-const CARDS_Y = 108;
+const LINE_Y = 92; // the belt handing letters out to the cards (12 high)
+const PIPE_X = 284; // the following pipe, down the right
+const CARDS_Y = 112;
 const CARD_W = 94;
 const CARD_H = 56;
 const ROW = 60;
@@ -85,7 +86,7 @@ export class Scene {
   private held = new Map<string, Held>(); // letters in the sorter, by log item
   private secAsks = 0;
   private inlets: { key: string; label: string; color: string; x: number; w: number }[] = [];
-  private recent: string[] = [];
+  private recent: { name: string; source: string }[] = [];
   private direct = ""; // the task a letter is taking the pipe to, named on the pipe's tag meanwhile
   private drafts = 0;
   private outFlash = 0;
@@ -149,9 +150,9 @@ export class Scene {
     }
   }
 
-  /** Who sent the latest messages: tags waiting on the belt in, newest nearest the sorter. */
-  setRecent(names: string[]) {
-    this.recent = names.slice(0, 3);
+  /** The latest messages: letters waiting on the belt in, a stripe of their source's colour; who sent each shows on hover. */
+  setRecent(list: { name: string; source: string }[]) {
+    this.recent = list.slice(0, 4);
   }
 
   setSecretary(asks: number) {
@@ -176,7 +177,7 @@ export class Scene {
     const start: [number, number][] = [[sx, 8], [sx, BELT_Y + 6]];
     if (direct && target) {
       this.direct = target;
-      this.env(label, [...start, [PIPE_X - 4, BELT_Y + 6], [PIPE_X + 3, BELT_Y + 14], [PIPE_X + 3, LINE_Y + 3]], (e) => this.deliver(e, target), true);
+      this.env(label, [...start, [PIPE_X, BELT_Y + 6], [PIPE_X + 6, BELT_Y + 14], [PIPE_X + 6, LINE_Y + 6]], (e) => this.deliver(e, target), true);
       return;
     }
     this.held.set(item, { label, target, decided: target !== undefined, at: Infinity });
@@ -220,6 +221,11 @@ export class Scene {
     for (const e of this.envs) if (e.label && Math.abs(e.x - x) < 8 && Math.abs(e.y - y) < 6) return { kind: "env", label: e.label };
     for (const [id, p] of this.pos) if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return id === "+" ? { kind: "more" } : { kind: "task", id };
     for (const i of this.inlets) if (x >= i.x && x < i.x + i.w && y < 14) return { kind: "in", key: i.key };
+    if (y >= BELT_Y && y < BELT_Y + 12) {
+      const i = Math.floor((x - 10) / 18);
+      const r = [...this.recent].reverse()[i];
+      if (r && x >= 10) return { kind: "env", label: r.name };
+    }
     if (x > 60 && x < 118 && y > SORTER_Y && y < LINE_Y - 4) return { kind: "sec" };
     if (y > this.h - 22) return { kind: "out" };
     return null;
@@ -260,7 +266,7 @@ export class Scene {
   private deliver(e: Env, id: string) {
     const p = this.pos.get(id) ?? this.pos.get("+");
     const x = p ? p.x + (p.w >> 1) : SPX;
-    e.pts = [[e.x, e.y], [e.x, LINE_Y + 3], [x, LINE_Y + 3], [x, (p?.y ?? LINE_Y) + 6]];
+    e.pts = [[e.x, e.y], [e.x, LINE_Y + 6], [x, LINE_Y + 6], [x, (p?.y ?? LINE_Y) + 6]];
     e.i = 0;
     e.then = (e2) => {
       e2.dead = true;
@@ -280,7 +286,7 @@ export class Scene {
       this.held.delete(item);
       if (h.target) {
         const target = h.target;
-        this.env(h.label, [[SPX, SORTER_Y + 44], [SPX, LINE_Y + 3]], (e) => this.deliver(e, target));
+        this.env(h.label, [[SPX, SORTER_Y + 44], [SPX, LINE_Y + 6]], (e) => this.deliver(e, target));
       }
     }
     for (const e of this.envs) {
@@ -490,25 +496,23 @@ export class Scene {
       this.words(s.label, s.x + 6, 2, col.fg, s.w - 8);
     }
 
-    // the belt in, the latest senders waiting on it
-    this.tileH("beltH", 2, PIPE_X - 2, BELT_Y);
-    let x = 6;
-    for (const name of [...this.recent].reverse()) {
-      if (x > SPX - 40) break;
-      x += this.tag(name, x, BELT_Y + 1, "#ece7dc", "#2a2623", 52) + 4;
-    }
+    // the belt in, the latest letters waiting on it (who sent each: on hover)
+    this.tileH("beltH", 2, PIPE_X, BELT_Y);
+    [...this.recent].reverse().forEach((r, i) => {
+      const ex = 12 + i * 18;
+      this.spr("envelope", ex, BELT_Y + 2);
+      this.px(ex + 1, BELT_Y + 2, 10, 1, this.inlets.find((x) => x.key === r.source)?.color ?? col.muted);
+    });
 
-    // the following pipe, down the right and along to the line: named on its tag, arrows along it
-    this.elbow(PIPE_X - 4, BELT_Y, 0);
-    this.pipeV(PIPE_X, BELT_Y + 12, LINE_Y - 2);
-    this.elbow(PIPE_X - 4, LINE_Y - 4, Math.PI / 2);
-    for (let y = BELT_Y + 20; y < LINE_Y - 6; y += 14) this.arrow(PIPE_X + 4, y + ((this.belt >> 1) % 14), "#d9ffcc", 0);
-    const pipeTag = this.direct ? T(`直达 ${this.direct}`, `Straight to ${this.direct}`) : T("跟着的对话 · 直达任务", "Followed chats · straight in");
-    const tw = (() => {
-      g.font = `600 9px ${FONT}`;
-      return Math.ceil(g.measureText(pipeTag).width) + 8;
-    })();
-    this.tag(pipeTag, PIPE_X - 4 - tw, 52, col.ok, col.bg);
+    // the following pipe, down the right into the line: arrows in it, and what it is on a tag beside it
+    this.elbow(PIPE_X - 2, BELT_Y, 0);
+    this.pipeV(PIPE_X + 2, BELT_Y + 12, LINE_Y);
+    this.elbow(PIPE_X - 2, LINE_Y, Math.PI / 2);
+    for (let y = BELT_Y + 16; y < LINE_Y - 6; y += 12) this.arrow(PIPE_X + 6, y + ((this.belt >> 1) % 12), "#1f5a2a", 0);
+    const pipeTag = this.direct ? T(`直达 ${this.direct}`, `Direct · ${this.direct}`) : T("直达", "Direct");
+    g.font = `600 9px ${FONT}`;
+    const tw = Math.ceil(g.measureText(pipeTag).width) + 8;
+    this.tag(pipeTag, PIPE_X - 6 - tw, 56, col.ok, col.bg);
 
     // the secretary at her sorter, shaking while it holds a letter
     const sorting = [...this.held.values()].some((h) => h.at <= t);
@@ -518,16 +522,23 @@ export class Scene {
       this.px(SPX - 19 + shake, SORTER_Y + 1, 5, 4, col.warn);
       this.px(SPX + 14 + shake, SORTER_Y + 1, 5, 4, col.warn);
     }
-    this.spr("secretary", 68, SORTER_Y + 4);
-    this.words(T("秘书分拣", "Secretary sorts"), 89, SORTER_Y + 47, col.muted, 60, 9, "center");
-    if (this.secAsks) this.tag(T(`等你 ${this.secAsks}`, `Needs you ${this.secAsks}`), 62, SORTER_Y - 2, col.warn, col.bg);
-    if (this.selected === "sec") this.frame(62, SORTER_Y + 2, 56, 56, col.fg);
-    this.arrow(SPX, SORTER_Y + 50, col.muted, 0);
+    this.spr("secretary", 70, SORTER_Y + 4);
+    this.words(T("秘书", "Secretary"), 91, SORTER_Y + 46, col.muted, 56, 9, "center");
+    if (this.secAsks) this.tag(T(`等你 ${this.secAsks}`, `${this.secAsks} for you`), 62, SORTER_Y - 2, col.warn, col.bg);
+    if (this.selected === "sec") this.frame(64, SORTER_Y + 2, 56, 56, col.fg);
+    // the sorter's chute down onto the line
+    this.px(SPX - 4, SORTER_Y + 47, 8, LINE_Y - SORTER_Y - 47, "#43473f");
+    this.px(SPX - 3, SORTER_Y + 47, 6, LINE_Y - SORTER_Y - 47, "#2a2d27");
 
-    // the line handing letters out, and a drop to each card
-    this.px(8, LINE_Y + 1, PIPE_X - 6, 4, col.edge);
-    for (let lx = 8; lx < PIPE_X - 2; lx++) if ((((lx + this.belt) % 6) + 6) % 6 === 0) this.px(lx, LINE_Y + 2, 1, 2, col.muted);
-    for (const p of this.pos.values()) if (p.y === CARDS_Y) this.px(p.x + (p.w >> 1) - 1, LINE_Y + 5, 2, CARDS_Y - LINE_Y - 5, col.edge);
+    // the belt handing letters out, a funnel down into each card of the first row
+    this.tileH("beltH", 4, PIPE_X - 2, LINE_Y);
+    for (const p of this.pos.values())
+      if (p.y === CARDS_Y) {
+        const fx = p.x + (p.w >> 1);
+        this.px(fx - 5, LINE_Y + 12, 10, 1, "#6b7068");
+        this.px(fx - 4, LINE_Y + 13, 8, 2, "#43473f");
+        this.px(fx - 2, LINE_Y + 15, 4, CARDS_Y - LINE_Y - 15, "#43473f");
+      }
 
     // the workers' cards
     for (const c of this.shown) {
@@ -546,14 +557,17 @@ export class Scene {
       });
     }
 
-    // the belt out: drafts in the person's name, waiting for them
+    // the belt out: drafts in the person's name, waiting for them; dim while there are none
     const oy = this.h - 20;
     const flash = this.outFlash > 0 && this.outFlash % 4 < 2;
     if (this.outFlash > 0) this.outFlash--;
-    this.px(2, oy, 60, 18, col.card);
-    this.frame(2, oy, 60, 18, flash || this.selected === "out" ? col.fg : col.edge);
-    this.words(T("待发送", "To send"), 32, oy + 4, this.drafts ? col.fg : col.muted, 54, 10, "center", true);
-    this.tileH("beltH", 64, W - 2, oy + 3);
+    g.globalAlpha = this.drafts || flash ? 1 : 0.45;
+    this.px(2, oy, 58, 18, col.card);
+    this.frame(2, oy, 58, 18, flash || this.selected === "out" ? col.fg : col.edge);
+    this.px(3, oy + 1, 3, 16, col.bad);
+    this.words(T("待发送", "To send"), 33, oy + 4, col.fg, 50, 10, "center", true);
+    this.tileH("beltH", 62, W - 2, oy + 3);
+    g.globalAlpha = 1;
     for (let i = 0; i < Math.min(this.drafts, 6); i++) {
       const ex = 70 + i * 22;
       this.spr("envelope", ex, oy + 5);
