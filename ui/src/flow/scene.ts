@@ -1,32 +1,42 @@
 import { PALETTE, SPRITES, type Sprite } from "./sprites";
 
-// The sorting room (pages/part/flow.tsx): a pixel-art picture of where outside messages go. They come in on the belt at
-// the top; a message no task follows drops into the secretary's sorter and comes out towards the task it was given
-// to; one a task follows takes the green pipe past her, straight down the spine. Each task in progress or in review is
-// a robot at a desk; what its worker drafts in the person's name rides down to the OUT tray.
+// The sorting room (pages/part/flow.tsx): a pixel-art picture of where outside messages go, laid out like the concept
+// the person picked (a mail sorting station, 2026-12-11): the sources as named signs, a belt in with the latest
+// senders on it, the secretary at her sorter, a green pipe past her for conversations a task already follows (labelled,
+// arrows on it: unlabelled, nobody could tell what it was), a line handing letters out to the workers' cards, and an
+// outgoing belt of drafts waiting for the person. Every part says what it is in words; the first version said nothing
+// and was "far from the generated picture".
 //
-// 300 sprite pixels wide and at most 240 high (less when the cells take fewer rows), so it never grows with the task count: cells shrink through three sizes, then the
-// least pressing fold into "+N". Drawn at a whole number of device pixels per sprite pixel (scale()), since pixel art
-// at a fractional scale smears. Calm unless something moves: the belts only run while a letter is on them, and with
-// nothing in flight it draws 6 frames a second for the robots' blinking. The pixel art is code (sprites.ts), not images.
+// Workers are cards (state light and id, robot, a bar naming the state), three a row, at most two rows: the most
+// pressing first (等你, 在干活, 在等别人, 待验收), the rest folded into "+N". Idle ones aren't drawn. So the picture keeps
+// its height whatever the task count. Drawn at a whole number of device pixels per sprite pixel (scale()), since pixel
+// art at a fractional scale smears. Calm unless something moves: belts run only while a letter is on them, and with
+// nothing in flight it draws 6 frames a second. The pixel art is code (sprites.ts), not images.
 
 export type CellState = "you" | "run" | "wait" | "idle" | "done";
 export type Cell = { id: string; title: string; state: CellState; color: string };
 export type Hit = { kind: "task"; id: string } | { kind: "in"; key: string } | { kind: "sec" } | { kind: "out" } | { kind: "more" } | { kind: "env"; label: string } | null;
 
 const W = 300;
-const H = 240; // at most: the picture ends below the last row of cells (this.h)
-const SPX = 150; // the spine's x
-const AREA_Y = 96;
-const AREA_H = 210 - AREA_Y;
 const RANK: Record<CellState, number> = { you: 0, run: 1, wait: 2, done: 3, idle: 4 };
-const TIERS = [
-  { kind: "full", per: 1, w: 136, h: 46, row: 50 }, // a robot at its desk, the id, the title
-  { kind: "compact", per: 2, w: 66, h: 34, row: 37 }, // a robot, the id
-  { kind: "mini", per: 5, w: 26, h: 16, row: 18 }, // a robot's head
-] as const;
-type Tier = (typeof TIERS)[number];
-const cap = (t: Tier) => Math.floor(AREA_H / t.row) * t.per * 2;
+const STATE_WORD: Record<CellState, [string, string]> = { you: ["等你", "Needs you"], run: ["在干活", "Working"], wait: ["等别人", "Waiting"], done: ["待验收", "To review"], idle: ["空着", "Idle"] };
+const zh = (document.documentElement.lang || navigator.language || "zh").startsWith("zh");
+const word = (s: CellState) => STATE_WORD[s][zh ? 0 : 1];
+const T = (z: string, e: string) => (zh ? z : e);
+
+// Layout, in sprite pixels
+const BELT_Y = 18; // the belt in
+const SPX = 150; // the sorter's middle, where letters drop in and come out
+const SORTER_Y = 34;
+const LINE_Y = 96; // the line handing letters out to the cards
+const PIPE_X = 287; // the following pipe, down the right
+const CARDS_Y = 108;
+const CARD_W = 94;
+const CARD_H = 56;
+const ROW = 60;
+const PER_ROW = 3;
+const ROWS = 2;
+const FONT = "-apple-system, system-ui, 'PingFang SC', sans-serif";
 
 // 3 × 5 digits for task ids, drawn at 2 sprite pixels a dot
 const GLYPH: Record<string, string> = {
@@ -35,7 +45,7 @@ const GLYPH: Record<string, string> = {
   t: "010111010010011", "+": "000010111010000", " ": "000000000000000",
 };
 
-type Pos = { x: number; y: number; w: number; h: number; left: boolean };
+type Pos = { x: number; y: number; w: number; h: number };
 type Env = { label: string; pts: [number, number][]; i: number; x: number; y: number; then?: (e: Env) => void; green?: boolean; dead?: boolean };
 type Held = { label: string; target?: string | null; decided: boolean; at: number };
 
@@ -68,14 +78,15 @@ export class Scene {
   private belt = 0;
   private cells: (Cell & { born: number; flash: number })[] = [];
   private first = true;
-  private tier: Tier = TIERS[0];
   private shown: Scene["cells"] = [];
-  private hidden = 0;
+  private hiddenCells: Scene["cells"] = [];
   private pos = new Map<string, Pos>();
   private envs: Env[] = [];
   private held = new Map<string, Held>(); // letters in the sorter, by log item
   private secAsks = 0;
   private inlets: { key: string; label: string; color: string; x: number; w: number }[] = [];
+  private recent: string[] = [];
+  private direct = ""; // the task a letter is taking the pipe to, named on the pipe's tag meanwhile
   private drafts = 0;
   private outFlash = 0;
   private selected: string | null = null;
@@ -84,7 +95,7 @@ export class Scene {
   private last = 0;
   private dpr = 1;
   private k = 1; // device pixels per sprite pixel
-  private h = H; // the picture's height now: down to the OUT tray under the last row
+  private h = CARDS_Y + ROW + 30; // the picture's height now: one or two rows of cards, then the belt out
   private width = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -108,15 +119,15 @@ export class Scene {
   scale(width: number) {
     this.dpr = window.devicePixelRatio || 1;
     this.k = Math.max(1, Math.floor((width * this.dpr) / W));
-    this.canvas.width = W * this.k;
     this.width = width;
+    this.canvas.width = W * this.k;
     this.canvas.height = this.h * this.k;
     this.canvas.style.width = `${(W * this.k) / this.dpr}px`;
     this.canvas.style.height = `${(this.h * this.k) / this.dpr}px`;
     this.draw();
   }
 
-  /** The tasks to show; a task not seen before gets its desk built (not on the first call: those were there already). */
+  /** The tasks to show; a task not seen before gets its card built (not on the first call: those were there already). */
   setCells(cells: Cell[]) {
     const old = new Map(this.cells.map((c) => [c.id, c]));
     this.cells = cells.map((c) => ({ ...c, born: old.get(c.id)?.born ?? (this.first ? -99 : this.tick), flash: old.get(c.id)?.flash ?? 0 }));
@@ -124,10 +135,10 @@ export class Scene {
     this.layout();
   }
 
-  /** The sources messages come in from, left to right along the belt's start; each sign as wide as its name. */
+  /** The sources messages come in from, as signs along the top; each as wide as its name. */
   setSources(list: { key: string; label: string; color: string }[]) {
     const g = this.g;
-    g.font = "10px -apple-system, system-ui, 'PingFang SC', sans-serif";
+    g.font = `10px ${FONT}`;
     let x = 2;
     this.inlets = [];
     for (const s of list) {
@@ -136,6 +147,11 @@ export class Scene {
       this.inlets.push({ ...s, x, w });
       x += w + 3;
     }
+  }
+
+  /** Who sent the latest messages: tags waiting on the belt in, newest nearest the sorter. */
+  setRecent(names: string[]) {
+    this.recent = names.slice(0, 3);
   }
 
   setSecretary(asks: number) {
@@ -157,13 +173,14 @@ export class Scene {
   arrive(item: string, source: string, label: string, direct: boolean, target?: string | null) {
     const inlet = this.inlets.find((s) => s.key === source) ?? this.inlets[0];
     const sx = inlet ? inlet.x + (inlet.w >> 1) : 12;
-    const start: [number, number][] = [[sx, 8], [sx, 21]]; // out of its source's sign onto the belt
+    const start: [number, number][] = [[sx, 8], [sx, BELT_Y + 6]];
     if (direct && target) {
-      this.env(label, [...start, [292, 21], [292, 84], [SPX, 84]], (e) => this.deliver(e, target), true);
+      this.direct = target;
+      this.env(label, [...start, [PIPE_X - 4, BELT_Y + 6], [PIPE_X + 3, BELT_Y + 14], [PIPE_X + 3, LINE_Y + 3]], (e) => this.deliver(e, target), true);
       return;
     }
     this.held.set(item, { label, target, decided: target !== undefined, at: Infinity });
-    this.env(label, [...start, [SPX, 21], [SPX, 36]], (e) => {
+    this.env(label, [...start, [SPX, BELT_Y + 6], [SPX, SORTER_Y + 4]], (e) => {
       e.dead = true;
       const h = this.held.get(item);
       if (h) h.at = this.tick;
@@ -179,19 +196,20 @@ export class Scene {
     }
   }
 
-  /** A task's worker drafted a message in the person's name: down to the OUT tray. */
+  /** A task's worker drafted a message in the person's name: down to the belt out. */
   reply(task: string) {
-    const d = this.door(task);
-    if (!d) return;
-    this.env("", [...[...d].reverse(), [SPX, this.h - 18]], (e) => {
+    const p = this.pos.get(task) ?? this.pos.get("+");
+    if (!p) return;
+    const x = p.x + (p.w >> 1);
+    this.env("", [[x, p.y + p.h - 4], [x, this.h - 12]], (e) => {
       e.dead = true;
       this.outFlash = 12;
     });
   }
 
-  /** One went out: it leaves the tray. */
+  /** One went out: it leaves along the belt out. */
   sent() {
-    this.env("", [[SPX + 14, this.h - 14], [W + 10, this.h - 14]], undefined, true);
+    this.env("", [[90, this.h - 12], [W + 10, this.h - 12]], undefined, true);
   }
 
   /** What is at (x, y) in CSS pixels from the canvas's corner. */
@@ -201,65 +219,52 @@ export class Scene {
     const y = cy * s;
     for (const e of this.envs) if (e.label && Math.abs(e.x - x) < 8 && Math.abs(e.y - y) < 6) return { kind: "env", label: e.label };
     for (const [id, p] of this.pos) if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return id === "+" ? { kind: "more" } : { kind: "task", id };
-    for (const s of this.inlets) if (x >= s.x && x < s.x + s.w && y < 14) return { kind: "in", key: s.key };
-    if (x > 60 && x < 116 && y > 34 && y < 80) return { kind: "sec" };
-    if (x > SPX - 20 && x < SPX + 34 && y > this.h - 30) return { kind: "out" };
+    for (const i of this.inlets) if (x >= i.x && x < i.x + i.w && y < 14) return { kind: "in", key: i.key };
+    if (x > 60 && x < 118 && y > SORTER_Y && y < LINE_Y - 4) return { kind: "sec" };
+    if (y > this.h - 22) return { kind: "out" };
     return null;
   }
 
+  /** The tasks folded into "+N", by state. */
   hiddenCount() {
-    return this.hidden;
+    return this.hiddenCells.length;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
 
   private layout() {
-    const list = [...this.cells].sort((a, b) => RANK[a.state] - RANK[b.state]);
-    this.tier = TIERS.find((t) => cap(t) >= list.length) ?? TIERS[2];
-    const c = cap(this.tier);
-    this.shown = list.length > c ? list.slice(0, c - 1) : list;
-    this.hidden = list.length - this.shown.length;
+    const list = this.cells.filter((c) => c.state !== "idle").sort((a, b) => RANK[a.state] - RANK[b.state]);
+    const cap = PER_ROW * ROWS;
+    this.shown = list.length > cap ? list.slice(0, cap - 1) : list;
+    this.hiddenCells = list.slice(this.shown.length);
     this.pos.clear();
-    const t = this.tier;
-    // Fewer rows than room for (23 tasks: 3 rows of heads) leave no empty floor: the tray follows the last row
-    const rows = Math.max(1, Math.ceil((this.shown.length + (this.hidden ? 1 : 0)) / (t.per * 2)));
-    const h = Math.min(H, AREA_Y + rows * t.row + 32);
+    const ids = [...this.shown.map((c) => c.id), ...(this.hiddenCells.length ? ["+"] : [])];
+    ids.forEach((id, i) => {
+      const r = Math.floor(i / PER_ROW);
+      const j = i % PER_ROW;
+      this.pos.set(id, { x: 4 + j * (CARD_W + 4), y: CARDS_Y + r * ROW, w: CARD_W, h: CARD_H });
+    });
+    const rows = Math.max(1, Math.ceil(ids.length / PER_ROW));
+    const h = CARDS_Y + rows * ROW + 26;
     if (h !== this.h) {
       this.h = h;
       if (this.width) this.scale(this.width);
     }
-    [...this.shown.map((s) => s.id), ...(this.hidden ? ["+"] : [])].forEach((id, i) => {
-      const perRow = t.per * 2;
-      const r = Math.floor(i / perRow);
-      const k = i % perRow;
-      const left = k < t.per;
-      const j = left ? t.per - 1 - (k % t.per) : k - t.per;
-      this.pos.set(id, { x: left ? SPX - 8 - (j + 1) * (t.w + 1) : SPX + 9 + j * (t.w + 1), y: AREA_Y + r * t.row, w: t.w, h: t.h, left });
-    });
   }
 
   private env(label: string, pts: [number, number][], then?: (e: Env) => void, green?: boolean) {
     this.envs.push({ label, pts, i: 0, x: pts[0][0], y: pts[0][1], then, green });
   }
 
-  /** The path from the spine into a task's cell (into "+N" when it's folded away). */
-  private door(id: string): [number, number][] | null {
-    const p = this.pos.get(id) ?? this.pos.get("+");
-    if (!p) return null;
-    if (this.tier.kind === "full") {
-      const y = p.y + p.h - 8;
-      return [[SPX, y], [p.left ? p.x + p.w - 4 : p.x + 4, y]];
-    }
-    const cx = p.x + (p.w >> 1);
-    return [[SPX, p.y - 2], [cx, p.y - 2], [cx, p.y + 8]];
-  }
-
+  /** Along the line to above a task's card (or "+N" when it's folded away), then down into it. */
   private deliver(e: Env, id: string) {
-    const d = this.door(id);
-    e.pts = [[e.x, e.y], ...(d ?? [[SPX, this.h - 28] as [number, number]])];
+    const p = this.pos.get(id) ?? this.pos.get("+");
+    const x = p ? p.x + (p.w >> 1) : SPX;
+    e.pts = [[e.x, e.y], [e.x, LINE_Y + 3], [x, LINE_Y + 3], [x, (p?.y ?? LINE_Y) + 6]];
     e.i = 0;
     e.then = (e2) => {
       e2.dead = true;
+      if (e2.green) this.direct = "";
       const c = this.cells.find((c) => c.id === id);
       if (c) c.flash = 12;
     };
@@ -275,7 +280,7 @@ export class Scene {
       this.held.delete(item);
       if (h.target) {
         const target = h.target;
-        this.env(h.label, [[SPX, 76], [SPX, 86]], (e) => this.deliver(e, target));
+        this.env(h.label, [[SPX, SORTER_Y + 44], [SPX, LINE_Y + 3]], (e) => this.deliver(e, target));
       }
     }
     for (const e of this.envs) {
@@ -319,7 +324,7 @@ export class Scene {
 
   private stateColor(s: CellState) {
     const c = this.colors;
-    return s === "you" ? c.warn : s === "run" || s === "done" ? c.ok : s === "wait" ? c.brand : c.muted;
+    return s === "you" ? c.warn : s === "run" ? c.ok : s === "wait" ? c.brand : s === "done" ? "#3fb6a8" : c.muted;
   }
 
   // ---- drawing, in sprite pixels ----
@@ -329,25 +334,28 @@ export class Scene {
     this.g.fillRect(Math.round(x), Math.round(y), w, h);
   }
   private spr(k: Sprite, x: number, y: number) {
-    const i = img(k);
-    this.g.drawImage(i, Math.round(x), Math.round(y));
+    this.g.drawImage(img(k), Math.round(x), Math.round(y));
   }
-  private text(s: string, x: number, y: number, c: string, k = 2) {
+  private digits(s: string, x: number, y: number, c: string, k = 2) {
     for (const ch of s) {
       const b = GLYPH[ch] ?? GLYPH[" "];
       for (let i = 0; i < 15; i++) if (b[i] === "1") this.px(x + (i % 3) * k, y + Math.floor(i / 3) * k, k, k, c);
       x += 4 * k;
     }
   }
-  private label(s: string, x: number, y: number, c: string, maxW: number) {
+  /** Words, cut with … to fit `maxW`; `align` "center" centres them on x. */
+  private words(s: string, x: number, y: number, c: string, maxW: number, size = 10, align: CanvasTextAlign = "left", bold = false) {
     const g = this.g;
-    g.font = "11px -apple-system, system-ui, 'PingFang SC', sans-serif";
+    g.font = `${bold ? "600 " : ""}${size}px ${FONT}`;
     g.fillStyle = c;
     g.textBaseline = "top";
+    g.textAlign = align;
     let t = s;
     while (t.length > 1 && g.measureText(t).width > maxW) t = t.slice(0, -1);
     if (t !== s) t = t.slice(0, -1) + "…";
     g.fillText(t, x, y);
+    g.textAlign = "left";
+    return g.measureText(t).width;
   }
   private frame(x: number, y: number, w: number, h: number, c: string) {
     this.px(x, y, w, 1, c);
@@ -357,7 +365,7 @@ export class Scene {
   }
   private tileH(k: Sprite, x1: number, x2: number, y: number) {
     const i = img(k);
-        const g = this.g;
+    const g = this.g;
     g.save();
     g.beginPath();
     g.rect(x1, y, x2 - x1, i.height);
@@ -367,7 +375,7 @@ export class Scene {
   }
   private tileV(k: Sprite, x: number, y1: number, y2: number) {
     const i = img(k);
-        const g = this.g;
+    const g = this.g;
     g.save();
     g.beginPath();
     g.rect(x, y1, i.width, y2 - y1);
@@ -375,9 +383,9 @@ export class Scene {
     for (let y = y1 - i.height + (this.belt % i.height); y < y2; y += i.height) g.drawImage(i, x, y);
     g.restore();
   }
-  private pipe(x1: number, x2: number, y: number) {
+  private pipeH(x1: number, x2: number, y: number) {
     const i = img("pipeH");
-        const g = this.g;
+    const g = this.g;
     g.save();
     g.beginPath();
     g.rect(x1, y, x2 - x1, i.height);
@@ -387,7 +395,7 @@ export class Scene {
   }
   private pipeV(x: number, y1: number, y2: number) {
     const i = img("pipeH");
-        const g = this.g;
+    const g = this.g;
     g.save();
     g.beginPath();
     g.rect(x, y1, i.height, y2 - y1);
@@ -398,22 +406,36 @@ export class Scene {
     g.restore();
   }
   private elbow(x: number, y: number, rot: number) {
-    const i = img("pipeL");
     const g = this.g;
     g.save();
     g.translate(x + 6, y + 6);
     g.rotate(rot);
-    g.drawImage(i, -6, -6);
+    g.drawImage(img("pipeL"), -6, -6);
     g.restore();
   }
-  private rail(x1: number, x2: number, y: number) {
-    const lo = Math.min(x1, x2);
-    const hi = Math.max(x1, x2);
-    this.px(lo, y, hi - lo, 2, this.colors.edge);
-    for (let x = lo; x < hi; x++) if ((((x - this.belt) % 5) + 5) % 5 === 0) this.px(x, y, 1, 1, this.colors.muted);
+  /** A small arrow head pointing down (dir 0) or left (dir 1). */
+  private arrow(x: number, y: number, c: string, dir: 0 | 1) {
+    if (dir === 0) {
+      this.px(x - 2, y, 5, 1, c);
+      this.px(x - 1, y + 1, 3, 1, c);
+      this.px(x, y + 2, 1, 1, c);
+    } else {
+      this.px(x, y - 2, 1, 5, c);
+      this.px(x - 1, y - 1, 1, 3, c);
+      this.px(x - 2, y, 1, 1, c);
+    }
+  }
+  /** A tag on a pill of colour, its words dark on it. */
+  private tag(s: string, x: number, y: number, bg: string, fg: string, maxW = 120) {
+    const g = this.g;
+    g.font = `600 9px ${FONT}`;
+    const w = Math.min(maxW, Math.ceil(g.measureText(s).width) + 8);
+    this.px(x, y, w, 11, bg);
+    this.words(s, x + 4, y + 1, fg, w - 8, 9, "left", true);
+    return w;
   }
 
-  private cell(c: Scene["cells"][number], p: Pos) {
+  private card(c: Scene["cells"][number], p: Pos) {
     const t = this.tick;
     const col = this.colors;
     const build = Math.min(1, (t - c.born) / 16);
@@ -425,33 +447,29 @@ export class Scene {
     const sc = this.stateColor(c.state);
     const edge = c.flash > 0 && c.flash % 4 < 2 ? col.fg : this.selected === c.id ? col.fg : c.state === "you" && (t >> 3) % 2 ? col.warn : col.edge;
     this.frame(p.x, p.y, p.w, p.h, edge);
+    // header: the state's light and the id
+    this.px(p.x + 4, p.y + 4, 6, 6, sc);
+    this.digits("t" + c.id.replace(/^t/, ""), p.x + 14, p.y + 3, col.fg, 2);
+    this.px(p.x + p.w - 14, p.y + 6, 10, 2, c.color); // its repository's colour
+    // the robot, and what it works on beside it
     const bob = (c.state === "run" && (t >> 3) % 2) || (c.state === "you" && (t >> 2) % 2) ? -1 : 0;
+    const i = img(`s_${c.state}`);
+    this.spr(`s_${c.state}`, p.x + 3, p.y + 42 - i.height + bob);
     const g = this.g;
     g.save();
     g.beginPath();
-    g.rect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+    g.rect(p.x + 36, p.y + 15, p.w - 40, 26);
     g.clip();
-    const num = c.id.replace(/^t/, "");
-    if (this.tier.kind === "full") {
-      const i = img(`w_${c.state}`);
-      this.spr(`w_${c.state}`, p.x + 3, p.y + p.h - 2 - i.height + bob);
-      this.text("t" + num, p.x + 54, p.y + 6, col.fg);
-      this.px(p.x + 54, p.y + 20, 22, 2, c.color);
-      this.label(c.title, p.x + 54, p.y + 25, col.muted, p.w - 58);
-      const ix = p.x + 54 + (num.length + 1) * 8 + 4;
-      this.px(ix, p.y + 9, 5, 5, sc);
-    } else if (this.tier.kind === "compact") {
-      const i = img(`s_${c.state}`);
-      this.spr(`s_${c.state}`, p.x + 2, p.y + p.h - 2 - i.height + bob);
-      this.text(num.slice(-3), p.x + 35, p.y + 6, col.fg);
-      this.px(p.x + 35, p.y + 19, 22, 2, c.color);
-      this.px(p.x + 35, p.y + 24, 5, 5, sc);
-    } else {
-      this.spr(`h_${c.state}`, p.x + 3, p.y + 3 + bob);
-      this.px(p.x + 19, p.y + 5, 4, 4, sc);
-      this.px(p.x + 3, p.y + 13, 14, 1, c.color);
-    }
+    const title = c.title;
+    g.font = `10px ${FONT}`;
+    let a = title;
+    while (a.length > 1 && g.measureText(a).width > p.w - 40) a = a.slice(0, -1);
+    this.words(a, p.x + 36, p.y + 16, col.muted, p.w - 40);
+    if (a.length < title.length) this.words(title.slice(a.length), p.x + 36, p.y + 28, col.muted, p.w - 40);
     g.restore();
+    // the bar naming the state
+    this.px(p.x + 3, p.y + p.h - 13, p.w - 6, 10, sc);
+    this.words(word(c.state), p.x + p.w / 2, p.y + p.h - 13, col.bg, p.w - 10, 9, "center", true);
     if (c.flash > 0) c.flash--;
   }
 
@@ -462,70 +480,88 @@ export class Scene {
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, W, this.h);
-    // Where messages come in: a sign per source the person actually has (setSources), its colour and its name in
-    // words. Tiny icons for Slack / Meegle / mail couldn't be told apart, and one mailbox for all hid where things come
-    // from (the person, 2026-12-11: 所有实际的入口)
-    g.font = "10px -apple-system, system-ui, 'PingFang SC', sans-serif";
-    g.textBaseline = "middle";
+
+    // the sources, a sign each: its colour and its name
+    g.font = `10px ${FONT}`;
     for (const s of this.inlets) {
       this.px(s.x, 1, s.w, 12, col.card);
       this.frame(s.x, 1, s.w, 12, col.edge);
       this.px(s.x + 1, 2, 3, 10, s.color);
-      g.fillStyle = col.fg;
-      g.fillText(s.label, s.x + 6, 7.5);
+      this.words(s.label, s.x + 6, 2, col.fg, s.w - 8);
     }
-    // the belt in, and the following pipe round the secretary
-    this.tileH("beltH", 0, 286, 15);
-    this.elbow(284, 16, 0);
-    this.pipeV(286, 28, 80);
-    this.elbow(284, 78, Math.PI / 2);
-    this.pipe(156, 284, 80);
-    this.tileV("beltV", SPX - 6, 76, this.h - 28);
-    // the sorter, shaking while it holds a letter, and the secretary
+
+    // the belt in, the latest senders waiting on it
+    this.tileH("beltH", 2, PIPE_X - 2, BELT_Y);
+    let x = 6;
+    for (const name of [...this.recent].reverse()) {
+      if (x > SPX - 40) break;
+      x += this.tag(name, x, BELT_Y + 1, "#ece7dc", "#2a2623", 52) + 4;
+    }
+
+    // the following pipe, down the right and along to the line: named on its tag, arrows along it
+    this.elbow(PIPE_X - 4, BELT_Y, 0);
+    this.pipeV(PIPE_X, BELT_Y + 12, LINE_Y - 2);
+    this.elbow(PIPE_X - 4, LINE_Y - 4, Math.PI / 2);
+    for (let y = BELT_Y + 20; y < LINE_Y - 6; y += 14) this.arrow(PIPE_X + 4, y + ((this.belt >> 1) % 14), "#d9ffcc", 0);
+    const pipeTag = this.direct ? T(`直达 ${this.direct}`, `Straight to ${this.direct}`) : T("跟着的对话 · 直达任务", "Followed chats · straight in");
+    const tw = (() => {
+      g.font = `600 9px ${FONT}`;
+      return Math.ceil(g.measureText(pipeTag).width) + 8;
+    })();
+    this.tag(pipeTag, PIPE_X - 4 - tw, 52, col.ok, col.bg);
+
+    // the secretary at her sorter, shaking while it holds a letter
     const sorting = [...this.held.values()].some((h) => h.at <= t);
     const shake = sorting && t % 2 ? 1 : 0;
-    this.spr("sorter", SPX - 28 + shake, 28);
+    this.spr("sorter", SPX - 28 + shake, SORTER_Y);
     if (sorting && (t >> 2) % 2) {
-      this.px(SPX - 19 + shake, 29, 5, 4, col.warn);
-      this.px(SPX + 14 + shake, 29, 5, 4, col.warn);
+      this.px(SPX - 19 + shake, SORTER_Y + 1, 5, 4, col.warn);
+      this.px(SPX + 14 + shake, SORTER_Y + 1, 5, 4, col.warn);
     }
-    this.spr("secretary", 72, 36);
-    if (this.secAsks) {
-      this.px(62, 37, 12, 14, (t >> 3) % 2 ? col.warn : col.edge);
-      this.text(String(Math.min(9, this.secAsks)), 65, 39, col.bg);
-    }
-    if (this.selected === "sec") this.frame(60, 34, 56, 45, col.fg);
-    // rails to the cells, then the cells
-    const ps = [...this.pos.values()];
-    if (this.tier.kind === "full") for (const p of ps) this.rail(p.left ? p.x + p.w : SPX + 6, p.left ? SPX - 6 : p.x, p.y + p.h - 8);
-    else
-      for (const y of new Set(ps.map((p) => p.y))) {
-        const row = ps.filter((p) => p.y === y);
-        if (row.some((p) => p.left)) this.rail(Math.min(...row.map((p) => p.x)), SPX - 6, y - 2);
-        if (row.some((p) => !p.left)) this.rail(SPX + 6, Math.max(...row.map((p) => p.x + p.w)), y - 2);
-      }
+    this.spr("secretary", 68, SORTER_Y + 4);
+    this.words(T("秘书分拣", "Secretary sorts"), 89, SORTER_Y + 47, col.muted, 60, 9, "center");
+    if (this.secAsks) this.tag(T(`等你 ${this.secAsks}`, `Needs you ${this.secAsks}`), 62, SORTER_Y - 2, col.warn, col.bg);
+    if (this.selected === "sec") this.frame(62, SORTER_Y + 2, 56, 56, col.fg);
+    this.arrow(SPX, SORTER_Y + 50, col.muted, 0);
+
+    // the line handing letters out, and a drop to each card
+    this.px(8, LINE_Y + 1, PIPE_X - 6, 4, col.edge);
+    for (let lx = 8; lx < PIPE_X - 2; lx++) if ((((lx + this.belt) % 6) + 6) % 6 === 0) this.px(lx, LINE_Y + 2, 1, 2, col.muted);
+    for (const p of this.pos.values()) if (p.y === CARDS_Y) this.px(p.x + (p.w >> 1) - 1, LINE_Y + 5, 2, CARDS_Y - LINE_Y - 5, col.edge);
+
+    // the workers' cards
     for (const c of this.shown) {
       const p = this.pos.get(c.id);
-      if (p) this.cell(c, p);
+      if (p) this.card(c, p);
     }
     const more = this.pos.get("+");
     if (more) {
       this.px(more.x, more.y, more.w, more.h, col.card);
       this.frame(more.x, more.y, more.w, more.h, col.edge);
-      const s = "+" + this.hidden;
-      const k = this.tier.kind === "mini" ? 1 : 2;
-      this.text(s, more.x + ((more.w - s.length * 4 * k) >> 1), more.y + ((more.h - 5 * k) >> 1), col.muted, k);
+      this.digits("+" + this.hiddenCells.length, more.x + 8, more.y + 8, col.fg, 2);
+      const counts = (["you", "run", "wait", "done"] as CellState[]).map((s) => [s, this.hiddenCells.filter((c) => c.state === s).length] as const).filter(([, n]) => n);
+      counts.slice(0, 3).forEach(([s, n], i) => {
+        this.px(more.x + 8, more.y + 26 + i * 9, 5, 5, this.stateColor(s));
+        this.words(`${word(s)} ${n}`, more.x + 16, more.y + 24 + i * 9, col.muted, more.w - 20, 9);
+      });
     }
-    // the OUT tray
-    this.spr("outbox", SPX - 17, this.h - 26);
-    if (this.outFlash > 0) {
-      if (this.outFlash % 4 < 2) this.frame(SPX - 19, this.h - 28, 38, 28, col.fg);
-      this.outFlash--;
-    } else if (this.selected === "out") this.frame(SPX - 19, this.h - 28, 38, 28, col.fg);
-    if (this.drafts) {
-      this.px(SPX + 20, this.h - 21, 12, 14, col.bad);
-      this.text(String(Math.min(9, this.drafts)), SPX + 23, this.h - 19, "#fff");
+
+    // the belt out: drafts in the person's name, waiting for them
+    const oy = this.h - 20;
+    const flash = this.outFlash > 0 && this.outFlash % 4 < 2;
+    if (this.outFlash > 0) this.outFlash--;
+    this.px(2, oy, 60, 18, col.card);
+    this.frame(2, oy, 60, 18, flash || this.selected === "out" ? col.fg : col.edge);
+    this.words(T("待发送", "To send"), 32, oy + 4, this.drafts ? col.fg : col.muted, 54, 10, "center", true);
+    this.tileH("beltH", 64, W - 2, oy + 3);
+    for (let i = 0; i < Math.min(this.drafts, 6); i++) {
+      const ex = 70 + i * 22;
+      this.spr("envelope", ex, oy + 5);
+      this.px(ex + 3, oy + 8, 6, 2, col.bad); // the stamp: for the person to look at
     }
+    if (this.drafts > 6) this.words(`+${this.drafts - 6}`, 70 + 6 * 22, oy + 5, col.muted, 30, 9);
+
+    // letters in flight
     for (const e of this.envs) {
       this.spr("envelope", e.x - 6, e.y - 4);
       if (e.green) this.px(e.x - 6, e.y - 5, 12, 1, col.ok);

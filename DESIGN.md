@@ -1176,9 +1176,13 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   says it went to (`superagent.log`: delivered / attached / accepted); one a task follows (`via` thread) takes the green
   pipe past her. A draft rides down from its task to the OUT tray. Only what happens while it is open moves: the log
   as it was when the part opened is history, not replayed.
-- **Keeps one height**: "要保持克制，高度不能太高". 300 × 240 sprite pixels whatever the task count; cells go from a
-  robot at a desk with its title (≤ 4) to a robot and its number (≤ 12) to a head (≤ 59), then the least pressing
-  (等别人, 待验收) fold into "+N"; idle tasks aren't drawn at all (the person: the gray ones are noise). At most 240 high: the tray follows the last row, so fewer rows leave no empty floor. The whole picture scales by whole device pixels to the column's width.
+- **Laid out like the concept, every part in words** (the person, 2026-12-11: "和生成的图片差得很远", and the green pipe
+  meant nothing to them): the sources as named signs, the latest senders as tags on the belt in, 秘书分拣 under the
+  sorter, the green pipe tagged 跟着的对话 · 直达任务 (直达 tN while a letter rides it) with arrows on it, workers as
+  cards (state light and id, robot, title, a bar naming the state), a 待发送 belt of drafts at the bottom.
+- **Keeps its height**: "要保持克制，高度不能太高". Three cards a row, at most two rows, the most pressing first
+  (等你, 在干活, 等别人, 待验收); the rest fold into a "+N" card counting them by state. Idle tasks aren't drawn
+  at all (the person: the gray ones are noise). The whole picture scales by whole device pixels to the column's width.
 - **Calm**: the belts only run while a letter is on them; with nothing in flight it draws 6 frames a second.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/sprites.ts` is one palette and each sprite as rows of
   palette letters, drawn with fillRect. They were made by an image model (nano banana) as sprite sheets on magenta,

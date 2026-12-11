@@ -143,6 +143,11 @@ export default function FlowPart() {
   useEffect(() => {
     scene.current?.setSecretary(log?.sec.length ?? 0);
   }, [log?.sec.length]);
+  // The latest senders, as tags waiting on the belt in
+  useEffect(() => {
+    const names = (log?.items ?? []).filter((x) => x.state !== "filtered").map((x) => x.event.who || x.event.actor || "").filter(Boolean);
+    scene.current?.setRecent(names.slice(0, 3));
+  }, [log]);
 
   // New messages ride in; one the secretary was still judging leaves the sorter once the log says where it went.
   // What was there when the part opened is history: not replayed.
