@@ -117,13 +117,17 @@ const LEAF = 20;
 // 不能太高，如果元素太多，可以不显示"), and 待验收 alone ran to 18. Five first; the person then asked for more ("这里最多
 // 几个？我感觉可以多一点", 2026-12-11), so eight: 60 units taller
 const ROWS = 8;
-const BX: Record<Status, number> = { todo: 46, running: 136, review: 226, done: 316 }; // where the bus meets a branch's pill
-const SPINE = 30; // a branch's spine, this far left of BX; its leaves hang right of it
+// Where the bus meets a branch's pill: the branches drawn share the width evenly, each in the middle of its column, so
+// one left out leaves no hole (the person, 2026-12-11: "不应该空着"). All four are where they always were: 46, 136,
+// 226, 316
+const bxAt = (i: number, k: number) => Math.round(((i + 0.5) * W) / k) + 1;
+const SPINE = 30; // a branch's spine, this far left of its bx; its leaves hang right of it
 const PILL_MIN = 64; // so the spine always comes out of its pill
 const ICON_W = 11; // the status icon at a pill's left
-// The lanes a line straight to a task comes down, between the branches so it crosses no leaves: the outer two along
-// the picture's edges, the inner two in the gaps left of their spines (the one right under her goes round her first)
-const LANE: Record<Status, number> = { todo: 4, running: 96, review: 186, done: 356 };
+// The lane a line straight to a task comes down, between the branches so it crosses no leaves: the first and the last
+// branch's along the picture's edges (the last is come into from the right, past its words), the others' in the gap
+// left of their spines; one right under her goes round her first. All four: 4, 96, 186, 356, as they always were
+const laneAt = (i: number, k: number, bx: number) => (i === k - 1 ? W - 4 : i === 0 ? 4 : bx - SPINE - 10);
 const ROUND = { left: CARD.x - 10, right: CARD.x + CARD.w + 10 };
 const DROP_R = 88; // where 没接 ends, left of her
 const SC = 1.2; // a robot's pixel, in picture units
@@ -174,7 +178,9 @@ function group<K>(xs: Msg[], key: (m: Msg) => K | undefined) {
 }
 const newest = (ms: Msg[]) => Math.max(...ms.map((m) => m.at));
 
-type Leaf = { s: Status; x: number; y: number; w: Worker | null; more: Worker[] };
+/** A leaf: x is its branch's spine; bx, lane and last are its branch's (where the bus meets it, the lane down to it,
+ *  whether it is the rightmost branch drawn). */
+type Leaf = { s: Status; x: number; y: number; w: Worker | null; more: Worker[]; bx: number; lane: number; last: boolean };
 type Box = { x: number; y: number; w: number; h: number; rx: number };
 type Line = { key: string; d: string; dash?: boolean; msgs: Msg[] };
 type Count = { key: string; x: number; y: number; n: number; hot: boolean };
@@ -220,26 +226,33 @@ export default function Graph(props: {
   // the list's tasks the picture doesn't draw: the branch says the list's number, and every one of them is somewhere.
   // A branch with none of its tasks drawn isn't drawn at all: its pill over a lone "+18" said one number twice (the
   // person, 2026-12-11: "要不这种空的就不显示了？"). It was drawn dim when the list had none in it, and with "+N" when
-  // none of the list's moved. The others keep their places: a branch coming back doesn't shift them
+  // none of the list's moved. The ones drawn then share the width (bxAt): kept in their places, they left a hole where
+  // the missing one stood (the person, 2026-12-11: "不应该空着")
   const branches = useMemo(() => {
     const latest = new Map<string, number>();
     for (const m of recent) if (m.target) latest.set(m.target, Math.max(latest.get(m.target) ?? 0, m.at));
     const rank = (w: Worker) => (w.doing === "run" ? 0 : w.doing === "wait" ? 1 : 2);
-    const list = STATUSES.flatMap((s) => {
-      const ws = workers
+    const drawnBranches = STATUSES.map((s) => ({
+      s,
+      ws: workers
         .filter((w) => w.status === s)
-        .sort((a, b) => +(b.doing === "you") - +(a.doing === "you") || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0) || rank(a) - rank(b));
-      if (!ws.length) return [];
+        .sort((a, b) => +(b.doing === "you") - +(a.doing === "you") || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0) || rank(a) - rank(b)),
+    })).filter((b) => b.ws.length);
+    const k = drawnBranches.length;
+    const list = drawnBranches.map(({ s, ws }, i) => {
+      const bx = bxAt(i, k);
+      const lane = laneAt(i, k, bx);
+      const last = i === k - 1;
       const drawn = new Set(ws.map((w) => w.id));
       const left: Worker[] = (props.listed?.[s] ?? []).filter((id) => !drawn.has(id)).map((id) => ({ id, title: "", status: s, color: "" }));
       const shown = ws.length > (left.length ? limit - 1 : limit) ? ws.slice(0, limit - 1) : ws;
       const more = [...ws.slice(shown.length), ...left];
-      const x = BX[s] - SPINE;
-      const leaves: Leaf[] = shown.map((w, i) => ({ s, x, y: LEAF0 + i * LEAF, w, more: [] }));
-      if (more.length) leaves.push({ s, x, y: LEAF0 + shown.length * LEAF, w: null, more });
+      const x = bx - SPINE;
+      const leaves: Leaf[] = shown.map((w, j) => ({ s, x, y: LEAF0 + j * LEAF, w, more: [], bx, lane, last }));
+      if (more.length) leaves.push({ s, x, y: LEAF0 + shown.length * LEAF, w: null, more, bx, lane, last });
       const n = props.listed?.[s]?.length ?? ws.length;
       const w = Math.max(PILL_MIN, Math.ceil(ICON_W + textW(NAME[s], 10) + textW(` ${n}`, 10) + 16));
-      return [{ s, n, list: leaves, pill: { x: BX[s] - w / 2, w } }];
+      return { s, n, bx, list: leaves, pill: { x: bx - w / 2, w } };
     });
     // Pills centred on their branch, pushed apart where wide words (English) would run into each other, and kept
     // clear of the lanes along the edges
@@ -318,12 +331,12 @@ export default function Graph(props: {
 
   /** A source down its lane to the task that follows the conversation, never passing her; where its count sits. */
   const straight = (p: Pill, l: Leaf) => {
-    const lane = LANE[l.s];
+    const lane = l.lane;
     const x = outX(p);
     let d = `M${x + (lane < x ? -6 : 6)},${SRC_Y + 9} V${TURN}`; // beside the pill's own line down to her
-    if (l.s === "review") d += ` H${x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
-    // the outer right branch is come into from the right, past its words; the rest at the robot, from the left
-    d += ` H${lane} V${l.y} H${l.s === "done" ? idEnd(l) + 3 : twigEnd(l)}`;
+    if (lane > ROUND.left && lane < ROUND.right) d += ` H${x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
+    // the rightmost branch is come into from the right, past its words; the rest at the robot, from the left
+    d += ` H${lane} V${l.y} H${l.last ? idEnd(l) + 3 : twigEnd(l)}`;
     // its count on the lane just before it turns in: on the row itself it stood next to the twig's own count, two
     // numbers in a row that couldn't be told apart (2026-12-11)
     return { d, count: { x: Math.min(W - 6, Math.max(6, lane)), y: l.y - 8 } };
@@ -344,7 +357,7 @@ export default function Graph(props: {
   }
   // handed out: her down a branch to a task (a line per branch's trunk, one per leaf below its pill, counted there)
   const out = recent.filter((m) => !m.direct && m.target);
-  for (const [s, ms] of group(out, (m) => leafOf.get(m.target!)?.s)) lines.push({ key: `trunk:${s}`, d: `M${MID},${CARD_B} V${BUS} H${BX[s]} V${BR}`, msgs: ms });
+  for (const [bx, ms] of group(out, (m) => leafOf.get(m.target!)?.bx)) lines.push({ key: `trunk:${bx}`, d: `M${MID},${CARD_B} V${BUS} H${bx} V${BR}`, msgs: ms });
   for (const [l, ms] of group(out, (m) => leafOf.get(m.target!))) {
     const key = `out:${l.w ? l.w.id : `more:${l.s}`}`;
     lines.push({ key, d: `M${l.x},${BR} V${l.y} H${twigEnd(l)}`, msgs: ms });
@@ -382,7 +395,7 @@ export default function Graph(props: {
       d += ` V${dropY} H${DROP_R}`;
       end = dropBox;
     } else if (l) {
-      d += ` V${BUS} H${BX[l.s]} V${BR} H${l.x} V${l.y} H${twigEnd(l)}`;
+      d += ` V${BUS} H${l.bx} V${BR} H${l.x} V${l.y} H${twigEnd(l)}`;
       end = leafBox(l);
     } else d += ` V${CARD.y + 6}`;
     return { d, ends: [start, end] };
@@ -468,9 +481,9 @@ export default function Graph(props: {
           <path key={p.key} d={`${down(p)} V${CARD.y}`} />
         ))}
         {/* her trunk, and the bus across to the branches drawn (from her, wherever they are) */}
-        {branches.length > 0 && <path d={`M${MID},${CARD_B} V${BUS} M${Math.min(MID, ...branches.map((b) => BX[b.s]))},${BUS} H${Math.max(MID, ...branches.map((b) => BX[b.s]))}`} />}
+        {branches.length > 0 && <path d={`M${MID},${CARD_B} V${BUS} M${Math.min(MID, ...branches.map((b) => b.bx))},${BUS} H${Math.max(MID, ...branches.map((b) => b.bx))}`} />}
         {branches.map((b) => (
-          <path key={b.s} d={`M${BX[b.s]},${BUS} V${BR}` + (b.list.length ? ` M${b.list[0].x},${BR} V${b.list.at(-1)!.y} ` + b.list.map((l) => `M${l.x},${l.y} H${twigEnd(l)}`).join(" ") : "")} />
+          <path key={b.s} d={`M${b.bx},${BUS} V${BR}` + (b.list.length ? ` M${b.list[0].x},${BR} V${b.list.at(-1)!.y} ` + b.list.map((l) => `M${l.x},${l.y} H${twigEnd(l)}`).join(" ") : "")} />
         ))}
       </g>
 
