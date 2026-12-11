@@ -177,3 +177,26 @@
     mask-image: none;
   }
 }
+
+/* The sorting room's list (pages/part/flow.tsx): the chat's own cards, tighter for a side column, and without the
+   yellow left edge — everything there waits on the person, so the edge said nothing (2026-12-11). The classes are
+   the built-in card's (@gerdr/chat ChoiceCard: my-1.5 p-4 border-l-2; the ✕ of cards.tsx IgnoreButton: top-5);
+   its text is in em, so the font size here sizes it all. */
+.flow-cards {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.flow-cards .border-l-2 {
+  border-left-width: 1px;
+  border-left-color: var(--border);
+}
+.flow-cards .p-4 {
+  padding: 8px 10px;
+}
+.flow-cards .my-1\.5 {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.flow-cards .top-5 {
+  top: 4px;
+}

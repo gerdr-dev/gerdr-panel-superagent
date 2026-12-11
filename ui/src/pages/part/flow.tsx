@@ -225,7 +225,7 @@ export default function FlowPart() {
           </button>
         )}
       </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain px-2 pb-2">
+      <div className="flow-cards min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-y-contain px-2 pb-2">
         {!board ? null : tab === "you" ? (
           <>
             {shownSec.map((s) => (
@@ -279,12 +279,12 @@ function Entry({ session, body, children }: { session?: string; body?: string; c
     <div className="relative">
       {children(open || !cut ? body : short)}
       {session && (
-        <button className="absolute top-5 right-9 flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground" title={L("打开对话", "Open the conversation")} onClick={() => showInCode(session)}>
+        <button className="absolute top-1 right-9 flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground" title={L("打开对话", "Open the conversation")} onClick={() => showInCode(session)}>
           <ArrowUpRight className="size-3.5" />
         </button>
       )}
       {cut && (
-        <button className="-mt-1 mb-1 px-3 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
+        <button className="px-2.5 pt-0.5 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
           {open ? L("收起说明", "Less") : L("展开说明", "Show all")}
         </button>
       )}
@@ -292,11 +292,11 @@ function Entry({ session, body, children }: { session?: string; body?: string; c
   );
 }
 
-/** The first paragraph of an explanation, at most 140 characters. */
+/** The first paragraph of an explanation, at most 80 characters: the person wanted less text here (2026-12-11). */
 function brief(s?: string) {
   if (!s) return s;
   const first = s.trim().split(/\n\s*\n/)[0];
-  return first.length > 140 ? first.slice(0, 140) + "…" : first;
+  return first.length > 80 ? first.slice(0, 80) + "…" : first;
 }
 
 const kickerOf = (t: Task) => `${t.id} · ${t.title}`;
