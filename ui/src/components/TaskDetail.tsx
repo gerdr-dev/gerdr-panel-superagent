@@ -1268,6 +1268,19 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     saving.current = p;
     return p;
   };
+  // Closed with the words not saved yet (⌘W, the pane's ×: a focused box taken out of the page gets no blur): saved
+  // as it goes, so ⇧⌘T or opening it again finds them. Not after it was handed out (sent): they went with it
+  const last = useRef({ text, dirty, sent, id: t.id, quoted });
+  last.current = { text, dirty, sent, id: t.id, quoted };
+  useEffect(
+    () => () => {
+      const x = last.current;
+      const v = x.text.trim();
+      if (!x.dirty || x.sent !== null || (!x.quoted && !v)) return;
+      void act("edit", x.quoted ? { id: x.id, remark: v } : { id: x.id, title: firstLine(v), prompt: v }).catch(() => {});
+    },
+    [],
+  );
   const foot = t.status === "todo" && !t.routing && t.assigned?.state !== "ask";
   const stepBusy = busy !== "" && busy !== "edit";
   const canStart = foot && !t.reroute && !stepBusy && sent === null && (quoted || !!t.assigned || !editable || !!text.trim());
