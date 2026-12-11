@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
-import { Scene, type Cell, type CellState, type Hit } from "../../flow/scene";
+import Graph, { WINDOW, type Hit, type Msg, type State, type Worker } from "../../flow/Graph";
 import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
@@ -11,14 +11,16 @@ import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
 import { showInCode } from "../../lib/view";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
-// A part (ui.json "parts"): the sorting room. Above, a pixel picture of the secretary, every task in progress or in
-// review and where outside messages go (flow/scene.ts); below, what waits on the person, to settle without opening
-// each conversation: a worker's question answered, a step marked done, a message drafted in their name sent or not.
-// The person (2026-12-11) wanted it calm and short: the picture keeps one height whatever the task count, the list
-// scrolls. Clicking a robot narrows the list to that task; double-clicking opens its conversation.
+// A part (ui.json "parts"): the sorting room. Above, a honeycomb of the secretary, the workers by state and the lines
+// messages took lately (flow/Graph.tsx); below, what waits on the person, to settle without opening each conversation:
+// a worker's question answered, a step marked done, a message drafted in their name sent or not. The person
+// (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，就和树状关系图那
+// 样"): a moving belt only showed a message while you happened to watch. Clicking a robot narrows the list to that
+// task; double-clicking opens its conversation.
 
 type LogItem = {
   id: string;
+  at: number;
   state: string;
   tasks?: string[];
   via?: { task: string; why: "thread" | "wait" }[];
@@ -56,6 +58,8 @@ function colorOfRepo(repo?: string) {
   return PRESETS[Math.abs(h) % (PRESETS.length - 1)].hex;
 }
 
+type CellState = State | "idle";
+
 function stateOf(t: Task): CellState {
   if (t.status === "review") return "done";
   if (t.column === "you") return "you";
@@ -75,11 +79,11 @@ const STATE_TEXT: Record<CellState, string> = {
 
 export default function FlowPart() {
   const { tasks } = useTasks();
-  const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; project?: string } | null>(null);
+  const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; project?: string; busy: boolean } | null>(null);
   useRefresh(
     () =>
-      run<{ items: LogItem[]; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { limit: 30 }).then(
-        (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], project: r.asks?.project }),
+      run<{ items: LogItem[]; main?: { status: string } | null; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { limit: 60 }).then(
+        (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], project: r.asks?.project, busy: r.main?.status === "running" }),
         () => {},
       ),
     [usePanelChange("user/data/superagent.json")],
@@ -102,11 +106,6 @@ export default function FlowPart() {
     }
     return [...seen.values()];
   }, [subs, log]);
-  const inletsNow = useRef(inlets);
-  inletsNow.current = inlets;
-  useEffect(() => {
-    scene.current?.setSources(inlets);
-  }, [inlets]);
 
   // The board the cards answer to (its project key, as the chat's cards carry it): what the panel's functions say
   const board = log?.project ?? "";
@@ -117,117 +116,83 @@ export default function FlowPart() {
   const others = useMemo(() => live.filter((t) => t.column === "you" && !openAsks(t).length && !(t.outbox ?? []).some((o) => o.state === "pending")), [live]);
 
   // ---- the picture ----
-  const box = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<Scene | null>(null);
+  // Lines fade with age and a fresh one flows for a few minutes: the clock the picture is drawn at moves on its own
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const s = new Scene(canvas.current!);
-    scene.current = s;
-    s.setSources(inletsNow.current); // known before the scene was: the effect above ran with none
-    const ro = new ResizeObserver(([e]) => s.scale(e.contentRect.width));
-    ro.observe(box.current!);
-    return () => {
-      ro.disconnect();
-      s.destroy();
-      scene.current = null;
-    };
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
   }, []);
-
-  useEffect(() => {
-    // Idle ones (gray: nothing running, nothing waited on, nothing for the person) aren't drawn: the person found them
-    // noise (2026-12-11), and they were most of the picture
-    const cells: Cell[] = live.map((t) => ({ id: t.id, title: t.title, state: stateOf(t), color: colorOfRepo(t.repo) })).filter((c) => c.state !== "idle");
-    scene.current?.setCells(cells);
-    scene.current?.setDrafts(drafts.length);
-  }, [live, drafts.length]);
-  useEffect(() => {
-    scene.current?.setSecretary(log?.sec.length ?? 0);
-  }, [log?.sec.length]);
-  // The latest messages, as letters waiting on the belt in
-  useEffect(() => {
-    const recent = (log?.items ?? []).filter((x) => x.state !== "filtered").map((x) => ({ name: x.event.who || x.event.actor || x.event.title || "", source: platformOf(x.event.source).key }));
-    scene.current?.setRecent(recent.slice(0, 4));
-  }, [log]);
-
-  // New messages ride in; one the secretary was still judging leaves the sorter once the log says where it went.
-  // What was there when the part opened is history: not replayed.
-  const seen = useRef<Map<string, string | null | undefined> | null>(null);
-  useEffect(() => {
-    if (!log) return;
-    const items = log.items.filter((x) => x.state !== "filtered");
-    if (!seen.current) {
-      seen.current = new Map(items.map((x) => [x.id, targetOf(x)]));
-      return;
-    }
-    for (const x of [...items].reverse()) {
-      const target = targetOf(x);
-      if (!seen.current.has(x.id)) {
-        const who = x.event.who || x.event.actor || "";
-        const label = `${who ? who + L("：", ": ") : ""}${(x.event.text || x.event.title || "").slice(0, 60)}`;
-        const direct = !!x.via?.some((v) => v.why === "thread");
-        scene.current?.arrive(x.id, platformOf(x.event.source).key, label, direct, direct ? x.via!.find((v) => v.why === "thread")!.task : target);
-      } else if (seen.current.get(x.id) === undefined && target !== undefined) scene.current?.decide(x.id, target);
-      seen.current.set(x.id, target);
-    }
-  }, [log]);
-
-  // A draft that wasn't there before rides down from its task to the tray
-  const seenDrafts = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!tasks) return;
-    const ids = drafts.map((d) => `${d.t.id}~${d.o.id}`);
-    if (seenDrafts.current) for (const d of drafts) if (!seenDrafts.current.has(`${d.t.id}~${d.o.id}`)) scene.current?.reply(d.t.id);
-    // …and one that was waiting and went out (from the card below, or anywhere) leaves the tray
-    if (seenDrafts.current)
-      for (const t of live) for (const o of t.outbox ?? []) if (o.state === "sent" && seenDrafts.current.has(`${t.id}~${o.id}`)) scene.current?.sent();
-    seenDrafts.current = new Set(ids);
-  }, [drafts, tasks, live]);
+  useEffect(() => setNow(Date.now()), [log]);
+  // Idle ones (nothing running, nothing waited on, nothing for the person) aren't drawn: the person found them noise
+  // (2026-12-11), and they were most of the picture
+  const workers = useMemo(
+    () =>
+      live
+        .map((t) => ({ id: t.id, title: t.title, state: stateOf(t), color: colorOfRepo(t.repo), drafts: (t.outbox ?? []).filter((o) => o.state === "pending").length }))
+        .filter((w) => w.state !== "idle") as Worker[],
+    [live],
+  );
+  // What came in and where it went: straight to a task that follows its conversation (or waits on an answer there),
+  // or through the secretary to the task she gave it to, or to nobody
+  const msgs: Msg[] = useMemo(
+    () =>
+      (log?.items ?? [])
+        .filter((x) => x.state !== "filtered")
+        .map((x) => {
+          const target = targetOf(x);
+          const via = x.via?.find((v) => target === undefined || v.task === target);
+          const who = x.event.who || x.event.actor || "";
+          return {
+            id: x.id,
+            source: platformOf(x.event.source).key,
+            target: via ? via.task : target,
+            direct: !!via,
+            at: x.at,
+            label: `${who ? who + L("：", ": ") : ""}${(x.event.text || x.event.title || "").slice(0, 80)}`,
+          };
+        }),
+    [log],
+  );
+  const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
   const [tab, setTab] = useState<"you" | "out">("you");
   const [only, setOnly] = useState<string | null>(null); // a task id, or "sec"
-  useEffect(() => {
-    scene.current?.select(only ?? (tab === "out" ? "out" : null));
-  }, [only, tab]);
   const [tip, setTip] = useState<{ x: number; y: number; flip: boolean; text: string; sub?: string } | null>(null);
-  const hitAt = (e: React.MouseEvent): Hit => {
-    const r = canvas.current!.getBoundingClientRect();
-    return scene.current?.hit(e.clientX - r.left, e.clientY - r.top) ?? null;
-  };
-  const onClick = (e: React.MouseEvent) => {
-    const h = hitAt(e);
-    if (h?.kind === "task") {
-      const next = only === h.id ? null : h.id;
+  const onPick = (h: Hit) => {
+    const id = h?.kind === "task" ? h.id : h?.kind === "line" ? h.msgs.find((m) => m.target)?.target : undefined;
+    if (id) {
+      const next = only === id ? null : id;
       setOnly(next);
       if (next) setTab(asks.some((x) => x.t.id === next) || others.some((t) => t.id === next) || !drafts.some((d) => d.t.id === next) ? "you" : "out");
     } else if (h?.kind === "sec") (setOnly(only === "sec" ? null : "sec"), setTab("you"));
-    else if (h?.kind === "out") (setOnly(null), setTab("out"));
   };
-  const onDouble = (e: React.MouseEvent) => {
-    const h = hitAt(e);
+  const onOpen = (h: Hit) => {
     const t = h?.kind === "task" ? live.find((t) => t.id === h.id) : undefined;
     if (t?.session) showInCode(t.session);
   };
-  const onMove = (e: React.MouseEvent) => {
-    const h = hitAt(e);
+  const onPoint = (h: Hit, e: React.MouseEvent) => {
     const r = box.current!.getBoundingClientRect();
     // Right of the middle it opens to the left of the pointer: the column's edge cut it off (2026-12-11)
     const flip = e.clientX - r.left > r.width / 2;
     const at = { x: flip ? r.right - e.clientX + 12 : e.clientX - r.left + 12, y: e.clientY - r.top + 12, flip };
     if (h?.kind === "task") {
       const t = live.find((t) => t.id === h.id);
-      if (t) return setTip({ ...at, text: `${t.id} ${t.title}`, sub: STATE_TEXT[stateOf(t)] });
+      const got = msgs.filter((m) => m.target === h.id && now - m.at < WINDOW).length;
+      if (t) return setTip({ ...at, text: `${t.id} ${t.title}`, sub: STATE_TEXT[stateOf(t)] + (got ? L(" · 最近收到 {n} 条消息", " · {n} messages lately", { n: got }) : "") });
     }
-    if (h?.kind === "env") return setTip({ ...at, text: h.label });
-    if (h?.kind === "in") {
+    if (h?.kind === "line") {
+      const ms = [...h.msgs].sort((a, b) => b.at - a.at);
+      return setTip({ ...at, text: ms[0]?.label ?? "", sub: [ago(ms[0]?.at ?? now, now), ms.length > 1 ? L("共 {n} 条", "{n} in all", { n: ms.length }) : ""].filter(Boolean).join(" · ") });
+    }
+    if (h?.kind === "src") {
       const e = inlets.find((x) => x.key === h.key);
       const titles = (e?.ons ?? []).map((on) => subs.find((x) => x.on === on)?.title || on);
-      const n = (log?.items ?? []).filter((x) => platformOf(x.event.source).key === h.key).length;
-      return setTip({ ...at, text: titles.join(L("、", ", ")), sub: n ? L("最近 {n} 条消息从这里进来", "{n} recent messages came in here", { n }) : L("最近没有消息", "Nothing lately") });
+      const n = msgs.filter((m) => m.source === h.key && now - m.at < WINDOW).length;
+      return setTip({ ...at, text: titles.join(L("、", ", ")), sub: n ? L("最近 8 小时进来 {n} 条", "{n} came in over 8 hours", { n }) : L("最近没有消息", "Nothing lately") });
     }
-    if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到这里，由它判断派给谁", "Messages no task follows come here first; it decides who takes them") });
-    if (h?.kind === "out") return setTip({ ...at, text: L("待发送 {n}", "To send: {n}", { n: drafts.length }), sub: L("worker 以你的名义写的消息，等你过目", "Messages workers wrote in your name, for you to look over") });
-    if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个任务", "{n} more tasks", { n: scene.current?.hiddenCount() ?? 0 }), sub: L("不急的：在等别人、待验收", "Not pressing: waiting on others, to review") });
+    if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到她这里，由她判断派给谁", "Messages no task follows come to her first; she decides who takes them") });
+    if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个", "{n} more", { n: h.ids.length }), sub: h.ids.join(" ") });
     setTip(null);
   };
 
@@ -240,8 +205,8 @@ export default function FlowPart() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={box} className="relative flex shrink-0 justify-center border-b py-1">
-        <canvas ref={canvas} className="cursor-pointer" style={{ imageRendering: "pixelated" }} onClick={onClick} onDoubleClick={onDouble} onMouseMove={onMove} onMouseLeave={() => setTip(null)} />
+      <div ref={box} className="relative shrink-0 border-b px-1 pt-1">
+        <Graph sources={inlets} workers={workers} msgs={msgs} secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }} now={now} selected={only} onPoint={onPoint} onPick={onPick} onOpen={onOpen} />
         {tip && (
           <div className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ [tip.flip ? "right" : "left"]: tip.x, top: tip.y }}>
             <div className="line-clamp-2">{tip.text}</div>
@@ -300,6 +265,14 @@ export default function FlowPart() {
       </div>
     </div>
   );
+}
+
+/** How long ago, in a word or two. */
+function ago(t: number, now: number) {
+  const m = Math.max(0, Math.round((now - t) / 60_000));
+  if (m < 1) return L("刚刚", "just now");
+  if (m < 60) return L("{n} 分钟前", "{n} min ago", { n: m });
+  return L("{n} 小时前", "{n} h ago", { n: Math.round(m / 60) });
 }
 
 function Empty({ text }: { text: string }) {

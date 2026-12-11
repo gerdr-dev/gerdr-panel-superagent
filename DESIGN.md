@@ -1164,31 +1164,30 @@ worker 在看板上怎么做（每次停下要汇报、自己开的会话来问�
 - **被否掉的做法：每多一种个人文件就加一条忽略规则。** 用户的话：这是打补丁，以后东西多了管不过来。
 - 你改过某个流程文件之后，面板更新了这个文件的默认内容，你不会自动拿到；以后要像 dsh 那样标出「默认内容已更新」。
 
-## The sorting room: a pixel picture of the secretary, the workers and where messages go (2026-12-11, t828)
+## The sorting room: where messages went, as lines between the secretary and the workers (2026-12-11, t828, t836)
 
 A part (ui.json `/part/flow`, `pages/part/flow.tsx`), not part of the panel's own screen: the person adds it where they
-want it with ⌥ edit mode, which writes it into their `screen.tsx`. Above, the picture (`flow/scene.ts`); below, what
+want it with ⌥ edit mode, which writes it into their `screen.tsx`. Above, the picture (`flow/Graph.tsx`); below, what
 waits on the person, settled in place: a worker's question picked or typed (`tasks.complete` / `tasks.answerQuestion`),
 a step marked done, a draft in their name edited and sent or not (`outbox.send` / `outbox.skip`).
 
-- **A sorting station, not an office**: the person picked it because belts and pipes carry things, which is what the
-  picture is about. A message no task follows drops into the secretary's sorter and leaves towards the task the log
-  says it went to (`superagent.log`: delivered / attached / accepted); one a task follows (`via` thread) takes the green
-  pipe past her. A draft rides down from its task to the OUT tray. Only what happens while it is open moves: the log
-  as it was when the part opened is history, not replayed.
-- **Laid out like the concept, every part in words** (the person, 2026-12-11: "和生成的图片差得很远", and the green pipe
-  meant nothing to them): the sources as named signs, the latest senders as tags on the belt in, 秘书分拣 under the
-  sorter, the green pipe tagged 跟着的对话 · 直达任务 (直达 tN while a letter rides it) with arrows on it, workers as
-  cards (state light and id, robot, title, a bar naming the state), a 待发送 belt of drafts at the bottom.
-- **Keeps its height**: "要保持克制，高度不能太高". Three cards a row, at most two rows, the most pressing first
-  (等你, 在干活, 等别人, 待验收); the rest fold into a "+N" card counting them by state. Idle tasks aren't drawn
-  at all (the person: the gray ones are noise). The whole picture scales by whole device pixels to the column's width.
-- **Calm**: the belts only run while a letter is on them; with nothing in flight it draws 6 frames a second.
-- **The pixels are code** (the person: "需要是代码画的"): `flow/sprites.ts` is one palette and each sprite as rows of
-  palette letters, drawn with fillRect. They were made by an image model (nano banana) as sprite sheets on magenta,
-  in the style of the first concept, and turned into those rows by `tools/sprites/cut.py` (each block's most common
-  colour, so edges stay hard). The model draws better pixel art than hand-placed rectangles did; code keeps it
-  editable and lets the scene draw it in the theme's colours around it (`--ok`, `--warn`, `--brand`, `--border`…).
+- **Lines that stay, not letters that move** (t836): the first version was a pixel sorting station with belts and
+  pipes, where a message showed only while it rode a belt, and only if the part was open when it came in. Most of the
+  time it showed the tasks' states, which the list beside it already shows (the person: "现在只能显示出现状……而不是
+  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". So it is a honeycomb: the
+  secretary in the middle, where messages come in above her, the workers around her in a cell per state (等你, 在干活,
+  等别人, 待验收). Every message of the last 8 hours (`superagent.log`, `at`) is a line: source → secretary (gray),
+  secretary → the task she gave it to (blue: delivered / attached / accepted), source → task straight (green: `via`, a
+  task following that conversation or waiting on an answer there). Lines of the same way merge, thicker for more, and
+  fade with age; a message under 3 minutes old has a dot flowing along its line. Hovering a line says who wrote what.
+- **Keeps its height**: "要保持克制，高度不能太高". The cells don't grow: six robots a cell, the rest fold into "+N".
+  Idle tasks aren't drawn at all (the person: the gray ones are noise). It is SVG in its own units, scaled to the
+  column's width.
+- **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
+  once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's,
+  so the tasks are told apart as the hive's bees are; the secretary keeps the first concept's look (side bun, red bow,
+  navy vest). Drawn by hand at their real size: the first sprites were an image model's sheets shrunk by a script, and
+  shrinking smeared them. Words are in the page's own font, as in the hive.
 
 ## 文件
 
