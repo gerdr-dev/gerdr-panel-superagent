@@ -1297,10 +1297,11 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   };
   const bubbleText = sent ?? (quoted || !editable ? (t.prompt ?? t.title) : "");
   const header = (toggle: React.ReactNode) => (
-    <div className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-muted-foreground">
-      <span className="font-mono">{t.id}</span>
-      <span className="shrink-0">· {waitsOnUser(t) ? L("等你", "Needs you") : COLS.find((c) => c.id === boardCol(t))?.title}</span>
-      <span className="min-w-0 flex-1" />
+    // One line over the chat's column, so the bubble sits where the worker's chat will draw its first message
+    <div className="flex items-center gap-2 px-3 py-1.5">
+      <div className="min-w-0 flex-1">
+        <Meta t={t} byId={byId} extra={<span>· {liveText(t)}</span>} />
+      </div>
       {toggle}
       <TaskMenu t={t} act={act} />
     </div>
@@ -1309,10 +1310,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     <div className="flex h-full min-h-0 flex-col">
       <Trail header={header} task={t.id} version={t.updatedAt} onSession={(id) => openChat(id, t.id)} onTask={(id) => openTask(id)} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 py-6 text-sm">
-          <div className="flex justify-center">
-            <Meta t={t} byId={byId} extra={<span>· {liveText(t)}</span>} />
-          </div>
+        <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
           {bubbleText && (
             <div className={clsx("flex justify-end transition-opacity duration-500", sent !== null && "opacity-60")}>
               <div className="w-fit max-w-[max(80%,280px)] min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] break-words text-white dark:bg-brand/70">
