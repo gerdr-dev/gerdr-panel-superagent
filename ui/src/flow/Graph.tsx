@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { L } from "../lib/i18n";
 import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels";
 
@@ -152,6 +152,10 @@ export default function Graph(props: {
 }) {
   const { sources, workers, msgs, secretary, now, selected } = props;
   const recent = useMemo(() => msgs.filter((m) => now - m.at < WINDOW), [msgs, now]);
+  // The white message's dot starts where its way begins when it is drawn, a new message or a replay's step (its <g>
+  // is keyed by the message), and only then. A ref made anew in each render restarted it on every render, the log's
+  // poll every 10 seconds and each move of the pointer among them, so it kept jumping back (the person, 2026-12-11)
+  const fromStart = useCallback((el: SVGElement | null) => (el as SVGAnimationElement | null)?.beginElement(), []);
 
   // The leaves, per branch: what needs the person first (amber and first, as the task list has it), then the ones a
   // message went to lately, then by what they're doing. When they don't all fit, the rest fold into "+N"
@@ -223,6 +227,12 @@ export default function Graph(props: {
   }, [sources, recent]);
   type Pill = (typeof pills)[number];
   const pillOf = (key: string) => pills.find((p) => p.keys.includes(key));
+  // Where a source's line leaves its pill: straight above her when the pill is over her, else its middle, turning
+  // toward her where the lines meet. From the middle of a pill a little off hers it went down, a step sideways and
+  // down again (the person, 2026-12-11: "这里没有必要拐一下")
+  const outX = (p: Pill) => (MID > p.left + 10 && MID < p.left + p.w - 10 ? MID : p.x);
+  /** A source's way down to the point where it meets her line (then she is straight below). */
+  const down = (p: Pill) => `M${outX(p)},${SRC_Y + 9} V${MEET}` + (outX(p) === MID ? "" : ` H${MID}`);
 
   // ---- where lines end ----
   const twigEnd = (l: Leaf) => l.x + STUB;
@@ -241,8 +251,9 @@ export default function Graph(props: {
   /** A source down its lane to the task that follows the conversation, never passing her; where its count sits. */
   const straight = (p: Pill, l: Leaf) => {
     const lane = LANE[l.s];
-    let d = `M${p.x + (lane < p.x ? -6 : 6)},${SRC_Y + 9} V${TURN}`; // beside the pill's own line down to her
-    if (l.s === "review") d += ` H${p.x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
+    const x = outX(p);
+    let d = `M${x + (lane < x ? -6 : 6)},${SRC_Y + 9} V${TURN}`; // beside the pill's own line down to her
+    if (l.s === "review") d += ` H${x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
     // the outer right branch is come into from the right, past its words; the rest at the robot, from the left
     d += ` H${lane} V${l.y} H${l.s === "done" ? idEnd(l) + 3 : twigEnd(l)}`;
     // its count on the lane just before it turns in: on the row itself it stood next to the twig's own count, two
@@ -261,7 +272,7 @@ export default function Graph(props: {
     (m) => pillOf(m.source)?.key,
   )) {
     const p = pills.find((p) => p.key === key)!;
-    lines.push({ key: `in:${key}`, d: `M${p.x},${SRC_Y + 9} V${MEET} H${MID} V${CARD.y}`, msgs: ms });
+    lines.push({ key: `in:${key}`, d: `${down(p)} V${CARD.y}`, msgs: ms });
   }
   // handed out: her down a branch to a task (a line per branch's trunk, one per leaf below its pill, counted there)
   const out = recent.filter((m) => !m.direct && m.target);
@@ -297,7 +308,7 @@ export default function Graph(props: {
     const l = f.target ? leafOf.get(f.target) : undefined;
     const start: Box = { x: p.left, y: SRC_Y - 9, w: p.w, h: 18, rx: 9 };
     if (f.direct && l) return { d: straight(p, l).d, ends: [start, leafBox(l)] };
-    let d = `M${p.x},${SRC_Y + 9} V${MEET} H${MID}`;
+    let d = down(p);
     let end: Box = { ...CARD, rx: 10 }; // still being judged: it ends with her
     if (f.target === null) {
       d += ` V${dropY} H${DROP_R}`;
@@ -386,7 +397,7 @@ export default function Graph(props: {
       {/* the tree itself, dim */}
       <g fill="none" stroke="var(--border)" strokeWidth={1.4} strokeLinejoin="round">
         {pills.map((p) => (
-          <path key={p.key} d={`M${p.x},${SRC_Y + 9} V${MEET} H${MID} V${CARD.y}`} />
+          <path key={p.key} d={`${down(p)} V${CARD.y}`} />
         ))}
         <path d={`M${MID},${CARD_B} V${BUS} M${BX.todo},${BUS} H${BX.done}`} />
         {branches.map((b) => (
@@ -411,8 +422,7 @@ export default function Graph(props: {
           <path d={hot.d} stroke={HOT} strokeWidth={2.4} strokeDasharray={f.direct ? "5 3" : undefined} />
           {now - f.at < FRESH && (
             <circle r={2.8} fill={HOT} stroke="none">
-              {/* from the start each time the white message changes (a replay's step), not halfway along */}
-              <animateMotion ref={(el) => (el as SVGAnimationElement | null)?.beginElement()} begin="indefinite" dur={`${Math.max(0.9, pathLen(hot.d) / 150).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
+              <animateMotion ref={fromStart} begin="indefinite" dur={`${Math.max(0.9, pathLen(hot.d) / 150).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
             </circle>
           )}
         </g>

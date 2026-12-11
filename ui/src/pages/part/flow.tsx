@@ -1,7 +1,7 @@
 import { DefaultCard, type CardProps } from "@gerdr/core";
 import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
 import Graph, { WINDOW, type Doing, type Hit, type Msg, type Status, type Worker } from "../../flow/Graph";
 import { ago, MessageCard, ReplayBar, STEP_MS, type Said } from "../../flow/Replay";
@@ -253,11 +253,22 @@ export default function FlowPart() {
     const t = h?.kind === "task" ? (tasks ?? []).find((t) => t.id === h.id) : undefined;
     if (t?.session) showInCode(t.session);
   };
+  // A tooltip beside the pointer, on the side with more room, and never past the column's edges: opened leftward from
+  // the middle it ran out of the column and was cut off (the person, 2026-12-11). Placed once its width is known,
+  // before it is painted
+  const tipBox = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = tipBox.current;
+    if (!el || !tip || !box.current) return;
+    const w = el.offsetWidth;
+    const left = tip.flip ? tip.x - 12 - w : tip.x + 12;
+    el.style.left = `${Math.max(4, Math.min(box.current.clientWidth - w - 4, left))}px`;
+  }, [tip]);
   const onPoint = (h: Hit, e: React.MouseEvent) => {
     const r = box.current!.getBoundingClientRect();
-    // Right of the middle it opens to the left of the pointer: the column's edge cut it off (2026-12-11)
+    // Right of the middle it opens to the left of the pointer (2026-12-11)
     const flip = e.clientX - r.left > r.width / 2;
-    const at = { x: flip ? r.right - e.clientX + 12 : e.clientX - r.left + 12, y: e.clientY - r.top + 12, flip };
+    const at = { x: e.clientX - r.left, y: e.clientY - r.top + 12, flip };
     if (h?.kind === "task") {
       const t = (tasks ?? []).find((t) => t.id === h.id);
       const got = msgs.filter((m) => m.target === h.id && now - m.at < WINDOW).length;
@@ -312,7 +323,7 @@ export default function FlowPart() {
           onReplay={!replay && timeline.length > 1 ? play : undefined}
         />
         {tip && (
-          <div className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ [tip.flip ? "right" : "left"]: tip.x, top: tip.y }}>
+          <div ref={tipBox} className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ top: tip.y }}>
             <div className="line-clamp-2">{tip.text}</div>
             {tip.sub && <div className="text-muted-foreground">{tip.sub}</div>}
           </div>
