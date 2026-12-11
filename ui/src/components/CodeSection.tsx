@@ -677,13 +677,19 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // to again runs out of sight). Only while folded: open, the rows show their own (the person, 2026-12-01). Amber
   // pulsing while one is working, else green while one is unread ("内部有黄点、绿点，分组上就需要有", same day).
   // Just the dot: a count in words read as noise (2026-11-26)
-  const busyHint = (open: boolean, ts: Task[], rs: CodeRowInfo[]) => {
+  // `beside`: a + follows it (进行中). Alone at the end, the dot is in a size-5 box like that +, so it sits in the rows'
+  // dot column instead of the title's edge. Beside the + that column is the +'s, and in the box it stood 17px from the
+  // + where a bot row's dot (core BotGroup) and the 等你 badge stand 11px: bare there (the person, 2026-12-11: "这里的间距
+  // 是多少？是不是有点大")
+  const busyHint = (open: boolean, ts: Task[], rs: CodeRowInfo[], beside = false) => {
     if (open) return null;
     const n = ranked(ts, rs).filter((x) => x.run).length;
-    // In a size-5 box like the + beside 进行中, so the dot sits in the rows' dot column instead of the title's edge
     if (n > 0)
       return (
-        <span className="flex size-5 shrink-0 items-center justify-center" title={L("里面有 {n} 个在干活", "{n} working inside", { n })}>
+        <span
+          className={clsx("flex shrink-0 items-center justify-center", !beside && "size-5")}
+          title={L("里面有 {n} 个在干活", "{n} working inside", { n })}
+        >
           <span className="size-2 animate-pulse rounded-full bg-warn" />
         </span>
       );
@@ -692,7 +698,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     const ids = [...new Set([...ts.map((t) => t.session), ...rs.map((r) => r.session)].filter((id): id is string => !!id && (rowLoose || paneOf.has(id))))];
     // Each conversation draws its own green dot or nothing; only the first one drawn shows. Empty, the box collapses
     return ids.length > 0 && useUnread ? (
-      <span className="flex shrink-0 items-center justify-center has-[span]:size-5 [&>span~span]:hidden" title={L("里面有未读的", "Unread inside")}>
+      <span className={clsx("flex shrink-0 items-center justify-center [&>span~span]:hidden", !beside && "has-[span]:size-5")} title={L("里面有未读的", "Unread inside")}>
         {ids.map((id) => (
           <UnreadDot key={id} id={id} />
         ))}
@@ -889,7 +895,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               (「不需要 等你 和 进行中。否则就是会跳来跳去…等我的直接提前，黄色」). It was a group here for a day, right under
               the secretary, and read as something of the secretary's rather than work in progress. In 按时间 order they
               are still amber and counted here, just not first (设置 → 任务列表) */}
-          {busyHint(activeOpen, activeTasks, activeOwn)}
+          {busyHint(activeOpen, activeTasks, activeOwn, true)}
           {/* A tap on it offers 忽略所有: every running task's questions and held replies set aside at once */}
           {you > 0 && (
             <DropdownMenu.Root>
