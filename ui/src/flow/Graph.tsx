@@ -575,14 +575,6 @@ export default function Graph(props: {
         <text x={CARD.x + 42} y={CARD.y + 35} fontSize={9.5} fill="var(--muted-foreground)">
           {status}
         </text>
-        {secretary.asks > 0 && (
-          <g>
-            <rect x={CARD.x + CARD.w - asksW + 6} y={CARD.y - 7} width={asksW} height={14} rx={7} fill="var(--warn)" />
-            <text x={CARD.x + CARD.w - asksW / 2 + 6} y={CARD.y + 3} textAnchor="middle" fontSize={9} fontWeight={600} fill="var(--background)">
-              {asks}
-            </text>
-          </g>
-        )}
       </g>
 
       {/* what she dropped */}
@@ -669,6 +661,17 @@ export default function Graph(props: {
           {hot.ends.map((b, i) => (
             <rect key={i} x={b.x - 1.5} y={b.y - 1.5} width={b.w + 3} height={b.h + 3} rx={b.rx + 1.5} />
           ))}
+        </g>
+      )}
+
+      {/* what she waits on the person for, on her card's corner: over the white message's outline, which ran through
+          "等你 1" when the newest message was still with her (the person, 2026-12-11: "会挡住 等你 1") */}
+      {secretary.asks > 0 && (
+        <g data-hit="sec" className="cursor-pointer">
+          <rect x={CARD.x + CARD.w - asksW + 6} y={CARD.y - 7} width={asksW} height={14} rx={7} fill="var(--warn)" />
+          <text x={CARD.x + CARD.w - asksW / 2 + 6} y={CARD.y + 3} textAnchor="middle" fontSize={9} fontWeight={600} fill="var(--background)">
+            {asks}
+          </text>
         </g>
       )}
 
