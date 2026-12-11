@@ -141,8 +141,10 @@ type Count = { key: string; x: number; y: number; n: number; hot: boolean };
 
 export default function Graph(props: {
   sources: Source[];
-  /** The tasks in the picture: every one a message went to lately, and those doing something or waiting to be reviewed. */
+  /** The tasks in the picture: every one a message went to lately, and those doing something. */
   workers: Worker[];
+  /** The task list's ids in each status (lib/groups.ts): a branch says how many, and the ones not drawn fold into "+N". */
+  listed?: Partial<Record<Status, string[]>>;
   msgs: Msg[];
   secretary: { busy: boolean; asks: number };
   now: number;
@@ -167,7 +169,8 @@ export default function Graph(props: {
   const fromStart = useCallback((el: SVGElement | null) => (el as SVGAnimationElement | null)?.beginElement(), []);
 
   // The leaves, per branch: what needs the person first (amber and first, as the task list has it), then the ones a
-  // message went to lately, then by what they're doing. When they don't all fit, the rest fold into "+N"
+  // message went to lately, then by what they're doing. When they don't all fit, the rest fold into "+N", and so do
+  // the list's tasks the picture doesn't draw: the branch says the list's number, and every one of them is somewhere
   const branches = useMemo(() => {
     const latest = new Map<string, number>();
     for (const m of recent) if (m.target) latest.set(m.target, Math.max(latest.get(m.target) ?? 0, m.at));
@@ -176,13 +179,16 @@ export default function Graph(props: {
       const ws = workers
         .filter((w) => w.status === s)
         .sort((a, b) => +(b.doing === "you") - +(a.doing === "you") || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0) || rank(a) - rank(b));
-      const shown = ws.length > ROWS ? ws.slice(0, ROWS - 1) : ws;
-      const more = ws.slice(shown.length);
+      const drawn = new Set(ws.map((w) => w.id));
+      const left: Worker[] = (props.listed?.[s] ?? []).filter((id) => !drawn.has(id)).map((id) => ({ id, title: "", status: s, color: "" }));
+      const shown = ws.length > (left.length ? ROWS - 1 : ROWS) ? ws.slice(0, ROWS - 1) : ws;
+      const more = [...ws.slice(shown.length), ...left];
       const x = BX[s] - SPINE;
       const leaves: Leaf[] = shown.map((w, i) => ({ s, x, y: LEAF0 + i * LEAF, w, more: [] }));
       if (more.length) leaves.push({ s, x, y: LEAF0 + shown.length * LEAF, w: null, more });
-      const w = Math.max(PILL_MIN, Math.ceil(ICON_W + textW(NAME[s], 10) + textW(` ${ws.length}`, 10) + 16));
-      return { s, n: ws.length, list: leaves, pill: { x: BX[s] - w / 2, w } };
+      const n = props.listed?.[s]?.length ?? ws.length;
+      const w = Math.max(PILL_MIN, Math.ceil(ICON_W + textW(NAME[s], 10) + textW(` ${n}`, 10) + 16));
+      return { s, n, list: leaves, pill: { x: BX[s] - w / 2, w } };
     });
     // Pills centred on their branch, pushed apart where wide words (English) would run into each other, and kept
     // clear of the lanes along the edges
@@ -196,7 +202,7 @@ export default function Graph(props: {
       p.x = Math.min(p.x, i < list.length - 1 ? list[i + 1].pill.x - gap - p.w : W - 8 - p.w);
     }
     return list;
-  }, [workers, recent]);
+  }, [workers, recent, props.listed]);
   const leafOf = useMemo(() => {
     const m = new Map<string, Leaf>();
     for (const b of branches)
@@ -517,7 +523,7 @@ export default function Graph(props: {
       {/* the branches, by status, and their tasks */}
       {branches.map((b) => (
         <g key={b.s}>
-          <g opacity={b.n ? 1 : 0.45}>
+          <g opacity={b.n || b.list.length ? 1 : 0.45}>
             <rect x={b.pill.x} y={BR - 9} width={b.pill.w} height={18} rx={9} fill="var(--card)" stroke={TONE[b.s]} strokeWidth={1.3} />
             {icon(b.s, b.pill.x + 11)}
             <text x={b.pill.x + (b.pill.w + ICON_W) / 2} y={BR + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--foreground)">
@@ -576,7 +582,7 @@ export default function Graph(props: {
           })}
         </g>
       ))}
-      {!workers.length && (
+      {!branches.some((b) => b.list.length) && (
         <text x={MID} y={LEAF0 + 4} textAnchor="middle" fontSize={10} fill="var(--muted-foreground)">
           {L("没有在忙的任务", "No tasks at work")}
         </text>

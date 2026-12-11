@@ -1212,8 +1212,16 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   while it works, three dots while it waits on someone else, and an idle one has no mark (its eyes half shut and
   gray). Only done ones are dim: idle ones in progress were too, and beside a task to review just as idle but bright
   the person asked why (2026-12-11), so dim says finished and nothing else. A task not handed out has no robot (no
-  worker yet), only its id in a dashed outline. A branch counts the tasks in the picture, not the list's
-  total: 进行中 39 would be 37 idle ones the person doesn't want drawn.
+  worker yet), only its id in a dashed outline.
+- **One rule for every branch, and the list's numbers** (t836): a task is drawn when something goes on with it (its
+  worker works, waits on someone, needs the person), a message went to it in 8 hours, or it is open beside the
+  picture; the rest fold into its branch's "+N", and the branch says the task list's number for that group
+  (`lib/groups.ts`, the list's own rule: the two can't drift apart). It counted only what it drew, and drew every task
+  to review, a leftover of the first branches (等你 / 在干活 / 等别人 / 待验收) where 待验收 stood for 等你验收: 进行中
+  said 2 beside the list's 15 while 待验收 agreed at 19, and the person asked what the filter was ("我还是没理解为什么
+  to review 画 19，in progress 只有 2"). 18 of those 19 were as idle as the 13 left out of 进行中. Drawn on the real
+  board four ways (as it was, the rule alone, the numbers alone, both), they took both: the picture fell from eight
+  rows to three.
 - **One message white, the rest gray and counted, and a replay** (t836): taken from Antigravity's swarm graph, whose
   mentions are gray arrows with counts, whose post at the playhead is white and which replays a board post by post;
   the person picked these three of six (2026-12-11). The newest message is drawn white the whole way from its source
@@ -1229,7 +1237,7 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   in the person's name drawn back up to a "you" node), unfolding "+N", a line opening 去向 at its messages.
 - **Keeps its height**: "要保持克制，高度不能太高". A branch shows eight leaves at most (five first; the person asked for more, "我感觉可以多一点"), the rest fold into "+N" (the ones a
   message went to lately stay out, after the ones that need the person); the picture is as tall as its longest
-  branch, two to eight rows. Idle tasks nothing went to lately aren't drawn (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
+  branch, two to eight rows. Idle tasks nothing went to lately aren't drawn, in any status (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
 - **The task open beside it, and a "?"** (t836): the person asked for the task open on the left to show ("能做到当前激活的
   （左边已经打开的 task），给一个状态显式吗"). Its leaf takes the background the task list gives its current row
   (`bg-accent`, the conversation in Code's focused pane, `useCodeSession`), her card does when her conversation is open,

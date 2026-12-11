@@ -10,6 +10,7 @@ import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
 import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
 import { showInCode, useCodeSession } from "../../lib/view";
+import { useListGroups } from "../../lib/groups";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
 // A part (ui.json "parts"): the sorting room. Above, a tree from the sources through the secretary to the tasks by
@@ -88,7 +89,7 @@ const HELP_LINES = [
   L("白线：最新一条消息，下一条进来才换", "White: the newest message, until the next one comes in"),
   L("灰线：之前的消息，越旧越淡，8 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after 8 hours; numbers count them"),
   L("虚线：直达跟着那段对话的任务，不经过秘书", "Dashed: straight to the task following that conversation, past the secretary"),
-  L("分支：任务的状态，和任务列表一样", "Branches: the tasks' statuses, as in the task list"),
+  L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N"),
   L("小人：黄底编号等你，绿点在干活，蓝点在等别人，变暗已完成", "Robots: amber id needs you, green dot working, blue dots waiting on others, dim done"),
   L("铺底色：你正开着的。点小人下面只列它的，双击打开", "Shaded: the one you have open. Click a robot to list only its cards, double-click to open"),
 ];
@@ -175,16 +176,19 @@ export default function FlowPart() {
   const cur = useCodeSession();
   const openTask = useMemo(() => (cur ? (tasks ?? []).find((t) => t.session === cur || t.sessions?.includes(cur)) : undefined), [cur, tasks]);
   const open = openTask?.id ?? (cur && cur === log?.main ? "sec" : null);
-  // The tasks in the picture, each on its status's branch: the ones doing something or needing the person, the ones to
-  // review, every task a message went to lately, whatever it is now, so each message she handed out has a line to its
-  // end (a count under her that the lines didn't add up to was the first thing the person saw), and the one open beside
-  // it, so the picture always says where that one stands (the person, 2026-12-11: "当前激活的…给一个状态显式"). Idle ones
-  // nothing went to lately aren't drawn: the person found them noise (2026-12-11), and they were most of the picture
+  // The tasks in the picture, each on its status's branch, by one rule whatever the status: the ones something goes on
+  // with (working, waiting on someone, needing the person), every task a message went to lately, whatever it is now, so
+  // each message she handed out has a line to its end (a count under her that the lines didn't add up to was the first
+  // thing the person saw), and the one open beside it, so the picture always says where that one stands (the person,
+  // 2026-12-11: "当前激活的…给一个状态显式"). Idle ones nothing went to lately aren't drawn: the person found them noise
+  // (2026-12-11), and they were most of the picture; they fold into their branch's "+N", which says the list's number.
+  // Every task to review was drawn too once, a leftover of the first branches (等你 / 在干活 / 等别人 / 待验收), where it
+  // stood for 等你验收: 18 of 19 were as idle as the 13 of 进行中 left out, and the person asked why the two differed
   const workers = useMemo(() => {
     const out = new Map<string, Worker>();
     const add = (t: Task) =>
       out.set(t.id, { id: t.id, title: t.title, status: statusOf(t), doing: doingOf(t), color: colorOfRepo(t.repo), drafts: (t.outbox ?? []).filter((o) => o.state === "pending").length });
-    for (const t of live) if (t.status === "review" || doingOf(t)) add(t);
+    for (const t of live) if (doingOf(t)) add(t);
     const byId = new Map((tasks ?? []).map((t) => [t.id, t]));
     for (const m of msgs) {
       if (!m.target || out.has(m.target) || now - m.at >= WINDOW) continue;
@@ -196,6 +200,9 @@ export default function FlowPart() {
     if (openTask && !out.has(openTask.id)) add(openTask);
     return [...out.values()];
   }, [live, tasks, msgs, now, openTask]);
+  // What the task list has in each group, for the branches' numbers and their "+N"
+  const groups = useListGroups(tasks);
+  const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), review: groups.review.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
   const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
@@ -322,6 +329,7 @@ export default function FlowPart() {
         <Graph
           sources={inlets}
           workers={workers}
+          listed={listed}
           msgs={replay ? timeline.slice(0, k + 1) : msgs}
           secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }}
           now={replay ? timeline[k].at : now}

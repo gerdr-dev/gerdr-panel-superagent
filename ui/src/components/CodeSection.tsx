@@ -16,6 +16,7 @@ import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
+import { listGroups, unspoken } from "../lib/groups";
 
 // Code's whole list, drawn by this panel (lib/view.ts, layout.tsx; core CodeView list="replace"): not Code's
 // workspaces but where each piece of work stands. The secretary first; then 等你, 进行中, 待验收, 待办 — the tasks the
@@ -331,11 +332,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A task opened here (⌘T) and not spoken to yet is listed only while it's on screen: ⌘W takes it away (Gerdr's
   // hosted close) and ⇧⌘T brings it back as the same task. It was deleted on close, so ⇧⌘T brought back a
   // conversation that was no task any more (2026-11-25)
-  const untouched = (t: Task) => {
-    const s = (t as { blank?: boolean }).blank && t.session ? byId[t.session] : undefined;
-    return !!s && !(s as { lastSeq?: number }).lastSeq && !s.title;
-  };
-  const running = all.filter((t) => t.status === "running" && !(untouched(t) && !paneOf.has(t.session!)));
+  const untouched = (t: Task) => unspoken(t, t.session ? (byId[t.session] as { lastSeq?: number; title?: string } | undefined) : undefined);
+  // The groups, by the rule the sorting room counts its branches with too (lib/groups.ts)
+  const { running, review, todo, done } = listGroups(all, (t) => untouched(t) && !paneOf.has(t.session!));
   // 设置 → 任务列表 →「进行中」的排序 (settings.runningOrder): "recent" is by time alone — nothing pulled to the top,
   // not what waits on the person and not what is running (the person, 2026-12-05). "waiting-first" is the default:
   // what waits on the person first (shown even when the group is folded), then the rest, a worker running first.
@@ -343,13 +342,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const byTime = runningOrder === "recent";
   const youTasks = byTime ? [] : running.filter(needsPerson).sort(byRecent);
   const activeTasks = (byTime ? running : running.filter((t) => !needsPerson(t))).sort(byRecent);
-  const review = all.filter((t) => t.status === "review").sort(byRecent);
-  const todo = all.filter((t) => t.status === "todo").sort(byRecent);
-  // The ones not archived yet (local/_archive.ts moves old ones out): the newest few are enough here
-  const done = all
-    .filter((t) => t.status === "done")
-    .sort((a, b) => (b.doneAt ?? b.updatedAt) - (a.doneAt ?? a.updatedAt))
-    .slice(0, 30);
 
   // The rest of Code's panes: the person's own conversations (and ours no task has: a helper, an old secretary). In
   // the same groups as the tasks and moved the same way, not told apart from them (the person's call): 进行中 until
@@ -393,7 +385,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   }));
   const toImport = importSessions.length + importRepos.filter((r) => !r.have).length;
   // What waits on the person in 进行中, for the group's 等你 N: counted from the running tasks themselves, so it stays
-  // right in 按时间 order too (where nothing is pulled to the top)
+  // right in 按时间 order too (where nothing is pulled to the top). Only that: the group's own number is every running
+  // task once — it added this to activeTasks, which hold them too in 按时间 order, and counted them twice there
   const you = running.filter(needsPerson).length + youOwn.length;
 
   const move = (t: Task, to: Status) => act("setStatus", { id: t.id, status: to }).catch((e) => toast?.error?.(String(e?.message ?? e)));
@@ -874,7 +867,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         {/* The two +s differ by place (the person, 2026-11-27): 进行中's starts a conversation now, the same page as ⌘T
             (a worker spoken to directly), 待办's writes a task down for later or for the secretary. Both opened the task
             dialog for a while, and ⌘T, the only way to pick the worker yourself, had nothing in the list to click */}
-        <FoldTitle open={activeOpen} onClick={foldActive} icon={STATUS_ICON.running} label={L("进行中 {n}", "In progress {n}", { n: you + activeTasks.length + activeOwn.length })}>
+        <FoldTitle open={activeOpen} onClick={foldActive} icon={STATUS_ICON.running} label={L("进行中 {n}", "In progress {n}", { n: running.length + youOwn.length + activeOwn.length })}>
           {/* What waits on the person is in 进行中, first and in amber, not a group of its own: DESIGN.md, 2026-11-13
               (「不需要 等你 和 进行中。否则就是会跳来跳去…等我的直接提前，黄色」). It was a group here for a day, right under
               the secretary, and read as something of the secretary's rather than work in progress. In 按时间 order they
