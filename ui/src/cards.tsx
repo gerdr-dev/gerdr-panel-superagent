@@ -546,7 +546,7 @@ type Out = { state: "pending" | "sent" | "skipped" | "withdrawn" | "missing"; te
  * the same card, read-only, coloured by how it ended. Asked again every 30s while on screen, since the board's card
  * can answer it too.
  */
-function TaskOutgoing({ card }: CardProps) {
+export function TaskOutgoing({ card }: CardProps) {
   const c = card as { ref?: string; project?: string; task?: string; where?: string; text?: string };
   const [st, get] = useCardStatus<Out>(
     c.project,
