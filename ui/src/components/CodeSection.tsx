@@ -376,7 +376,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A page a block on this screen opened (an article from the 内容 block, its entry's page: Gerdr's inBlock) is that
   // block's, which lists it and is its way back, so it isn't listed here a second time; once the block isn't on screen
   // it is 其他 again (the person, 2026-12-11: 不进列表，跟着块走).
-  const other = rows.filter((r) => (r.kind !== "session" && r.kind !== "new" && !r.owner && !r.inBlock) || (r.current && importable.includes(r)));
+  // A 待办's own page (pages/todo/[id].tsx) is that task's row, lit while it's in front, not a stray page in 其他
+  const todoOf = (r: CodeRowInfo) => (r.kind === "page" && r.page?.key === project && r.page.path.startsWith("/todo/") ? r.page.path.slice(6) : undefined);
+  const todoFront = todoOf(rows.find((r) => r.current && todoOf(r)) ?? ({} as CodeRowInfo));
+  const other = rows.filter((r) => !todoOf(r) && ((r.kind !== "session" && r.kind !== "new" && !r.owner && !r.inBlock) || (r.current && importable.includes(r))));
   // 从 Code 导入: this project's workspaces (as repositories) and those conversations
   const [importing, setImporting] = useState(false);
   const wsDirs = [...new Map(codeRows.filter((r) => r.workspace.cwd).map((r) => [r.workspace.cwd!.replace(/\/+$/, ""), r.workspace.name])).entries()];
@@ -622,7 +625,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       key={t.id}
       t={t}
       pane={t.session ? paneOf.get(t.session) : undefined}
-      current={(!!t.session && cur === t.session) || detail === t.id}
+      current={(!!t.session && cur === t.session) || detail === t.id || (t.status === "todo" && todoFront === t.id)}
       action={action}
       agent={plannedAgent(t)}
       running={t.session && byId[t.session] ? busy(t.session) : t.live?.status === "running"}
@@ -728,7 +731,24 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const shownTask = detailTask ?? lastTask.current;
   const closingTask = closing ? all.find((t) => t.id === closing) : undefined;
   const byTask = useMemo(() => Object.fromEntries(all.map((t) => [t.id, t])), [tasks]);
-  const openDetail = (id: string) => (closeCodeDrawer(), setDetail(id));
+  // A 待办 opens as a pane of Code drawn as a conversation not started yet (pages/todo/[id].tsx), which becomes its
+  // worker's conversation in place once handed out (the person, 2026-12-11: 「派发了之后…无缝进入」). Other tasks with no
+  // conversation (finished, given up) keep the card over the window. Through refs: effects below call it from a
+  // closure made once.
+  const openPage = (core as unknown as { useOpenPage?: () => ((path: string) => void) | null }).useOpenPage?.() ?? null;
+  const pageRef = useRef(openPage);
+  pageRef.current = openPage;
+  const tasksRef = useRef(all);
+  tasksRef.current = all;
+  const openDetail = (id: string) => {
+    closeCodeDrawer();
+    const open = pageRef.current;
+    if (open && tasksRef.current.find((t) => t.id === id)?.status === "todo") {
+      setDetail("");
+      open(`/todo/${id}`);
+      (core as unknown as { inboxItemShown?: (key: string, id: string) => void }).inboxItemShown?.(project, id);
+    } else setDetail(id);
+  };
   // ⌘K finds any task (finished ones too, not only those listed), and opens it like a click on its row: its worker's
   // conversation, or the card of one not handed out. This lived in the board (BoardPage), which isn't drawn since the
   // panel hosts Code, so ⌘K had lost the tasks (2026-11-26). Same rows as the list, in its order (等你, 进行中 by

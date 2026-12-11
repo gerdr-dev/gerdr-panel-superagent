@@ -10,7 +10,9 @@ import { project } from "./gerdr";
 /** A pane of Code's layout (core CodeRowInfo): a conversation, a terminal, a file, a browser page… */
 export type CodeRowInfo = {
   pane: string;
-  kind: "session" | "terminal" | "file" | "browser" | "subagent" | "new";
+  kind: "session" | "terminal" | "file" | "browser" | "subagent" | "page" | "new";
+  /** A panel's page in a pane (kind "page"): which panel and page. */
+  page?: { key: string; path: string; title?: string };
   session?: string;
   cwd?: string;
   workspace: { id: string; name: string; cwd?: string };

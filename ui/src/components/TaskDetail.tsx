@@ -20,7 +20,7 @@ import { run } from "../lib/gerdr";
 import * as core from "@gerdr/core";
 import { isSubmitEnter } from "../lib/utils";
 import { Md } from "../lib/markdown";
-import { newCodeTab } from "../lib/view";
+import { newCodeTab, openTask, showInCode as showInCodeNow } from "../lib/view";
 import { L } from "../lib/i18n";
 import { usePrStates, type PrState } from "../lib/prstate";
 
@@ -1205,6 +1205,231 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
   );
 }
 
+
+/** Gerdr's showInCodeView with `inPane` (a Gerdr before it ignores the option and opens the conversation as usual). */
+const putInPane = (session: string, pane?: string) =>
+  (core as unknown as { showInCodeView?: (s: string, r?: string, o?: { inPane?: string }) => void }).showInCodeView?.(session, undefined, pane ? { inPane: pane } : undefined);
+
+/**
+ * A 待办 as a conversation not started yet, in a pane of Code (pages/todo/[id].tsx): what it's about as the first
+ * message's bubble, and under it the chat's composer (folder, mode, model; Enter assigns). Assigned, the pane becomes
+ * its worker's conversation in the same spot, whose first message is that bubble with the composer's words after it
+ * (local/tasks.ts start: prompt + remark). The person, 2026-12-11: 「派发了之后，就进入到 worker 界面，无缝进入」 — the
+ * drawer over the window closed and a pane opened elsewhere, which read as being taken somewhere else.
+ */
+export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string, Task>; act: Act; pane?: string }) {
+  openChat = (session) => showInCodeNow(session);
+  const { busy, err, go } = useAction(act);
+  // Handed out (here, by its ▶ in the list, or by the secretary): this pane becomes its worker's conversation
+  useEffect(() => {
+    if (t.session && t.status !== "todo") putInPane(t.session, pane);
+  }, [t.session, t.status]);
+  const editable = t.status === "todo" && !t.routing && !t.session && !t.reroute;
+  // A message from outside: its text is the sender's, the bubble; the box is the person's own notes (remark), sent
+  // after it. Written by the person: the box is what to do, as a new conversation's composer holds the first message
+  const quoted = !!t.origin && !t.assigned;
+  const [text, setText] = useState(quoted ? (t.remark ?? "") : (t.prompt ?? t.title));
+  const [reply, setReply] = useState(t.replyDraft ?? "");
+  // What was sent, drawn as the bubble until the worker's conversation takes the pane
+  const [sent, setSent] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const quote = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = quote.current;
+    if (!el) return;
+    const check = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [t.prompt, open, sent]);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const max = Math.round(window.innerHeight * 0.4);
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+  }, [text]);
+  const saved = quoted ? (t.remark ?? "") : (t.prompt ?? t.title);
+  const dirty = editable && text.trim() !== saved.trim();
+  const saving = useRef<Promise<boolean> | null>(null);
+  const save = () => {
+    if (saving.current) return saving.current;
+    const v = text.trim();
+    const p = (async () => {
+      if (!dirty || (!quoted && !v)) return true;
+      return !!(await go("edit", "edit", quoted ? { id: t.id, remark: v } : { id: t.id, title: firstLine(v) || t.title, prompt: v }));
+    })().finally(() => (saving.current = null));
+    saving.current = p;
+    return p;
+  };
+  const foot = t.status === "todo" && !t.routing && t.assigned?.state !== "ask";
+  const stepBusy = busy !== "" && busy !== "edit";
+  const canStart = foot && !t.reroute && !stepBusy && sent === null && (quoted || !!t.assigned || !editable || !!text.trim());
+  const start = async () => {
+    if (!canStart || !(await save())) return;
+    const words = quoted ? [t.prompt ?? t.title, text.trim()].filter(Boolean).join("\n\n") : text.trim() || (t.prompt ?? t.title);
+    setSent(words);
+    setText("");
+    let out: unknown;
+    try {
+      out = await act("start", { id: t.id, ...(t.canReply ? { reply } : {}) });
+    } catch (e: any) {
+      setSent(null);
+      setText(quoted ? text : words);
+      toastError?.(String(e?.message ?? e));
+      return;
+    }
+    // Straight from the answer when it has the worker; otherwise the effect above, once the task list has it
+    const session = (out as { session?: string } | null)?.session;
+    if (session) putInPane(session, pane);
+  };
+  const reroute = async () => {
+    const v = text.trim();
+    if (!v || stepBusy) return;
+    if (await go("reroute", "reroute", { id: t.id, feedback: v })) {
+      setText(quoted ? "" : (t.prompt ?? t.title));
+      if (quoted && t.remark) void act("edit", { id: t.id, remark: "" });
+    }
+  };
+  const bubbleText = sent ?? (quoted || !editable ? (t.prompt ?? t.title) : "");
+  const header = (toggle: React.ReactNode) => (
+    <div className="flex items-center gap-2 px-3 py-1.5 text-[12px] text-muted-foreground">
+      <span className="font-mono">{t.id}</span>
+      <span className="shrink-0">· {waitsOnUser(t) ? L("等你", "Needs you") : COLS.find((c) => c.id === boardCol(t))?.title}</span>
+      <span className="min-w-0 flex-1" />
+      {toggle}
+      <TaskMenu t={t} act={act} />
+    </div>
+  );
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Trail header={header} task={t.id} version={t.updatedAt} onSession={(id) => openChat(id, t.id)} onTask={(id) => openTask(id)} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 py-6 text-sm">
+          <div className="flex justify-center">
+            <Meta t={t} byId={byId} extra={<span>· {liveText(t)}</span>} />
+          </div>
+          {bubbleText && (
+            <div className={clsx("flex justify-end transition-opacity duration-500", sent !== null && "opacity-60")}>
+              <div className="w-fit max-w-[max(80%,280px)] min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] break-words text-white dark:bg-brand/70">
+                <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
+                  <Md>{bubbleText}</Md>
+                </div>
+                {(cut || open) && (
+                  <button className="mt-1 text-[12px] text-white/80 underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
+                    {open ? L("收起", "Show less") : L("展开全部", "Show all")}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {sent !== null && (
+            <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {L("worker 在起…", "Starting the worker…")}
+            </p>
+          )}
+          {t.summary && <Md>{t.summary}</Md>}
+          <Links t={t} />
+          {t.assigned?.state === "ask" && <AssignBox t={t} act={act} save={save} />}
+          {t.assigned && t.assigned.state !== "ask" && !t.session && <ReplyBox t={t} act={act} />}
+          {t.canReply && !t.routing && sent === null && (
+            <label className="block space-y-1.5">
+              <span className="block text-[12px] text-muted-foreground">
+                {L("派出去时回复", "When assigned, reply to")}
+                {t.origin?.title ? <span title={t.origin.title}> {t.origin.title.split(/[:：]/)[0].slice(0, 40)} </span> : L("对方", " the sender")}
+                <span className="opacity-70">{L(" · 留空就不回", " · leave empty to not reply")}</span>
+              </span>
+              <textarea
+                rows={2}
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                placeholder={L("派出去时发给发消息的人", "Sent to the person who wrote, when assigned")}
+                className={`w-full resize-y rounded-md border bg-background px-3 py-2 ${txt} leading-relaxed outline-none focus:ring-2 focus:ring-ring`}
+              />
+            </label>
+          )}
+          {(t.routing || (t.reroute && t.status === "todo")) && (
+            <p className="flex items-center gap-1.5 text-[12px] text-brand">
+              <Loader2 className="size-3.5 shrink-0 animate-spin" />
+              <span className="min-w-0 flex-1 truncate" title={t.reroute?.feedback}>
+                {t.reroute ? L("秘书在按你的意见重排：", "The secretary is reassigning per your feedback: ") + t.reroute.feedback : L("Superagent 在派", "Superagent is assigning")}
+              </span>
+              {t.reroute?.router && (
+                <button className="shrink-0 hover:underline" onClick={() => openChat(t.reroute!.router!)}>
+                  {L("看它的对话", "See its conversation")}
+                </button>
+              )}
+            </p>
+          )}
+          {err && (
+            <p role="alert" className="text-[12px] text-bad">
+              {err}
+            </p>
+          )}
+        </div>
+      </div>
+      {foot && !t.reroute && (
+        <div className="mx-auto w-full max-w-[800px] shrink-0 px-3 pb-3">
+          <div className="gerdr-composer rounded-2xl">
+            <textarea
+              ref={(el) => {
+                box.current = el;
+                focusOnOpen(el);
+              }}
+              rows={1}
+              value={text}
+              disabled={sent !== null}
+              onChange={(e) => setText(e.target.value)}
+              onBlur={() => void save()}
+              onKeyDown={(e) => {
+                if (!isSubmitEnter(e)) return;
+                e.preventDefault();
+                void start();
+              }}
+              placeholder={
+                quoted
+                  ? L("补充你的判断、重点、约束（会接在上面这段后面），回车派出去", "Add your take, focus, constraints (sent after the text above); Enter assigns")
+                  : L("要 agent 做什么，回车派出去", "What should the agent do; Enter assigns")
+              }
+              className={`block w-full resize-none bg-transparent px-4 pt-3 pb-1 ${txt} leading-relaxed outline-none`}
+            />
+            <div className="flex items-center gap-1 px-2 pb-2">
+              <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+              <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+              <span className="min-w-0 flex-1" />
+              {editable && !t.assigned && (
+                <Button
+                  variant="ghost"
+                  className="text-[12px] text-muted-foreground"
+                  disabled={!text.trim() || stepBusy || sent !== null}
+                  title={L("把框里的话交给秘书，它按你的意见重排（换仓库、拆开、换人）", "Hand the box's words to the secretary to reassign (another repository, split, someone else)")}
+                  onClick={() => void reroute()}
+                >
+                  {busy === "reroute" && <Loader2 className="size-3.5 animate-spin" />}
+                  {L("让秘书重排", "Ask secretary to reassign")}
+                </Button>
+              )}
+              <button
+                aria-label={L("派出去", "Assign")}
+                title={L("派出去（回车）", "Assign (Enter)")}
+                disabled={!canStart}
+                onClick={() => void start()}
+                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity disabled:opacity-25"
+              >
+                {busy === "start" || sent !== null ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-4" />}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The task drawer closes on a click outside it (set by TaskDetail: the drawer is over Code, not over the board). */
 let closeOutside = false;
