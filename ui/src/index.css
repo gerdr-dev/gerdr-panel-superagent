@@ -178,17 +178,21 @@
   }
 }
 
-/* The sorting room's list (pages/part/flow.tsx): the chat's own cards, tighter for a side column. The classes are
-   the built-in card's (@gerdr/chat ChoiceCard: my-1.5 p-4; ChoiceList: -mx-2.5; the ✕ of cards.tsx IgnoreButton:
-   top-5); its text is in em, so the font size here sizes it all. The yellow left edge stays: it was taken out once as
-   saying nothing where everything waits on the person, and the person wanted it back ("黄边没有了吗？我认为还是要的",
-   2026-12-11). Ours (cards.tsx) draw the words of a message at the chat's own size, --gerdr-font: a draft to send, a
-   reply sent. Here that size is the list's, as the built-in card's 1em body is: at the chat's 14px+ beside the 12px
-   heading and buttons, a draft looked too big (the user, 2026-12-11). */
+/* The sorting room's list (pages/part/flow.tsx): the chat's own cards, tighter for a side column, and without the
+   yellow left edge — everything there waits on the person, so the edge said nothing (2026-12-11). The classes are
+   the built-in card's (@gerdr/chat ChoiceCard: my-1.5 p-4 border-l-2; ChoiceList: -mx-2.5; the ✕ of cards.tsx
+   IgnoreButton: top-5); its text is in em, so the font size here sizes it all. Ours (cards.tsx) draw the words of a
+   message at the chat's own size, --gerdr-font: a draft to send, a reply sent. Here that size is the list's, as the
+   built-in card's 1em body is: at the chat's 14px+ beside the 12px heading and buttons, a draft looked too big (the
+   user, 2026-12-11). */
 .flow-cards {
   font-size: 12.5px;
   line-height: 1.5;
   --gerdr-font: 12.5px;
+}
+.flow-cards .border-l-2 {
+  border-left-width: 1px;
+  border-left-color: var(--border);
 }
 .flow-cards .p-4 {
   padding: 8px 10px;

@@ -560,10 +560,9 @@ export default function Graph(props: {
           height={CARD.h}
           rx={10}
           fill={props.open === "sec" ? "var(--accent)" : "var(--card)"}
-          // amber in the picture is only what waits on the person (等你 N, an id on amber): her own judging drew an
-          // amber edge beside her amber 等你 N, read as one thing (the person picked dropping it, 2026-12-11); 在判断 N 条
-          // on the line below says it
-          stroke={selected === "sec" ? PICK : "var(--border)"}
+          // amber while a message is still with her (在判断). Dropped for an hour as the amber of 等你 N beside it, the
+          // person wanted it back (2026-12-11: "我说的是秘书的黄边…我认为还是要的"); 等你 N is drawn over the outline now
+          stroke={selected === "sec" ? PICK : judging ? "var(--warn)" : "var(--border)"}
           strokeWidth={selected === "sec" ? 1.5 : 1.2}
         />
         <image href={sprite(SECRETARY, SECRETARY_PAL)} x={CARD.x + 10} y={CARD.y + 10} width={24} height={25.5} style={{ imageRendering: "pixelated" }} />

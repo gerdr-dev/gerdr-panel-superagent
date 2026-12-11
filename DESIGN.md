@@ -1268,11 +1268,11 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   the choices (12 hours) shows as one more, picked. With the hours a setting, the picture asks the log for them
   (`superagent.log` `since`) instead of the last 60 messages, which on the lb board had reached back two of the eight
   hours it said it drew.
-- **Amber only for what waits on the person** (t836): her card had an amber edge while a message was still with
-  her (在判断), the amber of 等你 N on its corner and of the ids waiting on the person, so the two read as one thing; the
-  person asked when she was white and when amber ("什么时候秘书是白框，什么时候是黄框？") and picked dropping it. 在判断
-  N 条 on her card's line says it; the white outline still marks the newest message's end on her while she has it. The
-  outline had also run through 等你 N; the badge is drawn over it.
+- **Her amber edge while she judges, 等你 N over the outline** (t836): her card is edged amber while a message is still
+  with her (在判断); the white outline round the newest message's end goes round her too while she has it. The person
+  asked when she was white and when amber ("什么时候秘书是白框，什么时候是黄框？"): the outline had run through her
+  amber 等你 N, which read as part of the amber edge. The edge was dropped for an hour as the same amber as 等你 N, and
+  the person wanted it back ("我说的是秘书的黄边"); what was wrong was the badge under the outline, now drawn over it.
 - **Drawn once both are in** (t836): the log comes before the task list (0.07s against 0.7s on the default board), and
   for that second every task a message went to was drawn gray under 已完成 0, the fallback for one archived since;
   before either came, her card said 空闲 over 没有在忙的任务 and the card below said no message had come in 24 hours.
