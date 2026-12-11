@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
-import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, type CodePaneTag } from "../lib/view";
+import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, unspoken } from "../lib/groups";
 
@@ -776,6 +776,16 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         const t = allRef.current.find((x) => x.id === id);
         // After the panel's switch has rendered: the panelShown effect below clears what's open while hidden
         setTimeout(() => (t?.session && t.status !== "todo" ? showInCode(t.session) : openDetail(id)));
+      }),
+    [],
+  );
+  // A task opened from outside the list (the sorting room's double-click: lib/view.ts openTask), as a click on its row
+  useEffect(
+    () =>
+      onOpenTask((id) => {
+        const t = allRef.current.find((x) => x.id === id);
+        if (t?.session && t.status !== "todo") showInCode(t.session);
+        else openDetail(id);
       }),
     [],
   );

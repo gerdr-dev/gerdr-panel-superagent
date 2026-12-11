@@ -2,6 +2,7 @@ import * as core from "@gerdr/core";
 import type { ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 import type { SettingsTab } from "../components/SettingsSheet";
+import { project } from "./gerdr";
 
 // This panel is a Code of its own, made from Code's parts (core CodeView): Gerdr's panes, tabs and terminals as they
 // are, and a list we draw ourselves, grouped by where each piece of work stands instead of by workspace. There is no board. What's behind the secretary (设置, 流程, 记忆, 触发器, 定时任务, 去向) is a sheet over Code.
@@ -130,6 +131,27 @@ export const useCodeCloseFallback: (
   fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void | boolean,
   tasks?: string[],
 ) => void = c.useCodeCloseFallback ?? (() => {});
+
+/**
+ * A task opened from outside the list, as a click on its row opens it (CodeSection): its worker's conversation, or the
+ * card of one that has none (TaskDetail). The sorting room's double-click on a 待办 did nothing before (the person,
+ * 2026-12-11: "为什么有一些无法双击打开"). A window event for this panel (`project`), which the list marks taken: false
+ * back means no list of ours is on screen to open it.
+ */
+const OPEN_TASK = "superagent:open-task";
+export function openTask(id: string): boolean {
+  return !window.dispatchEvent(new CustomEvent(OPEN_TASK, { detail: { project, id }, cancelable: true }));
+}
+export function onOpenTask(fn: (id: string) => void) {
+  const h = (e: Event) => {
+    const d = (e as CustomEvent<{ project: string; id: string }>).detail;
+    if (d?.project !== project) return;
+    e.preventDefault();
+    fn(d.id);
+  };
+  window.addEventListener(OPEN_TASK, h);
+  return () => window.removeEventListener(OPEN_TASK, h);
+}
 
 /** The settings sheet's open tab; null = Code. Not kept across reloads: coming back, one wants Code. */
 let settings: SettingsTab | null = null;

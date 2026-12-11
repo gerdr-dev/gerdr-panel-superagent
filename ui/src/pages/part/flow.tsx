@@ -13,7 +13,7 @@ import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
 import { DEFAULTS, type SortingRoom } from "../../lib/settings";
 import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
-import { showInCode, useCodeSession } from "../../lib/view";
+import { openTask as openFromList, showInCode, useCodeSession } from "../../lib/view";
 import { useListGroups } from "../../lib/groups";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
@@ -66,7 +66,8 @@ function colorOfRepo(repo?: string) {
   return PRESETS[Math.abs(h) % (PRESETS.length - 1)].hex;
 }
 
-// A task's branch: the task list's group, dropped ones with done (as the list's column has them)
+// A task's branch: the task list's group. Dropped ones are never drawn (Graph.tsx Status), so none gets here; the
+// mapping only keeps the type whole
 const statusOf = (t: Task): Status => (t.status === "dropped" ? "done" : t.status);
 
 // What its worker is doing now, drawn on its leaf. 等你 is read as the task list reads it (CodeSection needsPerson /
@@ -179,25 +180,34 @@ export default function FlowPart() {
   }, []);
   useEffect(() => setNow(Date.now()), [log]);
   // What came in and where it went: straight to a task that follows its conversation (or waits on an answer there),
-  // or through the secretary to the task she gave it to, or to nobody
+  // or through the secretary to the task she gave it to, or to nobody. A task given up since isn't drawn, so what she
+  // gave it is with 没接, as a message that stopped a task is: nothing goes on with it (12 of her 27 on the lb board,
+  // 2026-12-11). One that went straight to such a task never passed her and has nowhere to be drawn: left out
+  const gone = useMemo(() => new Set((tasks ?? []).filter((t) => t.status === "dropped").map((t) => t.id)), [tasks]);
   const msgs: Msg[] = useMemo(
     () =>
       (log?.items ?? [])
         .filter((x) => x.state !== "filtered")
-        .map((x) => {
+        .flatMap((x) => {
           const target = targetOf(x);
           const via = x.via?.find((v) => target === undefined || v.task === target);
+          const to = via ? via.task : target;
+          const was = to && gone.has(to) ? to : undefined;
+          if (was && via) return [];
           const who = x.event.who || x.event.actor || "";
-          return {
-            id: x.id,
-            source: platformOf(x.event.source).key,
-            target: via ? via.task : target,
-            direct: !!via,
-            at: x.at,
-            label: `${who ? who + L("：", ": ") : ""}${(x.event.text || x.event.title || "").slice(0, 80)}`,
-          };
+          return [
+            {
+              id: x.id,
+              source: platformOf(x.event.source).key,
+              target: was ? null : to,
+              direct: !!via,
+              at: x.at,
+              label: `${who ? who + L("：", ": ") : ""}${(x.event.text || x.event.title || "").slice(0, 80)}`,
+              ...(was ? { was } : {}),
+            },
+          ];
         }),
-    [log],
+    [log, gone],
   );
   // The conversation open beside the picture (Code's focused pane, as the task list marks its current row): its task,
   // or the secretary's own
@@ -218,7 +228,15 @@ export default function FlowPart() {
   const workers = useMemo(() => {
     const out = new Map<string, Worker>();
     const add = (t: Task) =>
-      out.set(t.id, { id: t.id, title: t.title, status: statusOf(t), doing: doingOf(t), color: colorOfRepo(t.repo), drafts: (t.outbox ?? []).filter((o) => o.state === "pending").length });
+      out.set(t.id, {
+        id: t.id,
+        title: t.title,
+        status: statusOf(t),
+        doing: doingOf(t),
+        color: colorOfRepo(t.repo),
+        drafts: (t.outbox ?? []).filter((o) => o.state === "pending").length,
+        bare: !(t.session && t.status !== "todo"),
+      });
     for (const t of live) if (doingOf(t)) add(t);
     const byId = new Map((tasks ?? []).map((t) => [t.id, t]));
     for (const m of msgs) {
@@ -228,7 +246,7 @@ export default function FlowPart() {
       if (t) add(t);
       else out.set(m.target, { id: m.target, title: "", status: "done", color: PRESETS[9].hex });
     }
-    if (openTask && !out.has(openTask.id)) add(openTask);
+    if (openTask && !out.has(openTask.id) && openTask.status !== "dropped") add(openTask);
     return [...out.values()];
   }, [live, tasks, msgs, now, openTask, windowMs]);
   const box = useRef<HTMLDivElement>(null);
@@ -297,7 +315,8 @@ export default function FlowPart() {
     const x = white && items.get(white.id);
     if (!white || !x) return undefined;
     const p = platformOf(x.event.source);
-    const id = white.target;
+    // A task given up since is drawn as 没接 (msgs above); in words it is still where she gave it
+    const id = white.was ?? white.target;
     const t = id ? (tasks ?? []).find((t) => t.id === id) : undefined;
     const word = id ? wordOf(t) : "";
     const where =
@@ -310,9 +329,14 @@ export default function FlowPart() {
     return { source: p.label, color: p.color, who: x.event.who || x.event.actor || "", text, at: x.at, where, title: t ? `${t.id} ${t.title}` : undefined };
   }, [white, items, tasks]);
   const whiteTask = white?.target ? (tasks ?? []).find((t) => t.id === white.target) : undefined;
+  // Double-click: what a click on its row in the list opens, its worker's conversation or, for a 待办 with none, its
+  // card (lib/view.ts openTask). Only conversations opened here once, and a 待办 did nothing (the person, 2026-12-11:
+  // "为什么有一些无法双击打开"); with no list of ours on screen to open the card, it says so
   const onOpen = (h: Hit) => {
     const t = h?.kind === "task" ? (tasks ?? []).find((t) => t.id === h.id) : undefined;
-    if (t?.session) showInCode(t.session);
+    if (!t) return;
+    if (t.session && t.status !== "todo") return showInCode(t.session);
+    if (!openFromList(t.id)) toast?.error?.(L("{id} 还没有对话：在任务列表里点它看任务卡片", "{id} has no conversation yet: click it in the task list for its card", { id: t.id }));
   };
   // A tooltip beside the pointer, on the side with more room, and never past the column's edges: opened leftward from
   // the middle it ran out of the column and was cut off (the person, 2026-12-11). Placed once its width is known,

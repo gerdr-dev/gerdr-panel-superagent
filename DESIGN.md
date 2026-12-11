@@ -1200,7 +1200,13 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   on an answer there) dashed green, down a lane of its own between the branches so it crosses no leaves. What she
   dropped goes out to her left (没接). Every task a message went to lately hangs on its status's branch, an archived one
   with 已完成, so every message she handed out has a line to its end: a count under her that the lines didn't add up
-  to was the first thing the person saw.
+  to was the first thing the person saw. A task given up since isn't drawn, as the list shows none (its 已完成 is done
+  ones only): dropped ones hung on 已完成 here, robots a double-click opened nothing on, and the person asked why they
+  were there at all ("放弃的任务我认为就不需要显式出来…左侧 Done 都不会出现放弃的任务吧", 2026-12-11). What she gave
+  such a task is with 没接, as a message that stopped a task already was: nothing goes on with it (12 of her 27 that
+  day on the lb board); the card under the tree still says where it went (派给 t604 · 已放弃). A double-click opens
+  what a click on the task's row opens: its conversation, or a 待办's card (`lib/view.ts` openTask, answered by the
+  list).
 - **Branches by status, what a worker does on its leaf** (t836): the first tree had a branch each for 等你, 在干活 and
   等别人 next to 待验收, and to-do and done tasks as chips on her right. The person: "我感觉现在的分割有点乱……我们的任务
   状态又是4个（待办、进行中、review、完成）……但是又把 review 放进来了", two ways of sorting in one row. Drawn both ways

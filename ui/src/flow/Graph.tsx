@@ -21,14 +21,34 @@ import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels"
 // every other line is gray, brighter the newer, with how many messages took it written on it. Taken from Antigravity's
 // swarm graph (2026-12-11), whose mentions are gray arrows with counts and whose post at the playhead is white.
 
-/** A task's status as the task list groups them: the branches, in the list's order (dropped ones are with done). */
+/** A task's status as the task list groups them: the branches, in the list's order. Dropped ones aren't drawn: the
+ *  list shows none (its 已完成 is done ones only), and they hung on 已完成 here, robots that opened nothing (the
+ *  person, 2026-12-11: "放弃的任务我认为就不需要显式出来"). */
 export type Status = "todo" | "running" | "review" | "done";
 /** What a task's worker is doing right now, drawn on its leaf: it needs the person, it works, it waits on someone else. */
 export type Doing = "you" | "run" | "wait";
-export type Worker = { id: string; title: string; status: Status; doing?: Doing; color: string; drafts?: number };
+export type Worker = {
+  id: string;
+  title: string;
+  status: Status;
+  doing?: Doing;
+  color: string;
+  drafts?: number;
+  /** No worker's conversation (a 待办 not handed out): no robot, its id in an outline. Unset: a 待办 is one. */
+  bare?: boolean;
+};
 export type Source = { key: string; label: string; color: string };
 /** A message as the log has it: where it came in, the task it went to (null: nowhere; undefined: being judged). */
-export type Msg = { id: string; source: string; target?: string | null; direct: boolean; at: number; label: string };
+export type Msg = {
+  id: string;
+  source: string;
+  target?: string | null;
+  direct: boolean;
+  at: number;
+  label: string;
+  /** The task it went to, given up since: not drawn, so the message is with 没接 (target null); the card names it. */
+  was?: string;
+};
 export type Hit =
   | { kind: "task"; id: string }
   | { kind: "sec" }
@@ -279,8 +299,9 @@ export default function Graph(props: {
 
   // ---- where lines end ----
   const twigEnd = (l: Leaf) => l.x + STUB;
-  // A task not handed out yet has no worker, so no robot: its id in a dashed outline
-  const bare = (l: Leaf) => !!l.w && l.w.status === "todo";
+  // A task with no worker (not handed out yet) has no robot: its id in a dashed outline. Double-clicked, it opens its
+  // card, as its row in the list does (flow.tsx)
+  const bare = (l: Leaf) => !!l.w && (l.w.bare ?? l.w.status === "todo");
   const idEnd = (l: Leaf) =>
     !l.w ? l.x + ROBOT_X + MORE_W : bare(l) ? l.x + ROBOT_X + textW(l.w.id, 9.5) + 12 : l.x + ID_X + textW(l.w.id, 9.5) + (l.w.doing ? MARK_W[l.w.doing] : 0);
   const leafBox = (l: Leaf): Box =>
