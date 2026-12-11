@@ -9,6 +9,7 @@ import { PathPick, useAgents, type AgentChoice, type AgentOption } from "./picke
 import { MODES } from "../settings/Settings";
 import type { Who } from "../lib/settings";
 import { L } from "../lib/i18n";
+import { useTouchMenu } from "../lib/touchMenu";
 
 const AgentIcon = (core as unknown as { AgentIcon?: (p: { agent: string; className?: string }) => ReactNode }).AgentIcon;
 
@@ -88,22 +89,12 @@ const CHIP = "gap-1.5 rounded-full border border-border/60 bg-muted/50 pl-1.5 pr
 
 function Drop({ label, chip, children }: { label: ReactNode; chip?: boolean; children: ReactNode }) {
   const container = usePortalContainer();
-  const [open, setOpen] = useState(false);
-  // A finger opens it on lifting (a tap), not on touching: Radix opens on pointerdown, so a swipe along the chips'
-  // row (it scrolls sideways on a phone) popped a menu up and stopped the swipe (the person, 2026-12-12). A mouse
-  // still opens it on press; keys go through Radix as before.
-  const [touch, setTouch] = useState(false);
+  // A tap opens it on release and closes it again on the next tap; a swipe along the chips' row (it scrolls sideways
+  // on a phone) scrolls instead of popping it up — the chat composer's way (lib/touchMenu.ts; the person, 2026-12-12)
+  const menu = useTouchMenu();
   return (
-    <M.Root modal={false} open={open} onOpenChange={setOpen}>
-      <M.Trigger
-        className={cn(BASE, chip && CHIP)}
-        onPointerDown={(e) => {
-          const t = e.pointerType !== "mouse";
-          setTouch(t);
-          if (t) e.preventDefault();
-        }}
-        onClick={() => touch && setOpen((o) => !o)}
-      >
+    <M.Root modal={false} {...menu.rootProps}>
+      <M.Trigger {...menu.triggerProps} className={cn(BASE, chip && CHIP)}>
         {label}
         <ChevronDown className="-ml-0.5 size-3 shrink-0 opacity-60" />
       </M.Trigger>
@@ -113,6 +104,7 @@ function Drop({ label, chip, children }: { label: ReactNode; chip?: boolean; chi
           side="top"
           sideOffset={4}
           onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={menu.onInteractOutside}
           className="pointer-events-auto z-50 max-h-[min(60vh,var(--radix-dropdown-menu-content-available-height))] w-72 overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {children}
