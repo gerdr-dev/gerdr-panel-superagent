@@ -5,11 +5,15 @@ import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels"
 // The sorting room's picture: a tree, which the person picked out of three on the same sample (2026-12-11, t836; a
 // metro map and a circuit board were the others; "最好懂"). Where messages come in is on top, the secretary under it,
 // a branch per state the workers are in and the workers as its leaves. Where messages went is drawn as lines that
-// stay, brighter the newer: from a source to her for what came in; from her down a branch to a worker for what she
-// handed out; from a source down a lane of its own to a worker for a conversation that worker follows (it never passed
-// her); out to her sides for what she dropped and for tasks that hang on no branch (to do, done, idle). A conveyor
-// belt before it only showed a message while it moved, and a honeycomb after it copied the picture the person had
-// shown instead of being our own.
+// stay: from a source to her for what came in; from her down a branch to a worker for what she handed out; from a
+// source down a lane of its own to a worker for a conversation that worker follows (it never passed her); out to her
+// sides for what she dropped and for tasks that hang on no branch (to do, done, idle). A conveyor belt before it only
+// showed a message while it moved, and a honeycomb after it copied the picture the person had shown instead of being
+// our own.
+//
+// One message is drawn white the whole way, its two ends outlined: the newest, or the one a replay is at (Replay.tsx);
+// every other line is gray, brighter the newer, with how many messages took it written on it. Taken from Antigravity's
+// swarm graph (2026-12-11), whose mentions are gray arrows with counts and whose post at the playhead is white.
 
 export type State = "you" | "run" | "wait" | "done";
 export type Worker = { id: string; title: string; state: State; color: string; drafts?: number };
@@ -26,7 +30,7 @@ export type Hit =
 
 /** How long a message's line stays, fading: older ones are history the list keeps. */
 export const WINDOW = 8 * 3600_000;
-// A message this fresh still flows along its line; after that the line just stays, fading
+// The white message this fresh still flows along its line (a replay's always is: its clock is the message's)
 const FRESH = 3 * 60_000;
 
 // Layout, in the picture's own units (it scales to its column)
@@ -44,6 +48,11 @@ const TONE: Record<State, string> = {
   wait: "var(--brand)",
   done: "color-mix(in oklab, var(--ok) 55%, var(--brand))",
 };
+const GRAY = "var(--muted-foreground)";
+const HOT = "var(--foreground)"; // the white message
+const PICK = "var(--brand)"; // what the list below is narrowed to
+// Words and counts drawn over lines get a rim of the background, so a line passes behind them
+const HALO = { stroke: "var(--background)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
 const SRC_Y = 12; // the sources' row
 const MEET = 27; // where what came in meets, above her
 const TURN = 33; // where a line straight to a worker turns toward its lane
@@ -70,7 +79,10 @@ const AWAY_Y = [CARD.y + 8, CARD.y + 23, CARD.y + 38];
 const SC = 1.2; // a robot's pixel, in picture units
 const RW = 13 * SC;
 const RH = 14 * SC;
-const ID_X = 28; // a leaf's id, right of its spine
+const STUB = 12; // a leaf's twig from its spine to its robot: long enough for the count on it
+const ROBOT_X = STUB + 2;
+const ID_X = ROBOT_X + RW + 3.4;
+const MORE_W = 28;
 
 /** About how wide a text is at a font size: CJK a full em, the rest a little over half. */
 function textW(s: string, size: number) {
@@ -79,7 +91,7 @@ function textW(s: string, size: number) {
   return w;
 }
 
-/** The length of a path of M / H / V steps: a fresh message's dot keeps one speed on long and short lines. */
+/** The length of a path of M / H / V steps: the white message's dot keeps one speed on long and short ways. */
 function pathLen(d: string) {
   let x = 0;
   let y = 0;
@@ -111,7 +123,10 @@ function group<K>(xs: Msg[], key: (m: Msg) => K | undefined) {
 const newest = (ms: Msg[]) => Math.max(...ms.map((m) => m.at));
 
 type Leaf = { s: State; x: number; y: number; w: Worker | null; more: Worker[] };
-type Line = { key: string; d: string; flow?: string; color: string; dash?: boolean; msgs: Msg[]; end?: { x: number; y: number } };
+type Spot = { y: number; w: number }; // a task on no branch, right of her
+type Box = { x: number; y: number; w: number; h: number; rx: number };
+type Line = { key: string; d: string; dash?: boolean; msgs: Msg[] };
+type Count = { key: string; x: number; y: number; n: number; hot: boolean };
 
 export default function Graph(props: {
   sources: Source[];
@@ -121,6 +136,11 @@ export default function Graph(props: {
   /** Tasks messages went to that hang on no branch (to do, done, idle), with a word for what they are now. */
   elsewhere?: Record<string, string>;
   now: number;
+  /** The message drawn white the whole way, its ends outlined: the newest, or the one a replay is at. */
+  focus?: string | null;
+  /** The white message is the one a replay is at, not the newest: the legend says which. */
+  replaying?: boolean;
+  /** The task (or "sec") the list below is narrowed to. */
   selected?: string | null;
   onPoint?: (h: Hit, e: React.MouseEvent) => void;
   onPick?: (h: Hit, e: React.MouseEvent) => void;
@@ -184,32 +204,14 @@ export default function Graph(props: {
       return out;
     });
   }, [sources, recent]);
+  type Pill = (typeof pills)[number];
   const pillOf = (key: string) => pills.find((p) => p.keys.includes(key));
 
-  // ---- where messages went, as lines ----
-  const lines: Line[] = [];
-  // came in: a source to her
-  for (const [key, ms] of group(
-    recent.filter((m) => !m.direct),
-    (m) => pillOf(m.source)?.key,
-  )) {
-    const p = pills.find((p) => p.key === key)!;
-    lines.push({ key: `in:${key}`, d: `M${p.x},${SRC_Y + 9} V${MEET} H${MID} V${CARD.y}`, color: p.color || "var(--muted-foreground)", msgs: ms });
-  }
-  // handed out: her down a branch to a worker (one line per branch's trunk, one per leaf below its pill)
-  const out = recent.filter((m) => !m.direct && m.target);
-  for (const [s, ms] of group(out, (m) => leafOf.get(m.target!)?.s))
-    lines.push({ key: `trunk:${s}`, d: `M${MID},${CARD_B} V${BUS} H${BX[s]} V${BR}`, color: "var(--brand)", msgs: ms });
-  for (const [l, ms] of group(out, (m) => leafOf.get(m.target!))) {
-    lines.push({
-      key: `out:${l.w ? l.w.id : `more:${l.s}`}`,
-      d: `M${l.x},${BR} V${l.y} H${l.x + 7}`,
-      flow: `M${MID},${CARD_B} V${BUS} H${BX[l.s]} V${BR} H${l.x} V${l.y} H${l.x + 7}`,
-      color: "var(--brand)",
-      msgs: ms,
-      end: { x: l.x + 7, y: l.y },
-    });
-  }
+  // ---- where lines end ----
+  const twigEnd = (l: Leaf) => l.x + STUB;
+  const idEnd = (l: Leaf) => l.x + (l.w ? ID_X + textW(l.w.id, 9.5) : ROBOT_X + MORE_W);
+  const leafBox = (l: Leaf): Box =>
+    l.w ? { x: l.x + ROBOT_X - 3, y: l.y - 10, w: idEnd(l) - l.x - ROBOT_X + 6, h: 20, rx: 4 } : { x: l.x + ROBOT_X, y: l.y - 7, w: MORE_W, h: 14, rx: 7 };
   // Tasks a message went to that hang on no branch (still to do, done, idle) wait right of her, so every message she
   // handed out has a line: a count the lines didn't add up to was the first thing the person saw (2026-12-11)
   const awayAll = [
@@ -224,18 +226,61 @@ export default function Graph(props: {
     const word = props.elsewhere?.[id] ?? "";
     return { id, word, ms, y: AWAY_Y[i], w: Math.ceil(textW(word ? `${id} ${word}` : id, 9.5) + 12) };
   });
-  const awayMoreAt = { y: AWAY_Y[away.length], w: 28 };
-  for (const a of [...away, ...(awayMore.length ? [{ id: "+", ms: awayMore.flatMap(([, ms]) => ms), ...awayMoreAt }] : [])]) {
-    const via = a.ms.filter((m) => !m.direct);
-    if (via.length) lines.push({ key: `out:${a.id}`, d: `M${CARD.x + CARD.w},${a.y} H${AWAY_L - 1}`, color: "var(--brand)", msgs: via, end: { x: AWAY_L - 1, y: a.y } });
-  }
-  // dropped: her out to the left, to nowhere
+  const awayMoreAt = { y: AWAY_Y[away.length], w: MORE_W };
+  const spotOf = (id: string): Spot | undefined => away.find((a) => a.id === id) ?? (awayMore.some(([x]) => x === id) ? awayMoreAt : undefined);
+  const spotBox = (a: Spot): Box => ({ x: AWAY_L, y: a.y - 7, w: a.w, h: 14, rx: 7 });
   const dropped = recent.filter((m) => !m.direct && m.target === null);
   const dropText = L("没接 {n}", "Dropped {n}", { n: dropped.length });
   const dropW = Math.ceil(textW(dropText, 9.5) + 12);
   const dropY = CARD.y + CARD.h / 2;
-  if (dropped.length) lines.push({ key: "drop", d: `M${CARD.x},${dropY} H${DROP_R + 1}`, color: "var(--muted-foreground)", msgs: dropped, end: { x: DROP_R + 1, y: dropY } });
-  // straight in: a source down its lane to the worker that follows the conversation, never passing her
+  const dropBox: Box = { x: DROP_R - dropW, y: dropY - 7, w: dropW, h: 14, rx: 7 };
+
+  /** A source down its lane to the worker that follows the conversation, never passing her; where its count sits. */
+  const straight = (p: Pill, l?: Leaf, a?: Spot) => {
+    const lane = l ? LANE[l.s] : LANE.done;
+    let d = `M${p.x + (lane < p.x ? -6 : 6)},${SRC_Y + 9} V${TURN}`; // beside the pill's own line down to her
+    if (l?.s === "wait") d += ` H${p.x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
+    // the outer right branch and the tasks right of her are come into from the right, past their words; the rest at
+    // the robot, from the left
+    const fromRight = !l || l.s === "done";
+    const y = l ? l.y : a!.y;
+    const end = l ? (fromRight ? idEnd(l) + 3 : twigEnd(l)) : AWAY_L + a!.w + 2;
+    d += ` H${lane} V${y} H${end}`;
+    // its count on the lane just before it turns in: on the row itself it stood next to the twig's own count, two
+    // numbers in a row that couldn't be told apart (2026-12-11)
+    return { d, count: { x: Math.min(W - 6, Math.max(6, lane)), y: y - 8 } };
+  };
+
+  // ---- where messages went, gray, with how many on each ----
+  const f = props.focus ? recent.find((m) => m.id === props.focus) : undefined;
+  const lines: Line[] = [];
+  const counts: Count[] = [];
+  const has = (ms: Msg[]) => !!f && ms.includes(f);
+  // came in: a source to her (its count is on its pill)
+  for (const [key, ms] of group(
+    recent.filter((m) => !m.direct),
+    (m) => pillOf(m.source)?.key,
+  )) {
+    const p = pills.find((p) => p.key === key)!;
+    lines.push({ key: `in:${key}`, d: `M${p.x},${SRC_Y + 9} V${MEET} H${MID} V${CARD.y}`, msgs: ms });
+  }
+  // handed out: her down a branch to a worker (a line per branch's trunk, one per leaf below its pill, counted there)
+  const out = recent.filter((m) => !m.direct && m.target);
+  for (const [s, ms] of group(out, (m) => leafOf.get(m.target!)?.s)) lines.push({ key: `trunk:${s}`, d: `M${MID},${CARD_B} V${BUS} H${BX[s]} V${BR}`, msgs: ms });
+  for (const [l, ms] of group(out, (m) => leafOf.get(m.target!))) {
+    const key = `out:${l.w ? l.w.id : `more:${l.s}`}`;
+    lines.push({ key, d: `M${l.x},${BR} V${l.y} H${twigEnd(l)}`, msgs: ms });
+    counts.push({ key, x: l.x + STUB / 2, y: l.y, n: ms.length, hot: has(ms) });
+  }
+  for (const a of [...away, ...(awayMore.length ? [{ id: "+", ms: awayMore.flatMap(([, ms]) => ms), ...awayMoreAt }] : [])]) {
+    const via = a.ms.filter((m) => !m.direct);
+    if (!via.length) continue;
+    lines.push({ key: `out:${a.id}`, d: `M${CARD.x + CARD.w},${a.y} H${AWAY_L}`, msgs: via });
+    counts.push({ key: `out:${a.id}`, x: (CARD.x + CARD.w + AWAY_L) / 2, y: a.y, n: via.length, hot: has(via) });
+  }
+  // dropped: her out to the left, to nowhere (its count is on its chip)
+  if (dropped.length) lines.push({ key: "drop", d: `M${CARD.x},${dropY} H${DROP_R}`, msgs: dropped });
+  // straight in
   for (const [k, ms] of group(
     recent.filter((m) => m.direct && m.target),
     (m) => `${pillOf(m.source)?.key}\n${m.target}`,
@@ -243,26 +288,42 @@ export default function Graph(props: {
     const [pk, id] = k.split("\n");
     const p = pills.find((p) => p.key === pk);
     const l = leafOf.get(id);
-    const a = away.find((a) => a.id === id) ?? (awayMore.some(([x]) => x === id) ? { ...awayMoreAt, x: 0 } : undefined);
+    const a = l ? undefined : spotOf(id);
     if (!p || (!l && !a)) continue;
-    const lane = l ? LANE[l.s] : LANE.done;
-    const sx = p.x + (lane < p.x ? -6 : 6); // beside the pill's own line down to her
-    let d = `M${sx},${SRC_Y + 9} V${TURN}`;
-    let end: { x: number; y: number };
-    if (l) {
-      if (l.s === "wait") d += ` H${p.x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
-      // the outer right branch is come into from the right, past its ids; the others at the robot, from the left
-      const right = l.s === "done";
-      end = { x: right ? l.x + (l.w ? ID_X + textW(l.w.id, 9.5) + 3 : 9 + 28 + 2) : l.x + 7, y: l.y };
-    } else end = { x: AWAY_L + a!.w + 2, y: a!.y };
-    d += ` H${lane} V${end.y} H${end.x}`;
-    lines.push({ key: `direct:${pk}>${id}`, d, color: "var(--ok)", dash: true, msgs: ms, end });
+    const r = straight(p, l, a);
+    lines.push({ key: `direct:${pk}>${id}`, d: r.d, dash: true, msgs: ms });
+    counts.push({ key: `direct:${pk}>${id}`, ...r.count, n: ms.length, hot: has(ms) });
   }
   lines.sort((a, b) => newest(a.msgs) - newest(b.msgs)); // the newest on top, for the pointer too
 
+  // ---- the white message: its whole way in one line, over the gray ones and under the nodes (so it passes under her
+  // card), its start and end outlined ----
+  const hot = (() => {
+    if (!f) return null;
+    const p = pillOf(f.source);
+    if (!p) return null;
+    const l = f.target ? leafOf.get(f.target) : undefined;
+    const a = f.target && !l ? spotOf(f.target) : undefined;
+    const start: Box = { x: p.left, y: SRC_Y - 9, w: p.w, h: 18, rx: 9 };
+    if (f.direct && (l || a)) return { d: straight(p, l, a).d, ends: [start, l ? leafBox(l) : spotBox(a!)] };
+    let d = `M${p.x},${SRC_Y + 9} V${MEET} H${MID}`;
+    let end: Box = { ...CARD, rx: 10 }; // still being judged: it ends with her
+    if (f.target === null) {
+      d += ` V${dropY} H${DROP_R}`;
+      end = dropBox;
+    } else if (l) {
+      d += ` V${BUS} H${BX[l.s]} V${BR} H${l.x} V${l.y} H${twigEnd(l)}`;
+      end = leafBox(l);
+    } else if (a) {
+      d += ` V${a.y} H${AWAY_L}`;
+      end = spotBox(a);
+    } else d += ` V${CARD.y + 6}`;
+    return { d, ends: [start, end] };
+  })();
+
   const handed = out.length;
   const judging = msgs.filter((m) => m.target === undefined).length;
-  const fade = (t: number) => 0.28 + 0.72 * Math.max(0, 1 - (now - t) / WINDOW);
+  const fade = (t: number) => 0.3 + 0.7 * Math.max(0, 1 - (now - t) / WINDOW);
   const title = L("秘书", "Secretary");
   const status = judging
     ? L("在判断 {n} 条", "Judging {n}", { n: judging })
@@ -276,14 +337,14 @@ export default function Graph(props: {
 
   const legend = (() => {
     const items = [
-      { t: L("秘书派出", "Handed out"), c: "var(--brand)" },
-      { t: L("直达（跟着的对话）", "Straight in (followed)"), c: "var(--ok)", dash: true },
-      { t: L("越新越亮", "Brighter is newer") },
+      { t: props.replaying ? L("回放到的这条", "This one") : L("最新一条", "Latest"), c: HOT, w: 2.2 },
+      { t: L("之前的，数字是条数", "Earlier, n = count"), c: GRAY, w: 1.6 },
+      { t: L("直达（跟着的对话）", "Straight in (followed)"), c: GRAY, w: 1.6, dash: true },
     ];
     let x = 8;
     return items.map((it) => {
       const at = x;
-      x += (it.c ? 19 : 0) + textW(it.t, 9.5) + 14;
+      x += 19 + textW(it.t, 9.5) + 14;
       return { ...it, x: at };
     });
   })();
@@ -301,7 +362,7 @@ export default function Graph(props: {
       const l = branches.find((b) => b.s === v)?.list.find((l) => !l.w);
       return { kind, state: v as State, ids: (l?.more ?? []).map((w) => w.id) };
     }
-    if (kind === "line") return { kind, msgs: lines.find((l) => l.key === v)?.msgs ?? [] };
+    if (kind === "line") return { kind, msgs: v === "hot" ? (f ? [f] : []) : (lines.find((l) => l.key === v)?.msgs ?? []) };
     if (kind === "away") return { kind: "more", state: "done", ids: awayMore.map(([id]) => id) };
     return null;
   };
@@ -323,28 +384,41 @@ export default function Graph(props: {
         ))}
         <path d={`M${MID},${CARD_B} V${BUS} M${BX.you},${BUS} H${BX.done}`} />
         {branches.map((b) => (
-          <path key={b.s} d={`M${BX[b.s]},${BUS} V${BR}` + (b.list.length ? ` M${b.list[0].x},${BR} V${b.list.at(-1)!.y} ` + b.list.map((l) => `M${l.x},${l.y} H${l.x + 7}`).join(" ") : "")} />
+          <path key={b.s} d={`M${BX[b.s]},${BUS} V${BR}` + (b.list.length ? ` M${b.list[0].x},${BR} V${b.list.at(-1)!.y} ` + b.list.map((l) => `M${l.x},${l.y} H${twigEnd(l)}`).join(" ") : "")} />
         ))}
       </g>
 
-      {/* where messages went lately */}
+      {/* where messages went lately, gray */}
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-        {lines.map((l) => {
-          const last = newest(l.msgs);
-          const path = l.flow ?? l.d;
-          return (
-            <g key={l.key} data-hit={`line:${l.key}`} opacity={fade(last)}>
-              <path d={l.d} stroke="transparent" strokeWidth={8} />
-              <path d={l.d} stroke={l.color} strokeWidth={Math.min(2.2, 1.5 + 0.25 * (l.msgs.length - 1))} strokeDasharray={l.dash ? "4 3" : undefined} />
-              {l.end && <circle cx={l.end.x} cy={l.end.y} r={2} fill={l.color} stroke="none" />}
-              {now - last < FRESH && (
-                <circle r={2.6} fill={l.color} stroke="none">
-                  <animateMotion dur={`${Math.max(1, pathLen(path) / 110).toFixed(2)}s`} repeatCount="indefinite" path={path} />
-                </circle>
-              )}
-            </g>
-          );
-        })}
+        {lines.map((l) => (
+          <g key={l.key} data-hit={`line:${l.key}`} opacity={fade(newest(l.msgs))}>
+            <path d={l.d} stroke="transparent" strokeWidth={8} />
+            <path d={l.d} stroke={GRAY} strokeWidth={Math.min(2.2, 1.4 + 0.2 * (l.msgs.length - 1))} strokeDasharray={l.dash ? "4 3" : undefined} />
+          </g>
+        ))}
+      </g>
+
+      {/* the white message */}
+      {hot && f && (
+        <g key={f.id} data-hit="line:hot" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d={hot.d} stroke="transparent" strokeWidth={8} />
+          <path d={hot.d} stroke={HOT} strokeWidth={2.4} strokeDasharray={f.direct ? "5 3" : undefined} />
+          {now - f.at < FRESH && (
+            <circle r={2.8} fill={HOT} stroke="none">
+              {/* from the start each time the white message changes (a replay's step), not halfway along */}
+              <animateMotion ref={(el) => (el as SVGAnimationElement | null)?.beginElement()} begin="indefinite" dur={`${Math.max(0.9, pathLen(hot.d) / 150).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
+            </circle>
+          )}
+        </g>
+      )}
+
+      {/* how many took each line */}
+      <g fontSize={8.5} textAnchor="middle" pointerEvents="none">
+        {counts.map((c) => (
+          <text key={c.key} x={c.x} y={c.y + 3} fill={c.hot ? HOT : GRAY} fontWeight={c.hot ? 700 : 500} {...HALO}>
+            {c.n}
+          </text>
+        ))}
       </g>
 
       {/* where messages come in */}
@@ -373,7 +447,7 @@ export default function Graph(props: {
           height={CARD.h}
           rx={10}
           fill="var(--card)"
-          stroke={selected === "sec" ? "var(--foreground)" : judging ? "var(--warn)" : "var(--border)"}
+          stroke={selected === "sec" ? PICK : judging ? "var(--warn)" : "var(--border)"}
           strokeWidth={selected === "sec" ? 1.5 : 1.2}
         />
         <image href={sprite(SECRETARY, SECRETARY_PAL)} x={CARD.x + 10} y={CARD.y + 10} width={24} height={25.5} style={{ imageRendering: "pixelated" }} />
@@ -401,7 +475,7 @@ export default function Graph(props: {
       {/* what she dropped, and tasks on no branch */}
       {dropped.length > 0 && (
         <g data-hit="line:drop" className="cursor-default">
-          <rect x={DROP_R - dropW} y={dropY - 7} width={dropW} height={14} rx={7} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
+          <rect {...rectOf(dropBox)} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
           <text x={DROP_R - dropW / 2} y={dropY + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
             {dropText}
           </text>
@@ -409,16 +483,7 @@ export default function Graph(props: {
       )}
       {away.map((a) => (
         <g key={a.id} data-hit={`task:${a.id}`} className="cursor-pointer">
-          <rect
-            x={AWAY_L}
-            y={a.y - 7}
-            width={a.w}
-            height={14}
-            rx={7}
-            fill="var(--background)"
-            stroke={selected === a.id ? "var(--foreground)" : "var(--border)"}
-            strokeDasharray={selected === a.id ? undefined : "2.5 2"}
-          />
+          <rect {...rectOf(spotBox(a))} fill="var(--background)" stroke={selected === a.id ? PICK : "var(--border)"} strokeDasharray={selected === a.id ? undefined : "2.5 2"} />
           <text x={AWAY_L + 6} y={a.y + 3.3} fontSize={9.5} fill="var(--muted-foreground)">
             {a.id}
             {a.word && <tspan fillOpacity={0.75}>{` ${a.word}`}</tspan>}
@@ -427,8 +492,8 @@ export default function Graph(props: {
       ))}
       {awayMore.length > 0 && (
         <g data-hit="away:" className="cursor-default">
-          <rect x={AWAY_L} y={awayMoreAt.y - 7} width={awayMoreAt.w} height={14} rx={7} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
-          <text x={AWAY_L + awayMoreAt.w / 2} y={awayMoreAt.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
+          <rect {...rectOf(spotBox(awayMoreAt))} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
+          <text x={AWAY_L + MORE_W / 2} y={awayMoreAt.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
             +{awayMore.length}
           </text>
         </g>
@@ -447,25 +512,17 @@ export default function Graph(props: {
           {b.list.map((l) =>
             l.w ? (
               <g key={l.w.id} data-hit={`task:${l.w.id}`} className="cursor-pointer">
-                <rect
-                  x={l.x + 6}
-                  y={l.y - 10}
-                  width={ID_X - 3 + textW(l.w.id, 9.5)}
-                  height={20}
-                  rx={4}
-                  fill="transparent"
-                  stroke={selected === l.w.id ? "var(--foreground)" : "none"}
-                />
-                <image href={sprite(robotRows(l.w.state), robotPal(l.w.color, l.w.state))} x={l.x + 9} y={l.y - RH / 2} width={RW} height={RH} style={{ imageRendering: "pixelated" }} />
-                {!!l.w.drafts && <rect x={l.x + 21} y={l.y - 10} width={5} height={4} rx={0.8} fill="var(--bad)" />}
+                <rect {...rectOf(leafBox(l))} fill="transparent" stroke={selected === l.w.id ? PICK : "none"} />
+                <image href={sprite(robotRows(l.w.state), robotPal(l.w.color, l.w.state))} x={l.x + ROBOT_X} y={l.y - RH / 2} width={RW} height={RH} style={{ imageRendering: "pixelated" }} />
+                {!!l.w.drafts && <rect x={l.x + ROBOT_X + 12} y={l.y - 10} width={5} height={4} rx={0.8} fill="var(--bad)" />}
                 <text x={l.x + ID_X} y={l.y + 3.5} fontSize={9.5} fill={selected === l.w.id ? "var(--foreground)" : "var(--muted-foreground)"}>
                   {l.w.id}
                 </text>
               </g>
             ) : (
               <g key="more" data-hit={`more:${b.s}`} className="cursor-default">
-                <rect x={l.x + 9} y={l.y - 7} width={28} height={14} rx={7} fill="var(--background)" stroke="var(--border)" />
-                <text x={l.x + 23} y={l.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
+                <rect {...rectOf(leafBox(l))} fill="var(--background)" stroke="var(--border)" />
+                <text x={l.x + ROBOT_X + MORE_W / 2} y={l.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
                   +{l.more.length}
                 </text>
               </g>
@@ -479,12 +536,21 @@ export default function Graph(props: {
         </text>
       )}
 
+      {/* the white message's two ends */}
+      {hot && (
+        <g fill="none" stroke={HOT} strokeWidth={1.4} pointerEvents="none">
+          {hot.ends.map((b, i) => (
+            <rect key={i} x={b.x - 1.5} y={b.y - 1.5} width={b.w + 3} height={b.h + 3} rx={b.rx + 1.5} />
+          ))}
+        </g>
+      )}
+
       {/* the legend */}
       <g fontSize={9.5} fill="var(--muted-foreground)">
         {legend.map((it) => (
           <g key={it.t}>
-            {it.c && <line x1={it.x} x2={it.x + 14} y1={H - 9} y2={H - 9} stroke={it.c} strokeWidth={1.6} strokeDasharray={it.dash ? "4 3" : undefined} />}
-            <text x={it.c ? it.x + 19 : it.x} y={H - 5.5}>
+            <line x1={it.x} x2={it.x + 14} y1={H - 9} y2={H - 9} stroke={it.c} strokeWidth={it.w} strokeDasharray={it.dash ? "4 3" : undefined} />
+            <text x={it.x + 19} y={H - 5.5}>
               {it.t}
             </text>
           </g>
@@ -493,3 +559,5 @@ export default function Graph(props: {
     </svg>
   );
 }
+
+const rectOf = (b: Box) => ({ x: b.x, y: b.y, width: b.w, height: b.h, rx: b.rx });

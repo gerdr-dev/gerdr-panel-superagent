@@ -1192,6 +1192,20 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   dropped goes out to her left (没接); a task a message went to that hangs on no branch (to do, done, idle, archived)
   waits on her right with a word for what it is now, so every message she handed out has a line: a count under her
   that the lines didn't add up to was the first thing the person saw.
+- **One message white, the rest gray and counted, and a replay** (t836): taken from Antigravity's swarm graph, whose
+  mentions are gray arrows with counts, whose post at the playhead is white and which replays a board post by post;
+  the person picked these three of six (2026-12-11). The newest message is drawn white the whole way from its source
+  to where it ended, both ends outlined; every other line is gray, brighter the newer, with how many messages took it:
+  on a leaf's twig what she handed that task, on a lane what came straight in, beside her what went to tasks on no
+  branch, so the twigs and the ones beside her add up to her 派出 N. A card under the tree says the white message in
+  words: its source and who, where it went (派给 t837 · 待验收, 直达, 没接, 在判断), its text; where narrows the list to
+  that task, ↗ opens it. 回放 steps through the last 8 hours' messages oldest first, one every 2.4 s whatever the time
+  between them: the picture holds only what had come in by then, the step's message white with its dot running the
+  way. The time line (first, previous, play, next, a slider, 回到现在) shows above the card only during a replay, so
+  live it costs the list nothing. Tasks stand where they are now, not where they were then: nothing keeps their past
+  states. Not taken: their network layout (our messages run one way through her, which is this tree), a second
+  playful view (the hive was turned down as a copy), Export GIF. Left for later: the way back (asks and messages sent
+  in the person's name drawn back up to a "you" node), unfolding "+N", a line opening 去向 at its messages.
 - **Keeps its height**: "要保持克制，高度不能太高". A branch shows five leaves at most, the rest fold into "+N" (the ones a
   message went to lately stay out); the picture is as tall as its longest branch, two to five rows. Idle tasks aren't
   drawn at all (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.

@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
 import Graph, { WINDOW, type Hit, type Msg, type State, type Worker } from "../../flow/Graph";
+import { ago, MessageCard, ReplayBar, STEP_MS, type Said } from "../../flow/Replay";
 import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
@@ -16,7 +17,8 @@ import { usePanelChange, useRefresh } from "../../lib/visible";
 // opening each conversation: a worker's question answered, a step marked done, a message drafted in their name sent or
 // not. The person (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，
 // 就和树状关系图那样"): a moving belt only showed a message while you happened to watch. Clicking a robot narrows the
-// list to that task; double-clicking opens its conversation.
+// list to that task; double-clicking opens its conversation. Under the tree, the message drawn white in it in words,
+// and a replay that steps through the last 8 hours' messages one at a time (flow/Replay.tsx).
 
 type LogItem = {
   id: string;
@@ -178,14 +180,70 @@ export default function FlowPart() {
   const [tab, setTab] = useState<"you" | "out">("you");
   const [only, setOnly] = useState<string | null>(null); // a task id, or "sec"
   const [tip, setTip] = useState<{ x: number; y: number; flip: boolean; text: string; sub?: string } | null>(null);
+  const pickTask = (id: string) => {
+    const next = only === id ? null : id;
+    setOnly(next);
+    if (next) setTab(asks.some((x) => x.t.id === next) || others.some((t) => t.id === next) || !drafts.some((d) => d.t.id === next) ? "you" : "out");
+  };
   const onPick = (h: Hit) => {
     const id = h?.kind === "task" ? h.id : h?.kind === "line" ? h.msgs.find((m) => m.target)?.target : undefined;
-    if (id) {
-      const next = only === id ? null : id;
-      setOnly(next);
-      if (next) setTab(asks.some((x) => x.t.id === next) || others.some((t) => t.id === next) || !drafts.some((d) => d.t.id === next) ? "you" : "out");
-    } else if (h?.kind === "sec") (setOnly(only === "sec" ? null : "sec"), setTab("you"));
+    if (id) pickTask(id);
+    else if (h?.kind === "sec") (setOnly(only === "sec" ? null : "sec"), setTab("you"));
   };
+
+  // ---- the white message, and stepping through them ----
+  // The last 8 hours' messages, oldest first. A replay is at one of them, held by id so a message leaving the window
+  // or a new one coming in doesn't move it; live, the white one is the newest
+  const timeline = useMemo(() => msgs.filter((m) => now - m.at < WINDOW).sort((a, b) => a.at - b.at), [msgs, now]);
+  const timelineRef = useRef(timeline);
+  timelineRef.current = timeline;
+  const [at, setAt] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const k = at ? timeline.findIndex((m) => m.id === at) : -1;
+  useEffect(() => {
+    if (at && k < 0) (setAt(null), setPlaying(false));
+  }, [at, k]);
+  // Playing steps on a timer of its own: the log's 10-second refresh rebuilds the timeline, and restarting the step
+  // with it made the replay stall now and then
+  useEffect(() => {
+    if (!playing) return;
+    const t = setTimeout(() => {
+      const tl = timelineRef.current;
+      const i = at ? tl.findIndex((m) => m.id === at) : -1;
+      if (i >= 0 && i + 1 < tl.length) setAt(tl[i + 1].id);
+      else (setAt(null), setPlaying(false));
+    }, STEP_MS);
+    return () => clearTimeout(t);
+  }, [playing, at]);
+  const step = (i: number | null) => {
+    setPlaying(false);
+    setAt(i === null ? null : (timeline[i]?.id ?? null));
+  };
+  const play = () => {
+    if (!timeline.length) return;
+    if (k < 0 || k >= timeline.length - 1) setAt(timeline[0].id);
+    setPlaying(true);
+  };
+  const replay = k >= 0;
+  const white = replay ? timeline[k] : timeline.at(-1);
+  const items = useMemo(() => new Map((log?.items ?? []).map((x) => [x.id, x])), [log]);
+  const said: Said | undefined = useMemo(() => {
+    const x = white && items.get(white.id);
+    if (!white || !x) return undefined;
+    const p = platformOf(x.event.source);
+    const id = white.target;
+    const t = id ? (tasks ?? []).find((t) => t.id === id) : undefined;
+    const word = id ? (elsewhere[id] ?? (t ? STATE_TEXT[stateOf(t)] : "")) : "";
+    const where =
+      id === undefined
+        ? L("秘书在判断", "Being judged")
+        : id === null
+          ? L("秘书没接", "Dropped")
+          : `${white.direct ? L("直达", "Straight to") : L("派给", "Handed to")} ${id}${word ? ` · ${word}` : ""}`;
+    const text = (x.event.text || x.event.title || "").replace(/\s+/g, " ").trim();
+    return { source: p.label, color: p.color, who: x.event.who || x.event.actor || "", text, at: x.at, where, title: t ? `${t.id} ${t.title}` : undefined };
+  }, [white, items, tasks, elsewhere]);
+  const whiteTask = white?.target ? (tasks ?? []).find((t) => t.id === white.target) : undefined;
   const onOpen = (h: Hit) => {
     const t = h?.kind === "task" ? (tasks ?? []).find((t) => t.id === h.id) : undefined;
     if (t?.session) showInCode(t.session);
@@ -226,7 +284,29 @@ export default function FlowPart() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={box} className="relative shrink-0 border-b px-1 pt-1">
-        <Graph sources={inlets} workers={workers} msgs={msgs} elsewhere={elsewhere} secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }} now={now} selected={only} onPoint={onPoint} onPick={onPick} onOpen={onOpen} />
+        <Graph
+          sources={inlets}
+          workers={workers}
+          msgs={replay ? timeline.slice(0, k + 1) : msgs}
+          elsewhere={elsewhere}
+          secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }}
+          now={replay ? timeline[k].at : now}
+          focus={white?.id ?? null}
+          replaying={replay}
+          selected={only}
+          onPoint={onPoint}
+          onPick={onPick}
+          onOpen={onOpen}
+        />
+        {replay && <ReplayBar n={timeline.length} k={k} playing={playing} onStep={step} onPlay={play} onPause={() => setPlaying(false)} />}
+        <MessageCard
+          said={said}
+          live={!replay}
+          now={now}
+          onTo={white?.target ? () => pickTask(white.target!) : undefined}
+          onOpen={whiteTask?.session ? () => showInCode(whiteTask.session!) : undefined}
+          onReplay={!replay && timeline.length > 1 ? play : undefined}
+        />
         {tip && (
           <div className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ [tip.flip ? "right" : "left"]: tip.x, top: tip.y }}>
             <div className="line-clamp-2">{tip.text}</div>
@@ -285,14 +365,6 @@ export default function FlowPart() {
       </div>
     </div>
   );
-}
-
-/** How long ago, in a word or two. */
-function ago(t: number, now: number) {
-  const m = Math.max(0, Math.round((now - t) / 60_000));
-  if (m < 1) return L("刚刚", "just now");
-  if (m < 60) return L("{n} 分钟前", "{n} min ago", { n: m });
-  return L("{n} 小时前", "{n} h ago", { n: Math.round(m / 60) });
 }
 
 function Empty({ text }: { text: string }) {
