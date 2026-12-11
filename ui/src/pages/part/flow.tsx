@@ -153,6 +153,25 @@ export default function FlowPart() {
         }),
     [log],
   );
+  // What the tasks a message went to are now, for those with no cell (to do, done, idle, archived)
+  const elsewhere = useMemo(() => {
+    const out: Record<string, string> = {};
+    const drawn = new Set(workers.map((w) => w.id));
+    for (const m of msgs) {
+      if (!m.target || drawn.has(m.target) || out[m.target]) continue;
+      const t = (tasks ?? []).find((t) => t.id === m.target);
+      out[m.target] = !t
+        ? L("已归档", "Archived")
+        : t.status === "todo"
+          ? L("待办", "To do")
+          : t.status === "done"
+            ? L("已完成", "Done")
+            : t.status === "dropped"
+              ? L("已放弃", "Dropped")
+              : STATE_TEXT[stateOf(t)];
+    }
+    return out;
+  }, [msgs, workers, tasks]);
   const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
@@ -168,7 +187,7 @@ export default function FlowPart() {
     } else if (h?.kind === "sec") (setOnly(only === "sec" ? null : "sec"), setTab("you"));
   };
   const onOpen = (h: Hit) => {
-    const t = h?.kind === "task" ? live.find((t) => t.id === h.id) : undefined;
+    const t = h?.kind === "task" ? (tasks ?? []).find((t) => t.id === h.id) : undefined;
     if (t?.session) showInCode(t.session);
   };
   const onPoint = (h: Hit, e: React.MouseEvent) => {
@@ -177,9 +196,10 @@ export default function FlowPart() {
     const flip = e.clientX - r.left > r.width / 2;
     const at = { x: flip ? r.right - e.clientX + 12 : e.clientX - r.left + 12, y: e.clientY - r.top + 12, flip };
     if (h?.kind === "task") {
-      const t = live.find((t) => t.id === h.id);
+      const t = (tasks ?? []).find((t) => t.id === h.id);
       const got = msgs.filter((m) => m.target === h.id && now - m.at < WINDOW).length;
-      if (t) return setTip({ ...at, text: `${t.id} ${t.title}`, sub: STATE_TEXT[stateOf(t)] + (got ? L(" · 最近收到 {n} 条消息", " · {n} messages lately", { n: got }) : "") });
+      const word = elsewhere[h.id] ?? (t ? STATE_TEXT[stateOf(t)] : "");
+      return setTip({ ...at, text: t ? `${t.id} ${t.title}` : h.id, sub: word + (got ? L(" · 最近收到 {n} 条消息", " · {n} messages lately", { n: got }) : "") });
     }
     if (h?.kind === "line") {
       const ms = [...h.msgs].sort((a, b) => b.at - a.at);
@@ -206,7 +226,7 @@ export default function FlowPart() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={box} className="relative shrink-0 border-b px-1 pt-1">
-        <Graph sources={inlets} workers={workers} msgs={msgs} secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }} now={now} selected={only} onPoint={onPoint} onPick={onPick} onOpen={onOpen} />
+        <Graph sources={inlets} workers={workers} msgs={msgs} elsewhere={elsewhere} secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }} now={now} selected={only} onPoint={onPoint} onPick={onPick} onOpen={onOpen} />
         {tip && (
           <div className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ [tip.flip ? "right" : "left"]: tip.x, top: tip.y }}>
             <div className="line-clamp-2">{tip.text}</div>

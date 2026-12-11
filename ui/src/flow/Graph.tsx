@@ -39,6 +39,7 @@ const CELLS = {
   done: { x: COL[2], y: TOP + ROWH * 1.5 },
 };
 export const HEIGHT = Math.ceil(CELLS.done.y + HH + 26);
+const AWAY_Y = CELLS.sec.y + HH + 12; // the first task with no cell, below the secretary
 const SC = 1.5; // a sprite pixel, in picture units
 const RW = 13 * SC;
 const RH = 14 * SC;
@@ -94,6 +95,8 @@ export default function Graph(props: {
   workers: Worker[];
   msgs: Msg[];
   secretary: { busy: boolean; asks: number };
+  /** Tasks messages went to that have no cell (to do, done, idle), with a word for what they are now. */
+  elsewhere?: Record<string, string>;
   now: number;
   selected?: string | null;
   onPoint?: (h: Hit, e: React.MouseEvent) => void;
@@ -172,7 +175,27 @@ export default function Graph(props: {
     if (!c) continue;
     add(`in:${k}`, `M${c.x},${c.y + 8} C${c.x},${c.y + 34} ${secTop.x},${secTop.y - 24} ${secTop.x},${secTop.y}`, "var(--muted-foreground)", ms);
   }
+  // Tasks a message went to that have no cell (still to do, done, idle) wait below her, so every message she handed
+  // out has a line: a count under her that the lines didn't add up to was the first thing the person would see
+  const awayBy = new Map<string, { latest: number; via: number }>();
+  for (const m of recent)
+    if (m.target && !at.has(m.target)) {
+      const e = awayBy.get(m.target) ?? { latest: 0, via: 0 };
+      e.latest = Math.max(e.latest, m.at);
+      if (!m.direct) e.via++;
+      awayBy.set(m.target, e);
+    }
+  const awayList = [...awayBy.entries()].sort((a, b) => b[1].latest - a[1].latest);
+  const awayShown = awayList.length > 3 ? awayList.slice(0, 2) : awayList;
+  const awayMore = awayList.slice(awayShown.length).map(([id]) => id);
+  const away = awayShown.map(([id, e], i) => ({ id, via: e.via, x: sec.x, y: AWAY_Y + i * 17 }));
+  const awayAt = (id: string) => away.find((a) => a.id === id) ?? (awayMore.includes(id) ? { x: sec.x, y: AWAY_Y + away.length * 17 } : undefined);
   for (const [id, ms] of toTask) {
+    const q = at.has(id) ? undefined : awayAt(id);
+    if (q) {
+      add(`out:${id}`, `M${sec.x},${sec.y + 37} L${q.x},${q.y - 7}`, "var(--brand)", ms);
+      continue;
+    }
     const p = at.get(id);
     if (!p) continue;
     const up = p.y < sec.y;
@@ -208,6 +231,7 @@ export default function Graph(props: {
       return { kind, state: g.state, ids: g.more.map((w) => w.id) };
     }
     if (kind === "line") return { kind, msgs: lines.find((l) => l.key === v)?.msgs ?? [] };
+    if (kind === "away") return { kind: "more", state: "done", ids: awayMore };
     return null;
   };
 
@@ -288,7 +312,7 @@ export default function Graph(props: {
           {judging
             ? L("在判断 {n} 条", "Judging {n}", { n: judging })
             : handed + ignored
-              ? L("派出 {a} · 没接 {b}", "Sent {a} · dropped {b}", { a: handed, b: ignored })
+              ? [handed && L("派出 {n}", "{n} handed out", { n: handed }), ignored && L("没接 {n}", "{n} dropped", { n: ignored })].filter(Boolean).join(" · ")
               : secretary.busy
                 ? L("在忙", "Busy")
                 : L("空闲", "Idle")}
@@ -335,6 +359,29 @@ export default function Graph(props: {
           </g>
         );
       })}
+
+      {/* tasks a message went to that have no cell */}
+      {away.map((a) => {
+        const word = props.elsewhere?.[a.id] ?? "";
+        const w = Math.ceil(textW(`${a.id} ${word}`, 9.5) + 12);
+        return (
+          <g key={a.id} data-hit={`task:${a.id}`} className="cursor-pointer">
+            <rect x={a.x - w / 2} y={a.y - 7} width={w} height={14} rx={7} fill="var(--background)" stroke={a.via ? "var(--border)" : "var(--ok)"} strokeDasharray="2.5 2" />
+            <text x={a.x} y={a.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
+              {a.id}
+              {word && <tspan fillOpacity={0.75}>{` ${word}`}</tspan>}
+            </text>
+          </g>
+        );
+      })}
+      {awayMore.length > 0 && (
+        <g data-hit="away:" className="cursor-default">
+          <rect x={sec.x - 13} y={AWAY_Y + away.length * 17 - 7} width={26} height={14} rx={7} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
+          <text x={sec.x} y={AWAY_Y + away.length * 17 + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
+            +{awayMore.length}
+          </text>
+        </g>
+      )}
 
       {/* the legend */}
       <g fontSize={10} fill="var(--muted-foreground)">
