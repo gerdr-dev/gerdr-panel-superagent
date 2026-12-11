@@ -386,20 +386,26 @@ export default function FlowPart() {
   const shownSec = !only || only === "sec" ? (log?.sec ?? []) : [];
   const shownDrafts = mine(drafts);
   const shownSecDrafts = !only || only === "sec" ? (log?.secDrafts ?? []) : [];
+  // The picture waits for both what came in (the log) and the task list: a message's task is placed by the list, and
+  // the log comes first (0.07s against 0.7s on the default board, 2026-12-11), so for that second every task a message
+  // went to was drawn gray under 已完成 0, the fallback for one archived since (the person: "这是不是当数据没加载出来就
+  // 显式这样？"). Until then it draws neither, and says it is loading
+  const loading = !log || !tasks;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={box} className="relative shrink-0 border-b px-1 pt-1">
         <Graph
           sources={inlets}
-          workers={workers}
+          workers={loading ? [] : workers}
           listed={listed}
-          msgs={replay ? timeline.slice(0, k + 1) : msgs}
+          msgs={loading ? [] : replay ? timeline.slice(0, k + 1) : msgs}
           secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }}
           now={replay ? timeline[k].at : now}
           windowMs={windowMs}
           rows={room.rows}
           settingsOpen={!!menu}
+          loading={loading}
           focus={white?.id ?? null}
           replaying={replay}
           selected={only}
@@ -410,10 +416,11 @@ export default function FlowPart() {
         />
         {replay && <ReplayBar n={timeline.length} k={k} playing={playing} onStep={step} onPlay={play} onPause={() => setPlaying(false)} />}
         <MessageCard
-          said={said}
+          said={loading ? undefined : said}
           live={!replay}
           now={now}
           hours={room.hours}
+          loading={loading}
           onTo={white?.target ? () => pickTask(white.target!) : undefined}
           onOpen={whiteTask?.session ? () => showInCode(whiteTask.session!) : undefined}
           onReplay={!replay && timeline.length > 1 ? play : undefined}

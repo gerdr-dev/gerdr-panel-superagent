@@ -200,6 +200,9 @@ export default function Graph(props: {
   rows?: number;
   /** The settings the gear opens are open: the gear is drawn pressed. */
   settingsOpen?: boolean;
+  /** What it is drawn from hasn't all come yet (flow.tsx): her card says so, and nothing claims she or the tasks are
+   *  idle. Without it the first second said 空闲 and 没有在忙的任务 over a picture still empty. */
+  loading?: boolean;
   /** The message drawn white the whole way, its ends outlined: the newest, or the one a replay is at. */
   focus?: string | null;
   /** The white message is the one a replay is at, not the newest: the legend says which. */
@@ -405,13 +408,15 @@ export default function Graph(props: {
   const judging = msgs.filter((m) => m.target === undefined).length;
   const fade = (t: number) => 0.3 + 0.7 * Math.max(0, 1 - (now - t) / windowMs);
   const title = L("秘书", "Secretary");
-  const status = judging
-    ? L("在判断 {n} 条", "Judging {n}", { n: judging })
-    : handed
-      ? L("派出 {n}", "{n} handed out", { n: handed })
-      : secretary.busy
-        ? L("在忙", "Busy")
-        : L("空闲", "Idle");
+  const status = props.loading
+    ? L("加载中", "Loading")
+    : judging
+      ? L("在判断 {n} 条", "Judging {n}", { n: judging })
+      : handed
+        ? L("派出 {n}", "{n} handed out", { n: handed })
+        : secretary.busy
+          ? L("在忙", "Busy")
+          : L("空闲", "Idle");
   const asks = L("等你 {n}", "{n} for you", { n: secretary.asks });
   const asksW = Math.ceil(textW(asks, 9) + 12);
 
@@ -652,7 +657,7 @@ export default function Graph(props: {
           })}
         </g>
       ))}
-      {!branches.some((b) => b.list.length) && (
+      {!props.loading && !branches.some((b) => b.list.length) && (
         <text x={MID} y={LEAF0 + 4} textAnchor="middle" fontSize={10} fill="var(--muted-foreground)">
           {L("没有在忙的任务", "No tasks at work")}
         </text>

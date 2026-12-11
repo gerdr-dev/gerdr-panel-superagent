@@ -1268,6 +1268,11 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   the choices (12 hours) shows as one more, picked. With the hours a setting, the picture asks the log for them
   (`superagent.log` `since`) instead of the last 60 messages, which on the lb board had reached back two of the eight
   hours it said it drew.
+- **Drawn once both are in** (t836): the log comes before the task list (0.07s against 0.7s on the default board), and
+  for that second every task a message went to was drawn gray under 已完成 0, the fallback for one archived since;
+  before either came, her card said 空闲 over 没有在忙的任务 and the card below said no message had come in 24 hours.
+  The person asked whether that was the data not loaded yet ("这是不是当数据没加载出来就显式这样？"). Until both are
+  in, the picture draws its sources and her card saying 加载中, nothing that claims she or the tasks are idle.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
   once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's;
   the secretary keeps the first concept's look (side bun, red bow, navy vest). Drawn by hand at their real size: the

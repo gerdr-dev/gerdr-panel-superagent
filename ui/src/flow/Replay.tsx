@@ -53,10 +53,15 @@ export function ReplayBar(props: { n: number; k: number; playing: boolean; onSte
 }
 
 /** The white message in words. Live it is the newest, with 回放 to start a replay from the first one. */
-export function MessageCard(props: { said?: Said; live: boolean; now: number; hours: number; onTo?: () => void; onOpen?: () => void; onReplay?: () => void }) {
+export function MessageCard(props: { said?: Said; live: boolean; now: number; hours: number; loading?: boolean; onTo?: () => void; onOpen?: () => void; onReplay?: () => void }) {
   const s = props.said;
   const n = props.hours;
-  if (!s) return <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">{L("最近 {n} 小时没有消息进来", "No messages in the last {n} hours", { n })}</p>;
+  if (!s)
+    return (
+      <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">
+        {props.loading ? L("加载中", "Loading") : L("最近 {n} 小时没有消息进来", "No messages in the last {n} hours", { n })}
+      </p>
+    );
   return (
     <div className="mx-1 mt-1 mb-1.5 rounded-md border px-2 py-1">
       <div className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
