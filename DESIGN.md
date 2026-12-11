@@ -1227,9 +1227,9 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   states. Not taken: their network layout (our messages run one way through her, which is this tree), a second
   playful view (the hive was turned down as a copy), Export GIF. Left for later: the way back (asks and messages sent
   in the person's name drawn back up to a "you" node), unfolding "+N", a line opening 去向 at its messages.
-- **Keeps its height**: "要保持克制，高度不能太高". A branch shows five leaves at most, the rest fold into "+N" (the ones a
+- **Keeps its height**: "要保持克制，高度不能太高". A branch shows eight leaves at most (five first; the person asked for more, "我感觉可以多一点"), the rest fold into "+N" (the ones a
   message went to lately stay out, after the ones that need the person); the picture is as tall as its longest
-  branch, two to five rows. Idle tasks nothing went to lately aren't drawn (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
+  branch, two to eight rows. Idle tasks nothing went to lately aren't drawn (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
 - **The task open beside it, and a "?"** (t836): the person asked for the task open on the left to show ("能做到当前激活的
   （左边已经打开的 task），给一个状态显式吗"). Its leaf takes the background the task list gives its current row
   (`bg-accent`, the conversation in Code's focused pane, `useCodeSession`), her card does when her conversation is open,

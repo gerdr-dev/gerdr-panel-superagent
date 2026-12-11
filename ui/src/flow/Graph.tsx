@@ -74,8 +74,9 @@ const BR = 118; // the branches' pills
 const LEAF0 = 142;
 const LEAF = 20;
 // A branch's leaves at most; more fold into "+N". The picture shares the column with the list of what waits on the
-// person, so it has to stay short (2026-12-11: "高度不能太高，如果元素太多，可以不显示"), and 待验收 alone ran to 18
-const ROWS = 5;
+// person, so it has to stay short (2026-12-11: "高度不能太高，如果元素太多，可以不显示"), and 待验收 alone ran to 18.
+// Five first; the person then asked for more ("这里最多几个？我感觉可以多一点", 2026-12-11), so eight: 60 units taller
+const ROWS = 8;
 const BX: Record<Status, number> = { todo: 46, running: 136, review: 226, done: 316 }; // where the bus meets a branch's pill
 const SPINE = 30; // a branch's spine, this far left of BX; its leaves hang right of it
 const PILL_MIN = 64; // so the spine always comes out of its pill
