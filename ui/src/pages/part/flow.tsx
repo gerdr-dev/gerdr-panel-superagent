@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
-import Graph, { WINDOW, type Hit, type Msg, type State, type Worker } from "../../flow/Graph";
+import Graph, { WINDOW, type Doing, type Hit, type Msg, type Status, type Worker } from "../../flow/Graph";
 import { ago, MessageCard, ReplayBar, STEP_MS, type Said } from "../../flow/Replay";
 import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
@@ -12,8 +12,8 @@ import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
 import { showInCode } from "../../lib/view";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
-// A part (ui.json "parts"): the sorting room. Above, a tree from the sources through the secretary to the workers by
-// state, with the lines messages took lately (flow/Graph.tsx); below, what waits on the person, to settle without
+// A part (ui.json "parts"): the sorting room. Above, a tree from the sources through the secretary to the tasks by
+// the task list's statuses, with the lines messages took lately (flow/Graph.tsx); below, what waits on the person, to settle without
 // opening each conversation: a worker's question answered, a step marked done, a message drafted in their name sent or
 // not. The person (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，
 // 就和树状关系图那样"): a moving belt only showed a message while you happened to watch. Clicking a robot narrows the
@@ -60,24 +60,38 @@ function colorOfRepo(repo?: string) {
   return PRESETS[Math.abs(h) % (PRESETS.length - 1)].hex;
 }
 
-type CellState = State | "idle";
+// A task's branch: the task list's group, dropped ones with done (as the list's column has them)
+const statusOf = (t: Task): Status => (t.status === "dropped" ? "done" : t.status);
 
-function stateOf(t: Task): CellState {
-  if (t.status === "review") return "done";
-  if (t.column === "you") return "you";
+// What its worker is doing now, drawn on its leaf. 等你 is read as the task list reads it (CodeSection needsPerson /
+// waitsOn): its worker asked or stopped on the person, or holds a reply for them to send, in any status a worker has
+// but done (the person, 2026-12-07: a finished task's open question is moot)
+function doingOf(t: Task): Doing | undefined {
+  const pending = openAsks(t).length > 0 || (t.outbox ?? []).some((o) => o.state === "pending");
+  if (t.status !== "todo" && t.status !== "done" && t.status !== "dropped" && (t.column === "you" || pending)) return "you";
   const s = t.live?.status;
   if (s === "running" || s === "starting") return "run";
   if (t.waits?.some((w) => !w.user)) return "wait";
-  return "idle";
+  return undefined;
 }
 
-const STATE_TEXT: Record<CellState, string> = {
-  you: L("等你", "Needs you"),
-  run: L("在干活", "Working"),
-  wait: L("在等别人", "Waiting on others"),
-  idle: L("空着", "Idle"),
-  done: L("待验收", "To review"),
+const STATUS_TEXT: Record<Task["status"], string> = {
+  todo: L("待办", "To do"),
+  running: L("进行中", "In progress"),
+  review: L("待验收", "To review"),
+  done: L("已完成", "Done"),
+  dropped: L("已放弃", "Dropped"),
 };
+const DOING_TEXT: Record<Doing, string> = { you: L("等你", "Needs you"), run: L("在干活", "Working"), wait: L("在等别人", "Waiting on others") };
+
+/** A task in words, for the card under the tree and the tooltips: one in progress by what its worker does (its branch
+ *  already says 进行中, and the card's line is short), the rest by status and what their worker does, if anything. */
+function wordOf(t: Task | undefined) {
+  if (!t) return L("已归档", "Archived");
+  const d = doingOf(t);
+  if (t.status === "running") return d ? DOING_TEXT[d] : L("空着", "Idle");
+  return d ? `${STATUS_TEXT[t.status]} · ${DOING_TEXT[d]}` : STATUS_TEXT[t.status];
+}
 
 export default function FlowPart() {
   const { tasks } = useTasks();
@@ -125,15 +139,6 @@ export default function FlowPart() {
     return () => clearInterval(t);
   }, []);
   useEffect(() => setNow(Date.now()), [log]);
-  // Idle ones (nothing running, nothing waited on, nothing for the person) aren't drawn: the person found them noise
-  // (2026-12-11), and they were most of the picture
-  const workers = useMemo(
-    () =>
-      live
-        .map((t) => ({ id: t.id, title: t.title, state: stateOf(t), color: colorOfRepo(t.repo), drafts: (t.outbox ?? []).filter((o) => o.state === "pending").length }))
-        .filter((w) => w.state !== "idle") as Worker[],
-    [live],
-  );
   // What came in and where it went: straight to a task that follows its conversation (or waits on an answer there),
   // or through the secretary to the task she gave it to, or to nobody
   const msgs: Msg[] = useMemo(
@@ -155,25 +160,25 @@ export default function FlowPart() {
         }),
     [log],
   );
-  // What the tasks a message went to are now, for those with no cell (to do, done, idle, archived)
-  const elsewhere = useMemo(() => {
-    const out: Record<string, string> = {};
-    const drawn = new Set(workers.map((w) => w.id));
+  // The tasks in the picture, each on its status's branch: the ones doing something or needing the person, the ones to
+  // review, and every task a message went to lately, whatever it is now, so each message she handed out has a line to
+  // its end (a count under her that the lines didn't add up to was the first thing the person saw). Idle ones nothing
+  // went to lately aren't drawn: the person found them noise (2026-12-11), and they were most of the picture
+  const workers = useMemo(() => {
+    const out = new Map<string, Worker>();
+    const add = (t: Task) =>
+      out.set(t.id, { id: t.id, title: t.title, status: statusOf(t), doing: doingOf(t), color: colorOfRepo(t.repo), drafts: (t.outbox ?? []).filter((o) => o.state === "pending").length });
+    for (const t of live) if (t.status === "review" || doingOf(t)) add(t);
+    const byId = new Map((tasks ?? []).map((t) => [t.id, t]));
     for (const m of msgs) {
-      if (!m.target || drawn.has(m.target) || out[m.target]) continue;
-      const t = (tasks ?? []).find((t) => t.id === m.target);
-      out[m.target] = !t
-        ? L("已归档", "Archived")
-        : t.status === "todo"
-          ? L("待办", "To do")
-          : t.status === "done"
-            ? L("已完成", "Done")
-            : t.status === "dropped"
-              ? L("已放弃", "Dropped")
-              : STATE_TEXT[stateOf(t)];
+      if (!m.target || out.has(m.target) || now - m.at >= WINDOW) continue;
+      const t = byId.get(m.target);
+      // archived since (local/_archive.ts moves old done ones out): with done, gray
+      if (t) add(t);
+      else out.set(m.target, { id: m.target, title: "", status: "done", color: PRESETS[9].hex });
     }
-    return out;
-  }, [msgs, workers, tasks]);
+    return [...out.values()];
+  }, [live, tasks, msgs, now]);
   const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
@@ -233,7 +238,7 @@ export default function FlowPart() {
     const p = platformOf(x.event.source);
     const id = white.target;
     const t = id ? (tasks ?? []).find((t) => t.id === id) : undefined;
-    const word = id ? (elsewhere[id] ?? (t ? STATE_TEXT[stateOf(t)] : "")) : "";
+    const word = id ? wordOf(t) : "";
     const where =
       id === undefined
         ? L("秘书在判断", "Being judged")
@@ -242,7 +247,7 @@ export default function FlowPart() {
           : `${white.direct ? L("直达", "Straight to") : L("派给", "Handed to")} ${id}${word ? ` · ${word}` : ""}`;
     const text = (x.event.text || x.event.title || "").replace(/\s+/g, " ").trim();
     return { source: p.label, color: p.color, who: x.event.who || x.event.actor || "", text, at: x.at, where, title: t ? `${t.id} ${t.title}` : undefined };
-  }, [white, items, tasks, elsewhere]);
+  }, [white, items, tasks]);
   const whiteTask = white?.target ? (tasks ?? []).find((t) => t.id === white.target) : undefined;
   const onOpen = (h: Hit) => {
     const t = h?.kind === "task" ? (tasks ?? []).find((t) => t.id === h.id) : undefined;
@@ -256,7 +261,7 @@ export default function FlowPart() {
     if (h?.kind === "task") {
       const t = (tasks ?? []).find((t) => t.id === h.id);
       const got = msgs.filter((m) => m.target === h.id && now - m.at < WINDOW).length;
-      const word = elsewhere[h.id] ?? (t ? STATE_TEXT[stateOf(t)] : "");
+      const word = wordOf(t);
       return setTip({ ...at, text: t ? `${t.id} ${t.title}` : h.id, sub: word + (got ? L(" · 最近收到 {n} 条消息", " · {n} messages lately", { n: got }) : "") });
     }
     if (h?.kind === "line") {
@@ -288,7 +293,6 @@ export default function FlowPart() {
           sources={inlets}
           workers={workers}
           msgs={replay ? timeline.slice(0, k + 1) : msgs}
-          elsewhere={elsewhere}
           secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }}
           now={replay ? timeline[k].at : now}
           focus={white?.id ?? null}

@@ -1185,19 +1185,29 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
 - **A tree, our own** (t836): a honeycomb like the hive came first, and the person turned it down as a copy ("我们需要有
   自己的想法和创意 ui 布局"). Three layouts were drawn on the same sample: a metro map (a line per state, tasks as
   stations), a circuit board (the secretary a chip, traces lighting up) and a tree. They picked the tree, the easiest to
-  read. Sources on top, the secretary under them, a branch per state (等你, 在干活, 等别人, 待验收), the workers as its
+  read. Sources on top, the secretary under them, a branch per status of the task list (below), the tasks as its
   leaves. Source → secretary in the source's colour; secretary → the task she gave it to (delivered / attached /
   accepted) in blue, down the branch; source → task straight (`via`: a task following that conversation, or waiting
   on an answer there) dashed green, down a lane of its own between the branches so it crosses no leaves. What she
-  dropped goes out to her left (没接); a task a message went to that hangs on no branch (to do, done, idle, archived)
-  waits on her right with a word for what it is now, so every message she handed out has a line: a count under her
-  that the lines didn't add up to was the first thing the person saw.
+  dropped goes out to her left (没接). Every task a message went to lately hangs on its status's branch, an archived one
+  with 已完成, so every message she handed out has a line to its end: a count under her that the lines didn't add up
+  to was the first thing the person saw.
+- **Branches by status, what a worker does on its leaf** (t836): the first tree had a branch each for 等你, 在干活 and
+  等别人 next to 待验收, and to-do and done tasks as chips on her right. The person: "我感觉现在的分割有点乱……我们的任务
+  状态又是4个（待办、进行中、review、完成）……但是又把 review 放进来了", two ways of sorting in one row. Drawn both ways
+  on the real board, the list's four statuses or who has to move next (等你 with 待验收 in it, 在干活, 等别人, 没在动),
+  they took the statuses: the task list's words, order and icons, and its own rule (2026-11-13) that 等你 is amber and
+  first inside 进行中, not a group, so a task doesn't jump branches each time its worker asks something. By who has to
+  move, 等你 read 19, every one a task to review, and the questions to answer drowned in them. On a leaf, its id is
+  amber when its worker needs the person (read as the list reads 等你: in any status but done), a dot pulses after it
+  while it works, three dots while it waits on someone else; idle and done ones are dim, and a task not handed out has
+  no robot (no worker yet), only its id in a dashed outline. A branch counts the tasks in the picture, not the list's
+  total: 进行中 39 would be 37 idle ones the person doesn't want drawn.
 - **One message white, the rest gray and counted, and a replay** (t836): taken from Antigravity's swarm graph, whose
   mentions are gray arrows with counts, whose post at the playhead is white and which replays a board post by post;
   the person picked these three of six (2026-12-11). The newest message is drawn white the whole way from its source
   to where it ended, both ends outlined; every other line is gray, brighter the newer, with how many messages took it:
-  on a leaf's twig what she handed that task, on a lane what came straight in, beside her what went to tasks on no
-  branch, so the twigs and the ones beside her add up to her 派出 N. A card under the tree says the white message in
+  on a leaf's twig what she handed that task, on a lane what came straight in, so the twigs add up to her 派出 N. A card under the tree says the white message in
   words: its source and who, where it went (派给 t837 · 待验收, 直达, 没接, 在判断), its text; where narrows the list to
   that task, ↗ opens it. 回放 steps through the last 8 hours' messages oldest first, one every 2.4 s whatever the time
   between them: the picture holds only what had come in by then, the step's message white with its dot running the
@@ -1207,8 +1217,8 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   playful view (the hive was turned down as a copy), Export GIF. Left for later: the way back (asks and messages sent
   in the person's name drawn back up to a "you" node), unfolding "+N", a line opening 去向 at its messages.
 - **Keeps its height**: "要保持克制，高度不能太高". A branch shows five leaves at most, the rest fold into "+N" (the ones a
-  message went to lately stay out); the picture is as tall as its longest branch, two to five rows. Idle tasks aren't
-  drawn at all (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
+  message went to lately stay out, after the ones that need the person); the picture is as tall as its longest
+  branch, two to five rows. Idle tasks nothing went to lately aren't drawn (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
   once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's;
   the secretary keeps the first concept's look (side bun, red bow, navy vest). Drawn by hand at their real size: the

@@ -4,19 +4,28 @@ import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels"
 
 // The sorting room's picture: a tree, which the person picked out of three on the same sample (2026-12-11, t836; a
 // metro map and a circuit board were the others; "最好懂"). Where messages come in is on top, the secretary under it,
-// a branch per state the workers are in and the workers as its leaves. Where messages went is drawn as lines that
-// stay: from a source to her for what came in; from her down a branch to a worker for what she handed out; from a
-// source down a lane of its own to a worker for a conversation that worker follows (it never passed her); out to her
-// sides for what she dropped and for tasks that hang on no branch (to do, done, idle). A conveyor belt before it only
-// showed a message while it moved, and a honeycomb after it copied the picture the person had shown instead of being
-// our own.
+// a branch per status the task list groups tasks by (待办, 进行中, 待验收, 已完成: its words, order and icons) and the
+// tasks as its leaves. What a worker is doing right now is on its leaf, not a branch of its own: its id amber when it
+// needs the person, a dot pulsing after it while it works, three dots while it waits on someone else. The first tree
+// had a branch each for 等你, 在干活 and 等别人 next to 待验收, with to-do and done tasks off to her side, and the person
+// found the split a muddle ("我们的任务状态又是4个…但是又把 review 放进来了", 2026-12-11): two ways of sorting in one
+// row, and a task jumped branches whenever its worker asked something. The task list decided the same long before:
+// 等你 is amber and first inside 进行中, not a group (DESIGN.md, 2026-11-13).
+//
+// Where messages went is drawn as lines that stay: from a source to her for what came in; from her down a branch to a
+// task for what she handed out; from a source down a lane of its own to a task for a conversation that task follows
+// (it never passed her); out to her left for what she dropped. A conveyor belt before it only showed a message while it
+// moved, and a honeycomb after it copied the picture the person had shown instead of being our own.
 //
 // One message is drawn white the whole way, its two ends outlined: the newest, or the one a replay is at (Replay.tsx);
 // every other line is gray, brighter the newer, with how many messages took it written on it. Taken from Antigravity's
 // swarm graph (2026-12-11), whose mentions are gray arrows with counts and whose post at the playhead is white.
 
-export type State = "you" | "run" | "wait" | "done";
-export type Worker = { id: string; title: string; state: State; color: string; drafts?: number };
+/** A task's status as the task list groups them: the branches, in the list's order (dropped ones are with done). */
+export type Status = "todo" | "running" | "review" | "done";
+/** What a task's worker is doing right now, drawn on its leaf: it needs the person, it works, it waits on someone else. */
+export type Doing = "you" | "run" | "wait";
+export type Worker = { id: string; title: string; status: Status; doing?: Doing; color: string; drafts?: number };
 export type Source = { key: string; label: string; color: string };
 /** A message as the log has it: where it came in, the task it went to (null: nowhere; undefined: being judged). */
 export type Msg = { id: string; source: string; target?: string | null; direct: boolean; at: number; label: string };
@@ -24,7 +33,7 @@ export type Hit =
   | { kind: "task"; id: string }
   | { kind: "sec" }
   | { kind: "src"; key: string }
-  | { kind: "more"; state: State; ids: string[] }
+  | { kind: "more"; ids: string[] }
   | { kind: "line"; msgs: Msg[] }
   | null;
 
@@ -35,19 +44,15 @@ const FRESH = 3 * 60_000;
 
 // Layout, in the picture's own units (it scales to its column)
 const W = 360;
-const STATES: State[] = ["you", "run", "wait", "done"];
-const NAME: Record<State, string> = {
-  you: L("等你", "Needs you"),
-  run: L("在干活", "Working"),
-  wait: L("等别人", "Waiting"),
-  done: L("待验收", "To review"),
+const STATUSES: Status[] = ["todo", "running", "review", "done"];
+// The task list's words (CodeSection LABEL), and its icons' colours (STATUS_ICON)
+const NAME: Record<Status, string> = {
+  todo: L("待办", "To do"),
+  running: L("进行中", "In progress"),
+  review: L("待验收", "To review"),
+  done: L("已完成", "Done"),
 };
-const TONE: Record<State, string> = {
-  you: "var(--warn)",
-  run: "var(--ok)",
-  wait: "var(--brand)",
-  done: "color-mix(in oklab, var(--ok) 55%, var(--brand))",
-};
+const TONE: Record<Status, string> = { todo: "var(--muted-foreground)", running: "var(--brand)", review: "var(--ok)", done: "var(--ok)" };
 const GRAY = "var(--muted-foreground)";
 const HOT = "var(--foreground)"; // the white message
 const PICK = "var(--brand)"; // what the list below is narrowed to
@@ -55,7 +60,7 @@ const PICK = "var(--brand)"; // what the list below is narrowed to
 const HALO = { stroke: "var(--background)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
 const SRC_Y = 12; // the sources' row
 const MEET = 27; // where what came in meets, above her
-const TURN = 33; // where a line straight to a worker turns toward its lane
+const TURN = 33; // where a line straight to a task turns toward its lane
 const CARD = { x: 116, y: 44, w: 128, h: 46 };
 const MID = CARD.x + CARD.w / 2;
 const CARD_B = CARD.y + CARD.h;
@@ -66,16 +71,15 @@ const LEAF = 20;
 // A branch's leaves at most; more fold into "+N". The picture shares the column with the list of what waits on the
 // person, so it has to stay short (2026-12-11: "高度不能太高，如果元素太多，可以不显示"), and 待验收 alone ran to 18
 const ROWS = 5;
-const BX: Record<State, number> = { you: 46, run: 136, wait: 226, done: 316 }; // where the bus meets a branch's pill
+const BX: Record<Status, number> = { todo: 46, running: 136, review: 226, done: 316 }; // where the bus meets a branch's pill
 const SPINE = 30; // a branch's spine, this far left of BX; its leaves hang right of it
 const PILL_MIN = 64; // so the spine always comes out of its pill
-// The lanes a line straight to a worker comes down, between the branches so it crosses no leaves: the outer two along
+const ICON_W = 11; // the status icon at a pill's left
+// The lanes a line straight to a task comes down, between the branches so it crosses no leaves: the outer two along
 // the picture's edges, the inner two in the gaps left of their spines (the one right under her goes round her first)
-const LANE: Record<State, number> = { you: 4, run: 96, wait: 186, done: 356 };
+const LANE: Record<Status, number> = { todo: 4, running: 96, review: 186, done: 356 };
 const ROUND = { left: CARD.x - 10, right: CARD.x + CARD.w + 10 };
 const DROP_R = 88; // where 没接 ends, left of her
-const AWAY_L = 262; // where tasks on no branch start, right of her
-const AWAY_Y = [CARD.y + 8, CARD.y + 23, CARD.y + 38];
 const SC = 1.2; // a robot's pixel, in picture units
 const RW = 13 * SC;
 const RH = 14 * SC;
@@ -83,6 +87,8 @@ const STUB = 12; // a leaf's twig from its spine to its robot: long enough for t
 const ROBOT_X = STUB + 2;
 const ID_X = ROBOT_X + RW + 3.4;
 const MORE_W = 28;
+// What follows a leaf's id for what its worker is doing: the amber behind the id sticks out a little, a dot, three
+const MARK_W: Record<Doing, number> = { you: 2.5, run: 8, wait: 13 };
 
 /** About how wide a text is at a font size: CJK a full em, the rest a little over half. */
 function textW(s: string, size: number) {
@@ -122,19 +128,17 @@ function group<K>(xs: Msg[], key: (m: Msg) => K | undefined) {
 }
 const newest = (ms: Msg[]) => Math.max(...ms.map((m) => m.at));
 
-type Leaf = { s: State; x: number; y: number; w: Worker | null; more: Worker[] };
-type Spot = { y: number; w: number }; // a task on no branch, right of her
+type Leaf = { s: Status; x: number; y: number; w: Worker | null; more: Worker[] };
 type Box = { x: number; y: number; w: number; h: number; rx: number };
 type Line = { key: string; d: string; dash?: boolean; msgs: Msg[] };
 type Count = { key: string; x: number; y: number; n: number; hot: boolean };
 
 export default function Graph(props: {
   sources: Source[];
+  /** The tasks in the picture: every one a message went to lately, and those doing something or waiting to be reviewed. */
   workers: Worker[];
   msgs: Msg[];
   secretary: { busy: boolean; asks: number };
-  /** Tasks messages went to that hang on no branch (to do, done, idle), with a word for what they are now. */
-  elsewhere?: Record<string, string>;
   now: number;
   /** The message drawn white the whole way, its ends outlined: the newest, or the one a replay is at. */
   focus?: string | null;
@@ -149,23 +153,36 @@ export default function Graph(props: {
   const { sources, workers, msgs, secretary, now, selected } = props;
   const recent = useMemo(() => msgs.filter((m) => now - m.at < WINDOW), [msgs, now]);
 
-  // The leaves, per branch. When they don't all fit, those a message went to lately stay, so its line has an end
+  // The leaves, per branch: what needs the person first (amber and first, as the task list has it), then the ones a
+  // message went to lately, then by what they're doing. When they don't all fit, the rest fold into "+N"
   const branches = useMemo(() => {
     const latest = new Map<string, number>();
     for (const m of recent) if (m.target) latest.set(m.target, Math.max(latest.get(m.target) ?? 0, m.at));
-    return STATES.map((s) => {
-      const ws = workers.filter((w) => w.state === s);
-      const keep = ws.length > ROWS ? new Set([...ws].sort((a, b) => (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0)).slice(0, ROWS - 1).map((w) => w.id)) : null;
-      const shown = keep ? ws.filter((w) => keep.has(w.id)) : ws;
-      const more = keep ? ws.filter((w) => !keep.has(w.id)) : [];
+    const rank = (w: Worker) => (w.doing === "run" ? 0 : w.doing === "wait" ? 1 : 2);
+    const list = STATUSES.map((s) => {
+      const ws = workers
+        .filter((w) => w.status === s)
+        .sort((a, b) => +(b.doing === "you") - +(a.doing === "you") || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0) || rank(a) - rank(b));
+      const shown = ws.length > ROWS ? ws.slice(0, ROWS - 1) : ws;
+      const more = ws.slice(shown.length);
       const x = BX[s] - SPINE;
-      const list: Leaf[] = shown.map((w, i) => ({ s, x, y: LEAF0 + i * LEAF, w, more: [] }));
-      if (more.length) list.push({ s, x, y: LEAF0 + shown.length * LEAF, w: null, more });
-      const label = Math.max(PILL_MIN, Math.ceil(textW(NAME[s], 10) + textW(` ${ws.length}`, 10) + 16));
-      // A wide (English) pill stays clear of the lanes along the edges
-      const left = Math.min(W - 8 - label, Math.max(8, BX[s] - label / 2));
-      return { s, n: ws.length, list, pill: { x: left, w: label } };
+      const leaves: Leaf[] = shown.map((w, i) => ({ s, x, y: LEAF0 + i * LEAF, w, more: [] }));
+      if (more.length) leaves.push({ s, x, y: LEAF0 + shown.length * LEAF, w: null, more });
+      const w = Math.max(PILL_MIN, Math.ceil(ICON_W + textW(NAME[s], 10) + textW(` ${ws.length}`, 10) + 16));
+      return { s, n: ws.length, list: leaves, pill: { x: BX[s] - w / 2, w } };
     });
+    // Pills centred on their branch, pushed apart where wide words (English) would run into each other, and kept
+    // clear of the lanes along the edges
+    const gap = 4;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i].pill;
+      p.x = Math.max(p.x, i ? list[i - 1].pill.x + list[i - 1].pill.w + gap : 8);
+    }
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = list[i].pill;
+      p.x = Math.min(p.x, i < list.length - 1 ? list[i + 1].pill.x - gap - p.w : W - 8 - p.w);
+    }
+    return list;
   }, [workers, recent]);
   const leafOf = useMemo(() => {
     const m = new Map<string, Leaf>();
@@ -209,46 +226,28 @@ export default function Graph(props: {
 
   // ---- where lines end ----
   const twigEnd = (l: Leaf) => l.x + STUB;
-  const idEnd = (l: Leaf) => l.x + (l.w ? ID_X + textW(l.w.id, 9.5) : ROBOT_X + MORE_W);
+  // A task not handed out yet has no worker, so no robot: its id in a dashed outline
+  const bare = (l: Leaf) => !!l.w && l.w.status === "todo";
+  const idEnd = (l: Leaf) =>
+    !l.w ? l.x + ROBOT_X + MORE_W : bare(l) ? l.x + ROBOT_X + textW(l.w.id, 9.5) + 12 : l.x + ID_X + textW(l.w.id, 9.5) + (l.w.doing ? MARK_W[l.w.doing] : 0);
   const leafBox = (l: Leaf): Box =>
-    l.w ? { x: l.x + ROBOT_X - 3, y: l.y - 10, w: idEnd(l) - l.x - ROBOT_X + 6, h: 20, rx: 4 } : { x: l.x + ROBOT_X, y: l.y - 7, w: MORE_W, h: 14, rx: 7 };
-  // Tasks a message went to that hang on no branch (still to do, done, idle) wait right of her, so every message she
-  // handed out has a line: a count the lines didn't add up to was the first thing the person saw (2026-12-11)
-  const awayAll = [
-    ...group(
-      recent.filter((m) => m.target && !leafOf.has(m.target)),
-      (m) => m.target!,
-    ),
-  ].sort((a, b) => newest(b[1]) - newest(a[1]));
-  const awayShown = awayAll.length > AWAY_Y.length ? awayAll.slice(0, AWAY_Y.length - 1) : awayAll;
-  const awayMore = awayAll.slice(awayShown.length);
-  const away = awayShown.map(([id, ms], i) => {
-    const word = props.elsewhere?.[id] ?? "";
-    return { id, word, ms, y: AWAY_Y[i], w: Math.ceil(textW(word ? `${id} ${word}` : id, 9.5) + 12) };
-  });
-  const awayMoreAt = { y: AWAY_Y[away.length], w: MORE_W };
-  const spotOf = (id: string): Spot | undefined => away.find((a) => a.id === id) ?? (awayMore.some(([x]) => x === id) ? awayMoreAt : undefined);
-  const spotBox = (a: Spot): Box => ({ x: AWAY_L, y: a.y - 7, w: a.w, h: 14, rx: 7 });
+    l.w && !bare(l) ? { x: l.x + ROBOT_X - 3, y: l.y - 10, w: idEnd(l) - l.x - ROBOT_X + 6, h: 20, rx: 4 } : { x: l.x + ROBOT_X, y: l.y - 7, w: idEnd(l) - l.x - ROBOT_X, h: 14, rx: 7 };
   const dropped = recent.filter((m) => !m.direct && m.target === null);
   const dropText = L("没接 {n}", "Dropped {n}", { n: dropped.length });
   const dropW = Math.ceil(textW(dropText, 9.5) + 12);
   const dropY = CARD.y + CARD.h / 2;
   const dropBox: Box = { x: DROP_R - dropW, y: dropY - 7, w: dropW, h: 14, rx: 7 };
 
-  /** A source down its lane to the worker that follows the conversation, never passing her; where its count sits. */
-  const straight = (p: Pill, l?: Leaf, a?: Spot) => {
-    const lane = l ? LANE[l.s] : LANE.done;
+  /** A source down its lane to the task that follows the conversation, never passing her; where its count sits. */
+  const straight = (p: Pill, l: Leaf) => {
+    const lane = LANE[l.s];
     let d = `M${p.x + (lane < p.x ? -6 : 6)},${SRC_Y + 9} V${TURN}`; // beside the pill's own line down to her
-    if (l?.s === "wait") d += ` H${p.x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
-    // the outer right branch and the tasks right of her are come into from the right, past their words; the rest at
-    // the robot, from the left
-    const fromRight = !l || l.s === "done";
-    const y = l ? l.y : a!.y;
-    const end = l ? (fromRight ? idEnd(l) + 3 : twigEnd(l)) : AWAY_L + a!.w + 2;
-    d += ` H${lane} V${y} H${end}`;
+    if (l.s === "review") d += ` H${p.x <= MID ? ROUND.left : ROUND.right} V${BUS - 7}`;
+    // the outer right branch is come into from the right, past its words; the rest at the robot, from the left
+    d += ` H${lane} V${l.y} H${l.s === "done" ? idEnd(l) + 3 : twigEnd(l)}`;
     // its count on the lane just before it turns in: on the row itself it stood next to the twig's own count, two
     // numbers in a row that couldn't be told apart (2026-12-11)
-    return { d, count: { x: Math.min(W - 6, Math.max(6, lane)), y: y - 8 } };
+    return { d, count: { x: Math.min(W - 6, Math.max(6, lane)), y: l.y - 8 } };
   };
 
   // ---- where messages went, gray, with how many on each ----
@@ -264,19 +263,13 @@ export default function Graph(props: {
     const p = pills.find((p) => p.key === key)!;
     lines.push({ key: `in:${key}`, d: `M${p.x},${SRC_Y + 9} V${MEET} H${MID} V${CARD.y}`, msgs: ms });
   }
-  // handed out: her down a branch to a worker (a line per branch's trunk, one per leaf below its pill, counted there)
+  // handed out: her down a branch to a task (a line per branch's trunk, one per leaf below its pill, counted there)
   const out = recent.filter((m) => !m.direct && m.target);
   for (const [s, ms] of group(out, (m) => leafOf.get(m.target!)?.s)) lines.push({ key: `trunk:${s}`, d: `M${MID},${CARD_B} V${BUS} H${BX[s]} V${BR}`, msgs: ms });
   for (const [l, ms] of group(out, (m) => leafOf.get(m.target!))) {
     const key = `out:${l.w ? l.w.id : `more:${l.s}`}`;
     lines.push({ key, d: `M${l.x},${BR} V${l.y} H${twigEnd(l)}`, msgs: ms });
     counts.push({ key, x: l.x + STUB / 2, y: l.y, n: ms.length, hot: has(ms) });
-  }
-  for (const a of [...away, ...(awayMore.length ? [{ id: "+", ms: awayMore.flatMap(([, ms]) => ms), ...awayMoreAt }] : [])]) {
-    const via = a.ms.filter((m) => !m.direct);
-    if (!via.length) continue;
-    lines.push({ key: `out:${a.id}`, d: `M${CARD.x + CARD.w},${a.y} H${AWAY_L}`, msgs: via });
-    counts.push({ key: `out:${a.id}`, x: (CARD.x + CARD.w + AWAY_L) / 2, y: a.y, n: via.length, hot: has(via) });
   }
   // dropped: her out to the left, to nowhere (its count is on its chip)
   if (dropped.length) lines.push({ key: "drop", d: `M${CARD.x},${dropY} H${DROP_R}`, msgs: dropped });
@@ -288,9 +281,8 @@ export default function Graph(props: {
     const [pk, id] = k.split("\n");
     const p = pills.find((p) => p.key === pk);
     const l = leafOf.get(id);
-    const a = l ? undefined : spotOf(id);
-    if (!p || (!l && !a)) continue;
-    const r = straight(p, l, a);
+    if (!p || !l) continue;
+    const r = straight(p, l);
     lines.push({ key: `direct:${pk}>${id}`, d: r.d, dash: true, msgs: ms });
     counts.push({ key: `direct:${pk}>${id}`, ...r.count, n: ms.length, hot: has(ms) });
   }
@@ -303,9 +295,8 @@ export default function Graph(props: {
     const p = pillOf(f.source);
     if (!p) return null;
     const l = f.target ? leafOf.get(f.target) : undefined;
-    const a = f.target && !l ? spotOf(f.target) : undefined;
     const start: Box = { x: p.left, y: SRC_Y - 9, w: p.w, h: 18, rx: 9 };
-    if (f.direct && (l || a)) return { d: straight(p, l, a).d, ends: [start, l ? leafBox(l) : spotBox(a!)] };
+    if (f.direct && l) return { d: straight(p, l).d, ends: [start, leafBox(l)] };
     let d = `M${p.x},${SRC_Y + 9} V${MEET} H${MID}`;
     let end: Box = { ...CARD, rx: 10 }; // still being judged: it ends with her
     if (f.target === null) {
@@ -314,9 +305,6 @@ export default function Graph(props: {
     } else if (l) {
       d += ` V${BUS} H${BX[l.s]} V${BR} H${l.x} V${l.y} H${twigEnd(l)}`;
       end = leafBox(l);
-    } else if (a) {
-      d += ` V${a.y} H${AWAY_L}`;
-      end = spotBox(a);
     } else d += ` V${CARD.y + 6}`;
     return { d, ends: [start, end] };
   })();
@@ -357,14 +345,32 @@ export default function Graph(props: {
     if (kind === "task") return { kind, id: v };
     if (kind === "sec") return { kind };
     if (kind === "src") return { kind, key: v };
-    if (kind === "srcs") return { kind: "more", state: "you", ids: (pills.find((p) => p.key === "+")?.keys ?? []).map((k) => sources.find((s) => s.key === k)?.label ?? k) };
-    if (kind === "more") {
-      const l = branches.find((b) => b.s === v)?.list.find((l) => !l.w);
-      return { kind, state: v as State, ids: (l?.more ?? []).map((w) => w.id) };
-    }
+    if (kind === "srcs") return { kind: "more", ids: (pills.find((p) => p.key === "+")?.keys ?? []).map((k) => sources.find((s) => s.key === k)?.label ?? k) };
+    if (kind === "more") return { kind, ids: (branches.find((b) => b.s === v)?.list.find((l) => !l.w)?.more ?? []).map((w) => w.id) };
     if (kind === "line") return { kind, msgs: v === "hot" ? (f ? [f] : []) : (lines.find((l) => l.key === v)?.msgs ?? []) };
-    if (kind === "away") return { kind: "more", state: "done", ids: awayMore.map(([id]) => id) };
     return null;
+  };
+
+  // The task list's status icons, drawn small (CodeSection STATUS_ICON: Circle, CircleDashed, CircleDotDashed,
+  // CheckCircle2), so a branch reads as that list's group at a glance
+  const icon = (s: Status, cx: number) => {
+    const line = { fill: "none", stroke: TONE[s], strokeWidth: 1.2 };
+    const ring = <circle cx={cx} cy={BR} r={3.6} {...line} strokeDasharray={s === "running" || s === "review" ? "2.2 1.6" : undefined} />;
+    if (s === "review")
+      return (
+        <g>
+          {ring}
+          <circle cx={cx} cy={BR} r={1} fill={TONE[s]} />
+        </g>
+      );
+    if (s === "done")
+      return (
+        <g>
+          {ring}
+          <path d={`M${cx - 1.7},${BR} l1.2,1.2 l2.3,-2.4`} {...line} />
+        </g>
+      );
+    return ring;
   };
 
   return (
@@ -382,7 +388,7 @@ export default function Graph(props: {
         {pills.map((p) => (
           <path key={p.key} d={`M${p.x},${SRC_Y + 9} V${MEET} H${MID} V${CARD.y}`} />
         ))}
-        <path d={`M${MID},${CARD_B} V${BUS} M${BX.you},${BUS} H${BX.done}`} />
+        <path d={`M${MID},${CARD_B} V${BUS} M${BX.todo},${BUS} H${BX.done}`} />
         {branches.map((b) => (
           <path key={b.s} d={`M${BX[b.s]},${BUS} V${BR}` + (b.list.length ? ` M${b.list[0].x},${BR} V${b.list.at(-1)!.y} ` + b.list.map((l) => `M${l.x},${l.y} H${twigEnd(l)}`).join(" ") : "")} />
         ))}
@@ -472,7 +478,7 @@ export default function Graph(props: {
         )}
       </g>
 
-      {/* what she dropped, and tasks on no branch */}
+      {/* what she dropped */}
       {dropped.length > 0 && (
         <g data-hit="line:drop" className="cursor-default">
           <rect {...rectOf(dropBox)} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
@@ -481,53 +487,62 @@ export default function Graph(props: {
           </text>
         </g>
       )}
-      {away.map((a) => (
-        <g key={a.id} data-hit={`task:${a.id}`} className="cursor-pointer">
-          <rect {...rectOf(spotBox(a))} fill="var(--background)" stroke={selected === a.id ? PICK : "var(--border)"} strokeDasharray={selected === a.id ? undefined : "2.5 2"} />
-          <text x={AWAY_L + 6} y={a.y + 3.3} fontSize={9.5} fill="var(--muted-foreground)">
-            {a.id}
-            {a.word && <tspan fillOpacity={0.75}>{` ${a.word}`}</tspan>}
-          </text>
-        </g>
-      ))}
-      {awayMore.length > 0 && (
-        <g data-hit="away:" className="cursor-default">
-          <rect {...rectOf(spotBox(awayMoreAt))} fill="var(--background)" stroke="var(--border)" strokeDasharray="2.5 2" />
-          <text x={AWAY_L + MORE_W / 2} y={awayMoreAt.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
-            +{awayMore.length}
-          </text>
-        </g>
-      )}
 
-      {/* the branches, by state, and their workers */}
+      {/* the branches, by status, and their tasks */}
       {branches.map((b) => (
         <g key={b.s}>
           <g opacity={b.n ? 1 : 0.45}>
             <rect x={b.pill.x} y={BR - 9} width={b.pill.w} height={18} rx={9} fill="var(--card)" stroke={TONE[b.s]} strokeWidth={1.3} />
-            <text x={b.pill.x + b.pill.w / 2} y={BR + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--foreground)">
+            {icon(b.s, b.pill.x + 11)}
+            <text x={b.pill.x + (b.pill.w + ICON_W) / 2} y={BR + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--foreground)">
               {NAME[b.s]}
               <tspan fontWeight={400} fill="var(--muted-foreground)">{` ${b.n}`}</tspan>
             </text>
           </g>
-          {b.list.map((l) =>
-            l.w ? (
-              <g key={l.w.id} data-hit={`task:${l.w.id}`} className="cursor-pointer">
-                <rect {...rectOf(leafBox(l))} fill="transparent" stroke={selected === l.w.id ? PICK : "none"} />
-                <image href={sprite(robotRows(l.w.state), robotPal(l.w.color, l.w.state))} x={l.x + ROBOT_X} y={l.y - RH / 2} width={RW} height={RH} style={{ imageRendering: "pixelated" }} />
-                {!!l.w.drafts && <rect x={l.x + ROBOT_X + 12} y={l.y - 10} width={5} height={4} rx={0.8} fill="var(--bad)" />}
-                <text x={l.x + ID_X} y={l.y + 3.5} fontSize={9.5} fill={selected === l.w.id ? "var(--foreground)" : "var(--muted-foreground)"}>
-                  {l.w.id}
+          {b.list.map((l) => {
+            if (!l.w)
+              return (
+                <g key="more" data-hit={`more:${b.s}`} className="cursor-default">
+                  <rect {...rectOf(leafBox(l))} fill="var(--background)" stroke="var(--border)" />
+                  <text x={l.x + ROBOT_X + MORE_W / 2} y={l.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
+                    +{l.more.length}
+                  </text>
+                </g>
+              );
+            const w = l.w;
+            const picked = selected === w.id;
+            if (bare(l))
+              return (
+                <g key={w.id} data-hit={`task:${w.id}`} className="cursor-pointer">
+                  <rect {...rectOf(leafBox(l))} fill="var(--background)" stroke={picked ? PICK : "var(--border)"} strokeDasharray={picked ? undefined : "2.5 2"} />
+                  <text x={l.x + ROBOT_X + 6} y={l.y + 3.3} fontSize={9.5} fill={picked ? "var(--foreground)" : "var(--muted-foreground)"}>
+                    {w.id}
+                  </text>
+                </g>
+              );
+            // At rest (idle, or finished) it is drawn dim, its eyes half shut or happy; doing something, bright
+            const eyes = w.doing ?? (w.status === "running" ? "idle" : "done");
+            const rest = !w.doing && (w.status === "running" || w.status === "done");
+            const tx = l.x + ID_X;
+            const tw = textW(w.id, 9.5);
+            return (
+              <g key={w.id} data-hit={`task:${w.id}`} className="cursor-pointer">
+                <rect {...rectOf(leafBox(l))} fill="transparent" stroke={picked ? PICK : "none"} />
+                <image href={sprite(robotRows(eyes), robotPal(w.color, eyes))} x={l.x + ROBOT_X} y={l.y - RH / 2} width={RW} height={RH} opacity={rest ? 0.5 : 1} style={{ imageRendering: "pixelated" }} />
+                {!!w.drafts && <rect x={l.x + ROBOT_X + 12} y={l.y - 10} width={5} height={4} rx={0.8} fill="var(--bad)" />}
+                {w.doing === "you" && <rect x={tx - 2.5} y={l.y - 6.5} width={tw + 5} height={13} rx={3} fill="var(--warn)" />}
+                <text x={tx} y={l.y + 3.5} fontSize={9.5} fontWeight={w.doing === "you" ? 600 : 400} fill={w.doing === "you" ? "var(--background)" : picked ? "var(--foreground)" : "var(--muted-foreground)"} fillOpacity={rest && !picked ? 0.7 : 1}>
+                  {w.id}
                 </text>
+                {w.doing === "run" && (
+                  <circle cx={tx + tw + 5} cy={l.y} r={2} fill="var(--ok)">
+                    <animate attributeName="opacity" values="1;0.25;1" dur="1.6s" repeatCount="indefinite" />
+                  </circle>
+                )}
+                {w.doing === "wait" && [0, 1, 2].map((k) => <circle key={k} cx={tx + tw + 4 + k * 3.4} cy={l.y + 1.5} r={1} fill="var(--brand)" />)}
               </g>
-            ) : (
-              <g key="more" data-hit={`more:${b.s}`} className="cursor-default">
-                <rect {...rectOf(leafBox(l))} fill="var(--background)" stroke="var(--border)" />
-                <text x={l.x + ROBOT_X + MORE_W / 2} y={l.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
-                  +{l.more.length}
-                </text>
-              </g>
-            ),
-          )}
+            );
+          })}
         </g>
       ))}
       {!workers.length && (

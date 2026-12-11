@@ -25,11 +25,12 @@ const ROBOT = [
 ];
 
 // Eyes per state, replacing the EE blocks: open (working), wide and bright (needs you), half shut (waiting on
-// someone else), happy arcs (done, to review)
+// someone else; idle, in gray), happy arcs (done, to review)
 const EYES: Record<string, string[]> = {
   run: ["vEEvEEv", "vEEvEEv"],
   you: ["vEEvEEv", "vEEvEEv"],
   wait: ["vvvvvvv", "vEEvEEv"],
+  idle: ["vvvvvvv", "vEEvEEv"],
   done: ["vEvvvEv", "EvEvEvE"],
 };
 
@@ -111,7 +112,7 @@ export function mix(a: string, b: string, t: number) {
   return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
 }
 
-export const EYE: Record<string, string> = { run: "#7ee787", you: "#ffd33d", wait: "#79b8ff", done: "#56d4c0" };
+export const EYE: Record<string, string> = { run: "#7ee787", you: "#ffd33d", wait: "#79b8ff", idle: "#8b93a6", done: "#56d4c0" };
 
 /** A worker's palette: its repository's colour for the body, its state's colour for the eyes and antenna. */
 export function robotPal(color: string, state: string): Pal {
