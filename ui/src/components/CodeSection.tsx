@@ -518,11 +518,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
             items: [...mine.map((a) => ({ id: `sec-${a.id}`, label: a.title, icon: <ArrowRight />, onSelect: () => jumpInCode(session, a.id) })), ignoreItem(() => void ignoreAll([], mine))],
           }
         : null;
-      if (!chat) return wait;
-      // Says what it is: the secretary, but not the conversation outside messages come into. Just a label: it had
-      // 打开秘书主对话 in a menu, a second way to what 秘书's row in the list, right beside it, already does
-      const tag: CodePaneTag = { label: L("聊天", "Chat"), icon: <MessagesSquare />, title: L("秘书的聊天会话：和秘书一样能查任务、派任务，外面来的消息不进这里", "A chat with the secretary: it can look up and hand out tasks like the secretary, but messages from outside don't come in here") };
-      return wait ? [tag, wait] : tag;
+      // Which bot it is (the secretary's chats said 聊天 here) is Gerdr's tag now, the same for every bot's conversation
+      // (core BotGroups, the person, 2026-12-12): ours is only what the secretary waits on
+      return wait;
     }
     const t = taskOf.get(session);
     // A worker's helper: whose it is, and the way back to that worker (it read 不是任务 → 导入为任务…)
