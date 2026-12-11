@@ -91,7 +91,6 @@ function FoldTitle({ open, onClick, icon, label, children }: { open: boolean; on
   );
 }
 const base = (p?: string) => (p ?? "").replace(/\/+$/, "").split("/").pop() ?? "";
-const WEEK = 7 * 24 * 3600_000;
 /** How long ago, short, for a chat's row: 刚刚 / 5 分钟 / 3 小时 / 2 天. */
 function ago(ms: number) {
   const m = Math.round((Date.now() - ms) / 60000);
@@ -105,8 +104,13 @@ type Main = { id: string; status: string; waiting?: string } | null;
 type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
 /** What the functions last answered, for the next mount to start from. */
 type SecOpen = { id: string; title: string; session?: string };
-const last: { chats: { id: string; spoken: boolean }[]; main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = {
-  chats: [],
+// The secretary as a bot: its intake's key (intakes/secretary.json), its chats' bot tag
+const secKey = `${project}:secretary`;
+// Gerdr's bot conversations (core BotChats, 2026-12-11); an older Gerdr lists none
+const NO_CHATS = { listed: [], recent: [], older: [], working: false };
+const BotChats: ((p: { bot: string; row?: (id: string) => Record<string, unknown> }) => any) | undefined = (core as any).BotChats;
+const useBotChats: (key: string) => { listed: any[]; recent: any[]; older: any[]; working: boolean } = (core as any).useBotChats ?? (() => NO_CHATS);
+const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = {
   main: null,
   asks: 0,
   secOpen: [],
@@ -175,19 +179,13 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     [usePanelChange("user/data/superagent.json")],
     { fallback: 300_000, poll: 10_000 },
   );
-  // This project's chats of the secretary: the panel's own record (local/_chats.ts, user/data/chats.json), not
-  // sessions picked out of Gerdr's list by a tag — that list holds every project's, and lb's showed default's
-  const [chatIds, setChatIds] = useState(last.chats);
-  useRefresh(
-    () =>
-      run<{ chats: { id: string; spoken: boolean }[] }>("chats.list").then(
-        (r) => setChatIds((last.chats = r.chats)),
-        () => {},
-      ),
-    [usePanelChange("user/data/chats.json")],
-    { fallback: 300_000, poll: 30_000 },
-  );
-  const chatSet = new Set(chatIds.map((c) => c.id));
+  // This project's chats of the secretary: its conversations as a bot (local/_chats.ts), Gerdr's to list, reuse, close
+  // and move to another agent, as every bot's are (the person, 2026-12-11: 「一样的代码，一样的结果」). The key carries
+  // this install's project, so another project's chats never show here. chatSet has closed ones too: a question
+  // asked in one is still that chat's
+  const chatSessions = useSessions((s) => s.tags?.bot === secKey) as Sess[];
+  const chatSet = new Set(chatSessions.map((c) => c.id));
+  const botChats = useBotChats(secKey);
   // The conversations in Code's panes, and the secretary: what each is doing now
   const open = new Set([...rows, ...codeRows].map((r) => r.session).filter(Boolean) as string[]);
   const openKey = [...open].sort().join(",");
@@ -304,7 +302,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const [doneOpen, foldDone] = useFold("done");
   const [otherOpen, foldOther] = useFold("other", true);
   const [chatsOpen, foldChats] = useFold("chats", true);
-  const [olderOpen, foldOlder] = useFold("chats-older");
 
   // Tasks by status. A task's worker may have a pane (drawn as Code's own row) or not yet (our row; a click opens it)
   const all = tasks ?? [];
@@ -474,7 +471,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       const menu = agentMenu(session, byId[session]?.agent || agent, pickAgent);
       return menu.children.length ? [menu] : [];
     }
-    if (isChat(session)) return chatMenu(session);
+    // A chat: Gerdr's own bot items (更换 agent..., 关闭这条对话), as on every bot's conversation
+    if (isChat(session)) return [];
     const t = taskOf.get(session);
     if (t) return taskMenu(t, session);
     return byId[session]?.tags?.panel || helperTask(session) ? [] : [{ id: "import", label: L("导入为任务…", "Import as task…"), icon: <Download />, onSelect: () => setImporting(true) }];
@@ -488,7 +486,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const [closing, setClosing] = useState("");
   const closeTasks = tasks == null ? undefined : [...(main ? [main.id] : []), ...taskOf.keys()];
   useCodeCloseFallback(({ session }) => {
-    if (session && isChat(session)) return closeChat(session, true);
+    // A chat: Gerdr closes it, as every bot's conversation (out of the list, kept)
+    if (session && isChat(session)) return false;
     const t = session ? taskOf.get(session) : undefined;
     if (t) return void (t.status !== "todo" && (closeCodeDrawer(), setClosing(t.id)));
     if (!isMain(session)) return false;
@@ -634,32 +633,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     />
   );
   const ownRow = (r: CodeRowInfo) => <CodeRow key={r.pane} pane={r.pane} where={repoLabel(r.cwd)} />;
-  // A chat of the secretary's: Code's row when it has a pane, else ours (a click opens it); when it was last talked in
-  const chatRow = (c: Sess) => {
-    const pane = paneOf.get(c.id);
-    // Code's row whenever it has a pane, as every other row: its menu, its look when right-clicked, its time. No
-    // `where` (the folder is the panel's, the same for every chat), and 新的聊天 until it has a title (Code's would
-    // read the folder's name, "superagent"). Drawing our own for that case lost the menu and the ring
-    const n = chatAsks(c.id);
-    const badge = n > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{n > 1 ? L("等你 {n}", "Needs you {n}", { n }) : L("等你", "Needs you")}</span> : "";
-    if (pane || rowLoose) return <CodeRow key={c.id} pane={pane?.pane} session={c.id} where={badge} untitled={L("新的聊天", "New chat")} current={cur === c.id} />;
-    return (
-      // Wrapped: RowShell doesn't pass the menu trigger's props on, and the row had no right-click menu at all
-      <RowMenu key={c.id} items={() => [...codeSessionMenu(c.id), ...chatMenu(c.id)]}>
-      {/* Lit while its menu is open, as every row is */}
-      <div className="rounded-md data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset">
-      <RowShell current={cur === c.id} onClick={() => showInCode(c.id)} title={c.title || L("聊天会话", "Chat")}>
-        {c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-3.5 shrink-0 max-md:size-4" /> : <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
-        <span className="min-w-0 flex-1 truncate">{c.title || L("新的聊天", "New chat")}</span>
-        {/* No time on one nothing was said in: + reuses the empty chat made ahead for the sidebar's call, and a new
-            chat read 3 小时, the age of that spare */}
-        {badge}
-        {said(c) && <span className="shrink-0 text-[11px] text-muted-foreground">{ago(chatAt(c))}</span>}
-        <span className={clsx("mr-1 size-2 shrink-0 rounded-full", busy(c.id) ? "animate-pulse bg-ok" : c.status === "waiting" ? "bg-warn" : c.status === "error" ? "bg-bad" : "")} />
-      </RowShell>
-      </div>
-      </RowMenu>
-    );
+  // What a chat's row adds to Gerdr's (core BotChats): what it asks of the person in place of the folder (the panel's,
+  // the same for every chat: "" shows none), and 新的聊天 until it has a title
+  const chatBadge = (id: string) => {
+    const n = chatAsks(id);
+    return n > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{n > 1 ? L("等你 {n}", "Needs you {n}", { n }) : L("等你", "Needs you")}</span> : "";
   };
 
   // One order for a group, tasks and the person's own conversations together (they aren't told apart): what's
@@ -668,55 +646,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // order, workspace by workspace, which read as no order at all once the workspaces weren't shown.
   const at = (id?: string) => (id && byId[id] ? (byId[id].turn?.startedAt ?? byId[id].updatedAt ?? 0) : 0);
   const busy = (id?: string) => !!id && byId[id]?.status === "running";
-  // The secretary's chats, most recently active first. One nothing was said in yet only while it has a pane: + and the
-  // sidebar's call use it first, it isn't a conversation to list. Quiet for a week: folded under 更早 (still there)
-  const chatAt = (c: Sess) => c.turn?.startedAt ?? c.updatedAt ?? 0;
-  const spoken = new Set(chatIds.filter((c) => c.spoken).map((c) => c.id));
-  const said = (c: Sess) => spoken.has(c.id) || !!(c as { lastSeq?: number }).lastSeq;
   // Where each of the secretary's questions is seen: in the chat it was asked in, else (asked in the main conversation,
   // or in a chat since closed) in the main one. 秘书's row said 等你 2 for two asked in 练习英语, and its pane had none
-  const mainAsk = (a: SecOpen) => !a.session || !chatSet.has(a.session);
+  const closedChat = (id: string) => !!chatSessions.find((c) => c.id === id)?.tags?.botClosed;
+  const mainAsk = (a: SecOpen) => !a.session || !chatSet.has(a.session) || closedChat(a.session);
   const chatAsks = (id: string) => secOpen.filter((a) => a.session === id).length;
-  const chats = live
-    .filter((c) => chatSet.has(c.id) && (spoken.has(c.id) || !!(c as { lastSeq?: number }).lastSeq || !!c.title || paneOf.has(c.id)))
-    .sort((a, b) => Number(busy(b.id)) - Number(busy(a.id)) || chatAt(b) - chatAt(a));
-  const recentChats = chats.filter((c) => Date.now() - chatAt(c) < WEEK || cur === c.id);
-  const olderChats = chats.filter((c) => !recentChats.includes(c));
-  // Closing a chat (its menus: the pane's ⋯, the row's right click): it leaves the list and the sidebar call stops going
-  // to it; the conversation is kept (local/chats.ts close). A chat has no status to move it to, so this is its way out
-  const closeChatItem = (session: string): RowMenuItem => ({
-    id: "close-chat",
-    label: L("关闭这条聊天", "Close this chat"),
-    icon: <X />,
-    onSelect: () => closeChat(session),
-  });
-  // Gone from the list at once; the record follows. next: bring up the row after it (before it, if it was the last),
-  // for ⌘W, which closed what was on screen
-  const closeChat = (session: string, next?: boolean) => {
-    const i = order.indexOf(session);
-    const to = next && i >= 0 ? (order[i + 1] ?? order[i - 1]) : undefined;
-    setChatIds((cur) => (last.chats = cur.filter((c) => c.id !== session)));
-    void run("chats.close", { session }).catch((e) => toast?.error?.(String(e?.message ?? e)));
-    if (to) showInCode(to);
-  };
-  // A chat's own agent (设置 → 聊天会话, not the secretary's): another one carries the conversation on in its place
-  const switchChat = async (session: string, agent: string) => {
-    const r = await run<{ session: string }>("chats.switchAgent", { session, agent });
-    setChatIds((list) => (last.chats = [...list.filter((c) => c.id !== session), { id: r.session, spoken: list.find((c) => c.id === session)?.spoken ?? true }]));
-    if (cur === session) showInCode(r.session, session);
-  };
-  const chatMenu = (session: string): RowMenuItem[] => {
-    const menu = agentMenu(session, byId[session]?.agent, (a) => switchChat(session, a));
-    return [...(menu.children.length ? [menu] : []), closeChatItem(session)];
-  };
+  // The chats as Gerdr lists every bot's (core useBotChats): not closed, running first, quiet a week under 更早
+  const chats = botChats.listed as Sess[];
+  // The +: Gerdr's, as every bot's (an empty chat comes back; else the panel's chats.open starts one)
   const newChat = () =>
-    run<{ session: string }>("chats.open", {}).then(
-      (r) => {
-        // Listed at once (a new one isn't in the record the page read yet)
-        if (!chatSet.has(r.session)) setChatIds((cur) => (last.chats = [...cur, { id: r.session, spoken: false }]));
-        showInCode(r.session);
-      },
-      (e) => toast?.error?.(String(e?.message ?? e)),
+    (core as any).openBotChat(secKey).then(
+      (id?: string) => id && showInCode(id),
+      (e: any) => toast?.error?.(String(e?.message ?? e)),
     );
   const busyChat = chats.some((c) => busy(c.id));
   // A repository's name as the rows show it, in the colour the person gave it (设置 → 仓库)
@@ -930,15 +871,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           <Plus className="size-3.5" />
         </button>
       </RowShell>
-      {chatsOpen && (
+      {chatsOpen && BotChats && (
         <>
-          {recentChats.map((c) => (listed(c.id), chatRow(c)))}
-          {olderChats.length > 0 && (
-            <>
-              <FoldTitle open={olderOpen} onClick={foldOlder} icon={null} label={L("更早 {n}", "Older {n}", { n: olderChats.length })} />
-              {olderOpen && olderChats.map((c) => (listed(c.id), chatRow(c)))}
-            </>
-          )}
+          {botChats.recent.forEach((c: Sess) => listed(c.id))}
+          <BotChats bot={secKey} row={(id: string) => ({ where: chatBadge(id), untitled: L("新的聊天", "New chat"), current: cur === id })} />
         </>
       )}
 
