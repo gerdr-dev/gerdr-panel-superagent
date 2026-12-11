@@ -1164,7 +1164,7 @@ worker 在看板上怎么做（每次停下要汇报、自己开的会话来问�
 - **被否掉的做法：每多一种个人文件就加一条忽略规则。** 用户的话：这是打补丁，以后东西多了管不过来。
 - 你改过某个流程文件之后，面板更新了这个文件的默认内容，你不会自动拿到；以后要像 dsh 那样标出「默认内容已更新」。
 
-## The sorting room: where messages went, as lines between the secretary and the workers (2026-12-11, t828, t836)
+## The sorting room: where messages went, as a tree from the sources to the workers (2026-12-11, t828, t836)
 
 A part (ui.json `/part/flow`, `pages/part/flow.tsx`), not part of the panel's own screen: the person adds it where they
 want it with ⌥ edit mode, which writes it into their `screen.tsx`. Above, the picture (`flow/Graph.tsx`); below, what
@@ -1174,20 +1174,27 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
 - **Lines that stay, not letters that move** (t836): the first version was a pixel sorting station with belts and
   pipes, where a message showed only while it rode a belt, and only if the part was open when it came in. Most of the
   time it showed the tasks' states, which the list beside it already shows (the person: "现在只能显示出现状……而不是
-  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". So it is a honeycomb: the
-  secretary in the middle, where messages come in above her, the workers around her in a cell per state (等你, 在干活,
-  等别人, 待验收). Every message of the last 8 hours (`superagent.log`, `at`) is a line: source → secretary (gray),
-  secretary → the task she gave it to (blue: delivered / attached / accepted), source → task straight (green: `via`, a
-  task following that conversation or waiting on an answer there). Lines of the same way merge, thicker for more, and
-  fade with age; a message under 3 minutes old has a dot flowing along its line. Hovering a line says who wrote what.
-- **Keeps its height**: "要保持克制，高度不能太高". The cells don't grow: six robots a cell, the rest fold into "+N".
-  Idle tasks aren't drawn at all (the person: the gray ones are noise). It is SVG in its own units, scaled to the
-  column's width.
+  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". Every message of the last 8 hours
+  (`superagent.log`, `at`) is a line; lines of the same way merge, thicker for more, and fade with age; a message under 3
+  minutes old has a dot flowing along its line. Hovering a line says who wrote what.
+- **A tree, our own** (t836): a honeycomb like the hive came first, and the person turned it down as a copy ("我们需要有
+  自己的想法和创意 ui 布局"). Three layouts were drawn on the same sample: a metro map (a line per state, tasks as
+  stations), a circuit board (the secretary a chip, traces lighting up) and a tree. They picked the tree, the easiest to
+  read. Sources on top, the secretary under them, a branch per state (等你, 在干活, 等别人, 待验收), the workers as its
+  leaves. Source → secretary in the source's colour; secretary → the task she gave it to (delivered / attached /
+  accepted) in blue, down the branch; source → task straight (`via`: a task following that conversation, or waiting
+  on an answer there) dashed green, down a lane of its own between the branches so it crosses no leaves. What she
+  dropped goes out to her left (没接); a task a message went to that hangs on no branch (to do, done, idle, archived)
+  waits on her right with a word for what it is now, so every message she handed out has a line: a count under her
+  that the lines didn't add up to was the first thing the person saw.
+- **Keeps its height**: "要保持克制，高度不能太高". A branch shows five leaves at most, the rest fold into "+N" (the ones a
+  message went to lately stay out); the picture is as tall as its longest branch, two to five rows. Idle tasks aren't
+  drawn at all (the person: the gray ones are noise). It is SVG in its own units, scaled to the column's width.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
-  once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's,
-  so the tasks are told apart as the hive's bees are; the secretary keeps the first concept's look (side bun, red bow,
-  navy vest). Drawn by hand at their real size: the first sprites were an image model's sheets shrunk by a script, and
-  shrinking smeared them. Words are in the page's own font, as in the hive.
+  once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's;
+  the secretary keeps the first concept's look (side bun, red bow, navy vest). Drawn by hand at their real size: the
+  first sprites were an image model's sheets shrunk by a script, and shrinking smeared them. Words are in the page's
+  own font.
 
 ## 文件
 

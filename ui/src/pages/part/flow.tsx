@@ -11,12 +11,12 @@ import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
 import { showInCode } from "../../lib/view";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
-// A part (ui.json "parts"): the sorting room. Above, a honeycomb of the secretary, the workers by state and the lines
-// messages took lately (flow/Graph.tsx); below, what waits on the person, to settle without opening each conversation:
-// a worker's question answered, a step marked done, a message drafted in their name sent or not. The person
-// (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，就和树状关系图那
-// 样"): a moving belt only showed a message while you happened to watch. Clicking a robot narrows the list to that
-// task; double-clicking opens its conversation.
+// A part (ui.json "parts"): the sorting room. Above, a tree from the sources through the secretary to the workers by
+// state, with the lines messages took lately (flow/Graph.tsx); below, what waits on the person, to settle without
+// opening each conversation: a worker's question answered, a step marked done, a message drafted in their name sent or
+// not. The person (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，
+// 就和树状关系图那样"): a moving belt only showed a message while you happened to watch. Clicking a robot narrows the
+// list to that task; double-clicking opens its conversation.
 
 type LogItem = {
   id: string;
