@@ -1,4 +1,4 @@
-import type { CardProps } from "@gerdr/core";
+import { DefaultCard, type CardProps } from "@gerdr/core";
 import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -229,18 +229,18 @@ export default function FlowPart() {
         {!board ? null : tab === "you" ? (
           <>
             {shownSec.map((s) => (
-              <Entry key={s.id} id={L("秘书", "Secretary")} onId={() => setOnly("sec")} session={s.session}>
-                <TaskStep card={secCard(s, board)} session={s.session ?? ""} />
+              <Entry key={s.id} session={s.session} body={s.steps}>
+                {(body) => <TaskStep card={secCard(s, board, body)} session={s.session ?? ""} />}
               </Entry>
             ))}
             {shownAsks.map(({ t, a }) => (
-              <Entry key={a.id} id={t.id} title={t.title} onId={() => setOnly(t.id)} session={t.session}>
-                {a.questions ? <TaskSteps card={questionsCard(a, board)} session={t.session ?? ""} /> : <TaskStep card={askCard(a, board)} session={t.session ?? ""} />}
+              <Entry key={a.id} session={t.session} body={a.questions ? undefined : a.steps}>
+                {(body) => (a.questions ? <TaskSteps card={questionsCard(a, board, kickerOf(t))} session={t.session ?? ""} /> : <TaskStep card={askCard(a, board, kickerOf(t), body)} session={t.session ?? ""} />)}
               </Entry>
             ))}
             {shownOthers.map((t) => (
-              <Entry key={t.id} id={t.id} title={t.title} onId={() => setOnly(t.id)} session={t.session}>
-                <div className="rounded-lg border bg-card px-3 py-2 text-[13px] text-muted-foreground">{t.live?.waiting || t.stopWhy || L("等你接着说", "Waiting for your next message")}</div>
+              <Entry key={t.id} session={t.session}>
+                {() => <DefaultCard card={{ type: "flow-other", kicker: kickerOf(t), title: t.live?.waiting || t.stopWhy || L("等你接着说", "Waiting for your next message"), tone: "warn" }} />}
               </Entry>
             ))}
             {!shownSec.length && !shownAsks.length && !shownOthers.length && <Empty text={L("没有等你定的事", "Nothing waits on you")} />}
@@ -248,8 +248,8 @@ export default function FlowPart() {
         ) : (
           <>
             {shownDrafts.map((d) => (
-              <Entry key={`${d.t.id}~${d.o.id}`} id={d.t.id} title={d.t.title} onId={() => setOnly(d.t.id)} session={d.t.session}>
-                <TaskOutgoing card={{ type: "task-outgoing", ref: `${d.t.id}~${d.o.id}`, project: board, task: d.t.id, where: d.o.where, text: d.o.text } as unknown as Card} session={d.t.session ?? ""} />
+              <Entry key={`${d.t.id}~${d.o.id}`} session={d.t.session}>
+                {() => <TaskOutgoing card={{ type: "task-outgoing", ref: `${d.t.id}~${d.o.id}`, project: board, task: d.t.id, where: d.o.where, text: d.o.text } as unknown as Card} session={d.t.session ?? ""} />}
               </Entry>
             ))}
             {!shownDrafts.length && <Empty text={L("没有等你发的消息", "No messages to send")} />}
@@ -265,46 +265,58 @@ function Empty({ text }: { text: string }) {
 }
 
 /**
- * One thing in the list: whose it is (the task, a click narrows the list to it; ↗ opens its conversation) over the very
- * card its worker's chat shows (cards.tsx), so it looks and answers the same here as there: undo, ✕ to ignore, the
- * settled state. The person (2026-12-11): the first, hand-made cards here looked too unlike the real ones.
+ * One thing in the list: the very card its worker's chat shows (cards.tsx), so it looks and answers the same here as
+ * there (undo, ✕ to ignore, the settled state), with ↗ to its conversation beside the ✕. Its kicker names the task
+ * instead of 等你, which the tab already says. A long explanation shows its first paragraph until 展开说明: in a side
+ * column a whole one pushed the options a screen down. The person (2026-12-11) found hand-made cards, and then a row
+ * of ours over the real card, out of place.
  */
-function Entry({ id, title, session, onId, children }: { id: string; title?: string; session?: string; onId: () => void; children: React.ReactNode }) {
+function Entry({ session, body, children }: { session?: string; body?: string; children: (body?: string) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const short = brief(body);
+  const cut = !!body && short !== body.trim();
   return (
-    <div>
-      <div className="flex items-baseline gap-1.5 px-0.5 pb-0.5 text-[11px] text-muted-foreground">
-        <button className="rounded bg-muted px-1 font-mono text-foreground" onClick={onId}>
-          {id}
+    <div className="relative">
+      {children(open || !cut ? body : short)}
+      {session && (
+        <button className="absolute top-5 right-9 flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground" title={L("打开对话", "Open the conversation")} onClick={() => showInCode(session)}>
+          <ArrowUpRight className="size-3.5" />
         </button>
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        {session && (
-          <button className="hover:text-foreground" title={L("打开对话", "Open the conversation")} onClick={() => showInCode(session)}>
-            <ArrowUpRight className="size-3.5" />
-          </button>
-        )}
-      </div>
-      {children}
+      )}
+      {cut && (
+        <button className="-mt-1 mb-1 px-3 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
+          {open ? L("收起说明", "Less") : L("展开说明", "Show all")}
+        </button>
+      )}
     </div>
   );
 }
 
+/** The first paragraph of an explanation, at most 140 characters. */
+function brief(s?: string) {
+  if (!s) return s;
+  const first = s.trim().split(/\n\s*\n/)[0];
+  return first.length > 140 ? first.slice(0, 140) + "…" : first;
+}
+
+const kickerOf = (t: Task) => `${t.id} · ${t.title}`;
+
 // The cards ask_human puts in a chat, built here from the ask the same way (local/board.ts ask_human, questionCard;
 // local/_secask.ts for the secretary's). Keep them in step: a card that differs is the complaint this fixed.
 type Card = CardProps["card"];
-const NEEDS = L("等你", "Needs you");
 
-function askCard(a: Ask, board: string): Card {
+function askCard(a: Ask, board: string, kicker: string, steps?: string): Card {
   const k = a.handBack.kind;
   if (k === "choice")
-    return { type: "task-step", ref: a.id, project: board, kicker: NEEDS, title: a.title, body: a.steps || undefined, tone: "info", choose: { project: board, fn: "tasks.complete", input: { id: a.id }, field: "value", options: a.handBack.options, multi: a.handBack.multi, other: true } } as Card;
+    return { type: "task-step", ref: a.id, project: board, kicker, title: a.title, body: steps || undefined, tone: "info", choose: { project: board, fn: "tasks.complete", input: { id: a.id }, field: "value", options: a.handBack.options, multi: a.handBack.multi, other: true } } as Card;
   const back = k === "value" ? "\n\n" + L("做完要交回：", "Hand back when done: ") + (a.handBack.label || L("一个值", "a value")) : "";
   return {
     type: "task-step",
     ref: a.id,
     project: board,
-    kicker: NEEDS,
+    kicker,
     title: a.title,
-    body: `${a.steps ?? ""}${back}` || undefined,
+    body: `${steps ?? ""}${back}` || undefined,
     tone: "warn",
     choose:
       k === "secret"
@@ -315,12 +327,12 @@ function askCard(a: Ask, board: string): Card {
   } as Card;
 }
 
-function questionsCard(a: Ask, board: string): Card {
+function questionsCard(a: Ask, board: string, kicker: string): Card {
   const steps = (a.questions ?? []).map((q) => ({
     type: "task-step",
     ref: `${a.id}#${q.id}`,
     project: board,
-    kicker: NEEDS,
+    kicker,
     title: q.title,
     body: [q.steps, q.kind === "value" && q.label ? L("要交回：", "To hand back: ") + q.label : ""].filter(Boolean).join("\n\n") || undefined,
     tone: "info",
@@ -329,7 +341,7 @@ function questionsCard(a: Ask, board: string): Card {
   return { type: "task-steps", ref: a.id, project: board, title: steps.map((c) => c.title).join(" / "), steps } as unknown as Card;
 }
 
-function secCard(a: SecOpen, board: string): Card {
+function secCard(a: SecOpen, board: string, steps?: string): Card {
   const k = a.kind ?? (a.options?.length ? "choice" : "value");
   const choose =
     k === "choice"
@@ -337,5 +349,5 @@ function secCard(a: SecOpen, board: string): Card {
       : k === "value"
         ? { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [], other: true }
         : { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [L("做完了", "Done")], other: false };
-  return { type: "task-step", ref: a.id, project: board, kicker: NEEDS, title: a.title, body: a.steps || undefined, tone: k === "none" ? "warn" : "info", choose } as Card;
+  return { type: "task-step", ref: a.id, project: board, kicker: L("秘书", "Secretary"), title: a.title, body: steps || undefined, tone: k === "none" ? "warn" : "info", choose } as Card;
 }
