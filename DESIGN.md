@@ -1178,7 +1178,7 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   as it was when the part opened is history, not replayed.
 - **Keeps one height**: "要保持克制，高度不能太高". 300 × 240 sprite pixels whatever the task count; cells go from a
   robot at a desk with its title (≤ 4) to a robot and its number (≤ 12) to a head (≤ 59), then the least pressing
-  (等别人, 待验收, 空着) fold into "+N". The whole picture scales by whole device pixels to the column's width.
+  (等别人, 待验收) fold into "+N"; idle tasks aren't drawn at all (the person: the gray ones are noise). The whole picture scales by whole device pixels to the column's width.
 - **Calm**: the belts only run while a letter is on them; with nothing in flight it draws 6 frames a second.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/sprites.ts` is one palette and each sprite as rows of
   palette letters, drawn with fillRect. They were made by an image model (nano banana) as sprite sheets on magenta,
