@@ -106,9 +106,9 @@ type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: 
 type SecOpen = { id: string; title: string; session?: string };
 // The secretary as a bot: its intake's key (intakes/secretary.json), its chats' bot tag
 const secKey = `${project}:secretary`;
-// Gerdr's bot conversations (core BotChats, 2026-12-11); an older Gerdr lists none
+// Gerdr's bot row and conversations (core BotGroup / useBotChats, 2026-12-11); an older Gerdr draws none
 const NO_CHATS = { listed: [], recent: [], older: [], working: false };
-const BotChats: ((p: { bot: string; row?: (id: string) => Record<string, unknown> }) => any) | undefined = (core as any).BotChats;
+const BotGroup: ((p: Record<string, unknown>) => any) | undefined = (core as any).BotGroup;
 const BotGroups: ((p: { panel: string; exclude?: string[] }) => any) | undefined = (core as any).BotGroups;
 const useBotChats: (key: string) => { listed: any[]; recent: any[]; older: any[]; working: boolean } = (core as any).useBotChats ?? (() => NO_CHATS);
 const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = {
@@ -184,7 +184,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // and move to another agent, as every bot's are (the person, 2026-12-11: 「一样的代码，一样的结果」). The key carries
   // this install's project, so another project's chats never show here. chatSet has closed ones too: a question
   // asked in one is still that chat's
-  const chatSessions = useSessions((s) => s.tags?.bot === secKey) as Sess[];
+  const chatSessions = useSessions((s) => s.tags?.bot === secKey && !s.tags?.botMain) as Sess[];
   const chatSet = new Set(chatSessions.map((c) => c.id));
   const botChats = useBotChats(secKey);
   // The conversations in Code's panes, and the secretary: what each is doing now
@@ -654,9 +654,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const chatAsks = (id: string) => secOpen.filter((a) => a.session === id).length;
   // The chats as Gerdr lists every bot's (core useBotChats): not closed, running first, quiet a week under 更早
   const chats = botChats.listed as Sess[];
-  // The +: Gerdr's, as every bot's (an empty chat comes back; else the panel's chats.open starts one), the cursor in its box
-  const newChat = () => (core as any).openBotChat(secKey, (id: string) => showInCode(id)).catch((e: any) => toast?.error?.(String(e?.message ?? e)));
-  const busyChat = chats.some((c) => busy(c.id));
   // A repository's name as the rows show it, in the colour the person gave it (设置 → 仓库)
   const repoLabel = (path?: string) => {
     const name = base(path);
@@ -821,58 +818,29 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const headAsks = chatsOpen ? secOpen.filter(mainAsk).length : asks;
   const list = (
     <div className="pt-1.5 pb-1" data-fusion-section>
-      <RowShell current={!!main && cur === main.id} onClick={openMain} title={L("和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里", "Talk to the secretary: what you give it, how it judges messages from outside and whom it handed them to are all in this conversation")}>
-        {mainNth ? (
-          <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{mainNth}</span>
-        ) : (
-          <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
-        )}
-        <span className="min-w-0 truncate font-medium">{L("秘书", "Secretary")}</span>
-        {/* A group like 待办 / 进行中 (DESIGN.md「秘书会话组」): the row itself is the main conversation, the arrow folds
-            its chat conversations. No button per use on this row (the person: 「总不能在那一行加 5 个按钮」) */}
-        <button
-          className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={chatsOpen ? L("收起聊天会话", "Fold chats") : L("展开聊天会话（{n}）", "Show chats ({n})", { n: chats.length })}
-          onClick={(e) => (e.stopPropagation(), foldChats())}
-        >
-          <ChevronRight className={clsx("size-3 transition-transform", chatsOpen && "rotate-90")} />
-        </button>
-        <span className="flex-1" />
-        {!chatsOpen && busyChat && <span className="size-2 shrink-0 animate-pulse rounded-full bg-warn" title={L("折叠着，有聊天会话在回答", "Folded: a chat is answering")} />}
-        {/* As everywhere in the list: what it asks of the person is 等你 N in amber (it read 「2 个问题」 here, a second
-            word for the same thing), and what it's doing is a dot, as on any agent's row — running, waiting, failed —
-            not words (「在判断」) */}
-        {headAsks > 0 ? (
-          <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: headAsks })}</span>
-        ) : (
-          status &&
-          status !== "idle" && (
-            <span
-              title={status === "running" ? L("在干活", "Working") : status === "waiting" ? L("等你回答", "Waiting for your answer") : status === "error" ? L("出错了", "Error") : status}
-              className={clsx("size-2 shrink-0 rounded-full", status === "running" ? "bg-ok" : status === "error" ? "bg-bad" : "bg-warn")}
-            />
-          )
-        )}
-        <button
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={L("秘书背后的东西：设置（谁干活、工作目录）、流程、记忆、触发器、定时任务、外面来的消息的去向", "Behind the secretary: settings (who works, working folders), workflow, memory, triggers, schedules, and where messages from outside went")}
-          onClick={(e) => (e.stopPropagation(), openSettings("settings"))}
-        >
-          <Settings className="size-3.5" />
-        </button>
-        <button
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={L("新开一条聊天会话：闲聊、调研、问个问题、打语音电话都在这里，外面来的消息不会插进来，没有状态、不用验收", "New chat: for chatting, research, a quick question or a voice call. Messages from outside don't come in, and there's no status or review")}
-          onClick={(e) => (e.stopPropagation(), newChat())}
-        >
-          <Plus className="size-3.5" />
-        </button>
-      </RowShell>
-      {chatsOpen && BotChats && (
-        <>
-          {botChats.recent.forEach((c: Sess) => listed(c.id))}
-          <BotChats bot={secKey} row={(id: string) => ({ where: chatBadge(id), untitled: L("新的聊天", "New chat"), current: cur === id })} />
-        </>
+      {/* The secretary is a bot with a main conversation (intakes/secretary.json): its row is Gerdr's BotGroup, as every
+          bot's (the person, 2026-12-11: 「一样的代码，一样的结果」) — a click opens the main conversation, the arrow folds
+          its chats, the gear opens this panel's settings, + a new chat. Ours on it: the ⌘ number, 等你 N, the tooltip */}
+      {botChats.recent.forEach((c: Sess) => chatsOpen && listed(c.id))}
+      {BotGroup && (
+        <BotGroup
+          bot={secKey}
+          name={L("秘书", "Secretary")}
+          lead={
+            mainNth ? (
+              <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{mainNth}</span>
+            ) : (
+              <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
+            )
+          }
+          badge={headAsks > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: headAsks })}</span> : undefined}
+          title={L("和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里", "Talk to the secretary: what you give it, how it judges messages from outside and whom it handed them to are all in this conversation")}
+          show={(id: string) => showInCode(id)}
+          onSettings={() => openSettings("settings")}
+          row={(id: string) => ({ where: chatBadge(id), untitled: L("新的聊天", "New chat"), current: cur === id })}
+          open={chatsOpen}
+          onFold={foldChats}
+        />
       )}
 
       {/* This panel's other bots (Settings → Bots, placed in this panel), each a group as in every panel: core BotGroups,

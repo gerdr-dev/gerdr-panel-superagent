@@ -103,7 +103,9 @@ function toBots(ctx: Ctx) {
 export function isChat(ctx: Ctx, id?: string): boolean {
   if (!id) return false;
   toBots(ctx);
-  return ctx.sessions.get(id)?.tags?.bot === chatsKey(ctx);
+  const tags = ctx.sessions.get(id)?.tags;
+  // Not the main conversation: it is the secretary bot's too (botMain), the one outside messages come into
+  return tags?.bot === chatsKey(ctx) && !tags?.botMain;
 }
 
 /** The open chats, most recently active first. */
@@ -111,7 +113,7 @@ function live(ctx: Ctx) {
   toBots(ctx);
   return ctx.sessions
     .list({ tags: { bot: chatsKey(ctx) } })
-    .filter((x) => !x.tags?.botClosed)
+    .filter((x) => !x.tags?.botClosed && !x.tags?.botMain)
     .map((x) => ({ id: x.id, at: x.updatedAt, agent: x.agent }))
     .sort((a, b) => b.at - a.at);
 }

@@ -703,7 +703,11 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
   const who = JSON.stringify(r);
   const idle = cur?.status === "idle" || cur?.status === "error";
   const replace = !!cur && idle && (cur.status === "error" || (!!s.who && s.who !== who));
+  // The secretary is a bot with a main conversation (intakes/secretary.json "main"): Gerdr finds this one by its tags
+  // and opens it from the bot's row (core BotGroup). Tagged here, once, for one started before
+  const asBot = { bot: `${ctx.workspace.project}:secretary`, botMain: "1" };
   if (cur && !replace) {
+    if (cur.tags?.botMain !== "1") ctx.sessions.tag(cur.id, asBot);
     return { id: { id: cur.id, fresh: false }, changed, hash: h };
   }
   const sess = await ctx.sessions.start({
@@ -716,7 +720,7 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
     systemFile: abs(ctx, SYSTEM),
     // The conversation goes on in the new one: its chat above, the agent told what was said
     continueFrom: cur && cur.status !== "running" ? cur.id : undefined,
-    tags: { superagent: "main" },
+    tags: { superagent: "main", ...asBot },
     workspace: "none",
     // The user reads it when they choose to (the 秘书 button): its turns ending don't notify them (2026-11-16)
     muted: true,
@@ -726,6 +730,8 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
     Object.assign(x, { main: sess.id, mains: [...(x.mains ?? []), sess.id], brief: h, who, compactedAt: undefined });
   });
   if (lead || attachments?.length) await ctx.sessions.send(sess.id, lead || "", { ...(attachments?.length ? { attachments } : {}), ...foldOpts(fold) } as any);
+  // The one it replaces is no longer the bot's (else it would list among its chats)
+  if (cur) ctx.sessions.tag(cur.id, { bot: "", botMain: "" });
   // The one it replaces finished its last turn: let it go (still readable, as every one before it)
   if (cur && cur.status !== "running") await ctx.sessions.close(cur.id).catch(() => {});
   return { id: { id: sess.id, fresh: true }, changed: false, hash: h };
