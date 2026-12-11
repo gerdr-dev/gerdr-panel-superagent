@@ -95,7 +95,7 @@ const helpLines = (hours: number) => [
   L("白线：最新一条消息，下一条进来才换", "White: the newest message, until the next one comes in"),
   L("灰线：之前的消息，越旧越淡，{n} 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after {n} hours; numbers count them", { n: hours }),
   L("虚线：直达跟着那段对话的任务，不经过秘书", "Dashed: straight to the task following that conversation, past the secretary"),
-  L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N"),
+  L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N，一个都没画的分支不画", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N, a branch with none drawn isn't shown"),
   L("小人：黄底编号等你，绿点在干活，蓝点在等别人，变暗已完成", "Robots: amber id needs you, green dot working, blue dots waiting on others, dim done"),
   L("铺底色：你正开着的。点小人下面只列它的，双击打开", "Shaded: the one you have open. Click a robot to list only its cards, double-click to open"),
 ];

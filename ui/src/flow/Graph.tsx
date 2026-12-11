@@ -217,15 +217,19 @@ export default function Graph(props: {
 
   // The leaves, per branch: what needs the person first (amber and first, as the task list has it), then the ones a
   // message went to lately, then by what they're doing. When they don't all fit, the rest fold into "+N", and so do
-  // the list's tasks the picture doesn't draw: the branch says the list's number, and every one of them is somewhere
+  // the list's tasks the picture doesn't draw: the branch says the list's number, and every one of them is somewhere.
+  // A branch with none of its tasks drawn isn't drawn at all: its pill over a lone "+18" said one number twice (the
+  // person, 2026-12-11: "要不这种空的就不显示了？"). It was drawn dim when the list had none in it, and with "+N" when
+  // none of the list's moved. The others keep their places: a branch coming back doesn't shift them
   const branches = useMemo(() => {
     const latest = new Map<string, number>();
     for (const m of recent) if (m.target) latest.set(m.target, Math.max(latest.get(m.target) ?? 0, m.at));
     const rank = (w: Worker) => (w.doing === "run" ? 0 : w.doing === "wait" ? 1 : 2);
-    const list = STATUSES.map((s) => {
+    const list = STATUSES.flatMap((s) => {
       const ws = workers
         .filter((w) => w.status === s)
         .sort((a, b) => +(b.doing === "you") - +(a.doing === "you") || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0) || rank(a) - rank(b));
+      if (!ws.length) return [];
       const drawn = new Set(ws.map((w) => w.id));
       const left: Worker[] = (props.listed?.[s] ?? []).filter((id) => !drawn.has(id)).map((id) => ({ id, title: "", status: s, color: "" }));
       const shown = ws.length > (left.length ? limit - 1 : limit) ? ws.slice(0, limit - 1) : ws;
@@ -235,7 +239,7 @@ export default function Graph(props: {
       if (more.length) leaves.push({ s, x, y: LEAF0 + shown.length * LEAF, w: null, more });
       const n = props.listed?.[s]?.length ?? ws.length;
       const w = Math.max(PILL_MIN, Math.ceil(ICON_W + textW(NAME[s], 10) + textW(` ${n}`, 10) + 16));
-      return { s, n, list: leaves, pill: { x: BX[s] - w / 2, w } };
+      return [{ s, n, list: leaves, pill: { x: BX[s] - w / 2, w } }];
     });
     // Pills centred on their branch, pushed apart where wide words (English) would run into each other, and kept
     // clear of the lanes along the edges
@@ -463,7 +467,8 @@ export default function Graph(props: {
         {pills.map((p) => (
           <path key={p.key} d={`${down(p)} V${CARD.y}`} />
         ))}
-        <path d={`M${MID},${CARD_B} V${BUS} M${BX.todo},${BUS} H${BX.done}`} />
+        {/* her trunk, and the bus across to the branches drawn (from her, wherever they are) */}
+        {branches.length > 0 && <path d={`M${MID},${CARD_B} V${BUS} M${Math.min(MID, ...branches.map((b) => BX[b.s]))},${BUS} H${Math.max(MID, ...branches.map((b) => BX[b.s]))}`} />}
         {branches.map((b) => (
           <path key={b.s} d={`M${BX[b.s]},${BUS} V${BR}` + (b.list.length ? ` M${b.list[0].x},${BR} V${b.list.at(-1)!.y} ` + b.list.map((l) => `M${l.x},${l.y} H${twigEnd(l)}`).join(" ") : "")} />
         ))}
@@ -575,7 +580,7 @@ export default function Graph(props: {
       {/* the branches, by status, and their tasks */}
       {branches.map((b) => (
         <g key={b.s}>
-          <g opacity={b.n || b.list.length ? 1 : 0.45}>
+          <g>
             <rect x={b.pill.x} y={BR - 9} width={b.pill.w} height={18} rx={9} fill="var(--card)" stroke={TONE[b.s]} strokeWidth={1.3} />
             {icon(b.s, b.pill.x + 11)}
             <text x={b.pill.x + (b.pill.w + ICON_W) / 2} y={BR + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--foreground)">

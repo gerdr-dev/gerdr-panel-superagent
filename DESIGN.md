@@ -1227,7 +1227,9 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   said 2 beside the list's 15 while 待验收 agreed at 19, and the person asked what the filter was ("我还是没理解为什么
   to review 画 19，in progress 只有 2"). 18 of those 19 were as idle as the 13 left out of 进行中. Drawn on the real
   board four ways (as it was, the rule alone, the numbers alone, both), they took both: the picture fell from eight
-  rows to three.
+  rows to three. A branch with none of its tasks drawn isn't drawn either, pill and all: 待验收 18 over a lone "+18"
+  said one number twice (the person: "要不这种空的就不显示了？"). The others keep their places, and the bus runs from
+  her to the ones drawn.
 - **One message white, the rest gray and counted, and a replay** (t836): taken from Antigravity's swarm graph, whose
   mentions are gray arrows with counts, whose post at the playhead is white and which replays a board post by post;
   the person picked these three of six (2026-12-11). The newest message is drawn white the whole way from its source
