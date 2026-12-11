@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
-import { Scene, type Cell, type CellState, type Hit, type Source } from "../../flow/scene";
+import { Scene, type Cell, type CellState, type Hit } from "../../flow/scene";
 import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
@@ -29,10 +29,6 @@ type Draft = { t: Task; o: NonNullable<Task["outbox"]>[number] };
 
 const DECIDED_TO_TASK = new Set(["delivered", "attached", "accepted"]);
 const DECIDED_NOWHERE = new Set(["ignored", "stopped", "handedOff"]);
-
-function sourceOf(s: string): Source {
-  return /slack/i.test(s) ? "slack" : /meegle|meego|feishu|lark/i.test(s) ? "meegle" : /mail/i.test(s) ? "mail" : "other";
-}
 
 /** Where a message went, as far as the log knows: a task, nowhere, or not decided yet (undefined). */
 function targetOf(x: LogItem): string | null | undefined {
@@ -129,7 +125,7 @@ export default function FlowPart() {
         const who = x.event.who || x.event.actor || "";
         const label = `${who ? who + L("：", ": ") : ""}${(x.event.text || x.event.title || "").slice(0, 60)}`;
         const direct = !!x.via?.some((v) => v.why === "thread");
-        scene.current?.arrive(x.id, sourceOf(x.event.source), label, direct, direct ? x.via!.find((v) => v.why === "thread")!.task : target);
+        scene.current?.arrive(x.id, label, direct, direct ? x.via!.find((v) => v.why === "thread")!.task : target);
       } else if (seen.current.get(x.id) === undefined && target !== undefined) scene.current?.decide(x.id, target);
       seen.current.set(x.id, target);
     }
@@ -183,6 +179,10 @@ export default function FlowPart() {
       if (t) return setTip({ ...at, text: `${t.id} ${t.title}`, sub: STATE_TEXT[stateOf(t)] });
     }
     if (h?.kind === "env") return setTip({ ...at, text: h.label });
+    if (h?.kind === "in") {
+      const srcs = [...new Set((log?.items ?? []).map((x) => x.event.source))];
+      return setTip({ ...at, text: L("外面来的消息从这里进来", "Messages from outside come in here"), sub: srcs.length ? L("最近来自：{s}", "Lately from: {s}", { s: srcs.join(L("、", ", ")) }) : L("还没有消息进来", "No messages yet") });
+    }
     if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到这里，由它判断派给谁", "Messages no task follows come here first; it decides who takes them") });
     if (h?.kind === "out") return setTip({ ...at, text: L("待发送 {n}", "To send: {n}", { n: drafts.length }), sub: L("worker 以你的名义写的消息，等你过目", "Messages workers wrote in your name, for you to look over") });
     if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个任务", "{n} more tasks", { n: scene.current?.hiddenCount() ?? 0 }), sub: L("不急的：在等别人、待验收", "Not pressing: waiting on others, to review") });

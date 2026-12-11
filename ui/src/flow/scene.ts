@@ -12,8 +12,7 @@ import { PALETTE, SPRITES, type Sprite } from "./sprites";
 
 export type CellState = "you" | "run" | "wait" | "idle" | "done";
 export type Cell = { id: string; title: string; state: CellState; color: string };
-export type Source = "slack" | "meegle" | "mail" | "other";
-export type Hit = { kind: "task"; id: string } | { kind: "sec" } | { kind: "out" } | { kind: "more" } | { kind: "env"; label: string } | null;
+export type Hit = { kind: "task"; id: string } | { kind: "in" } | { kind: "sec" } | { kind: "out" } | { kind: "more" } | { kind: "env"; label: string } | null;
 
 const W = 300;
 const H = 240; // at most: the picture ends below the last row of cells (this.h)
@@ -140,9 +139,8 @@ export class Scene {
    * A message came in. `direct`: a task follows its conversation, so it takes the pipe to `target`. Otherwise it drops
    * into the sorter and stays there until decide() says where it went (or `target` already does).
    */
-  arrive(item: string, src: Source, label: string, direct: boolean, target?: string | null) {
-    const sx = src === "slack" ? 9 : src === "meegle" ? 25 : src === "mail" ? 41 : 25;
-    const start: [number, number][] = [[sx, 8], [sx, 21]];
+  arrive(item: string, label: string, direct: boolean, target?: string | null) {
+    const start: [number, number][] = [[12, 4], [12, 21]]; // out of the mailbox onto the belt
     if (direct && target) {
       this.env(label, [...start, [292, 21], [292, 84], [SPX, 84]], (e) => this.deliver(e, target), true);
       return;
@@ -186,6 +184,7 @@ export class Scene {
     const y = cy * s;
     for (const e of this.envs) if (e.label && Math.abs(e.x - x) < 8 && Math.abs(e.y - y) < 6) return { kind: "env", label: e.label };
     for (const [id, p] of this.pos) if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return id === "+" ? { kind: "more" } : { kind: "task", id };
+    if (x < 26 && y < 15) return { kind: "in" };
     if (x > 60 && x < 116 && y > 34 && y < 80) return { kind: "sec" };
     if (x > SPX - 20 && x < SPX + 34 && y > this.h - 30) return { kind: "out" };
     return null;
@@ -446,20 +445,16 @@ export class Scene {
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, W, this.h);
-    // where messages come from
-    const src: [string, number][] = [["#e01e5a", 3], ["#d4a017", 19], ["", 35]];
-    for (const [c, x] of src) {
-      this.px(x, 1, 13, 13, col.card);
-      if (x === 3) {
-        this.px(x + 4, 4, 2, 8, c);
-        this.px(x + 7, 4, 2, 8, c);
-        this.px(x + 2, 6, 9, 2, c);
-        this.px(x + 2, 9, 9, 1, c);
-      } else if (x === 19) {
-        this.px(x + 2, 5, 9, 6, c);
-        this.px(x + 6, 5, 1, 6, col.card);
-      } else g.drawImage(img("envelope"), x + 1, 4, 11, 7);
-    }
+    // Where messages come in: one mailbox, a letter in its slot. Not an icon per source (Slack, Meegle, mail): drawn
+    // that small nobody could tell them apart (2026-12-11), and the sources are whatever the person subscribed to;
+    // hovering it names the ones that came in lately (pages/part/flow.tsx)
+    g.drawImage(img("envelope"), 6, -2);
+    this.px(4, 2, 16, 12, "#56627a");
+    this.px(4, 2, 16, 1, "#8b97ae");
+    this.px(4, 13, 16, 1, "#3a4356");
+    this.px(6, 5, 12, 2, "#1b2030");
+    this.px(21, 3, 1, 11, "#8b97ae");
+    this.px(22, 3, 3, 3, col.bad);
     // the belt in, and the following pipe round the secretary
     this.tileH("beltH", 0, 286, 15);
     this.elbow(284, 16, 0);
