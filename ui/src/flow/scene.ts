@@ -5,7 +5,7 @@ import { PALETTE, SPRITES, type Sprite } from "./sprites";
 // to; one a task follows takes the green pipe past her, straight down the spine. Each task in progress or in review is
 // a robot at a desk; what its worker drafts in the person's name rides down to the OUT tray.
 //
-// Always 300 × 240 sprite pixels, so it never grows with the task count: cells shrink through three sizes, then the
+// 300 sprite pixels wide and at most 240 high (less when the cells take fewer rows), so it never grows with the task count: cells shrink through three sizes, then the
 // least pressing fold into "+N". Drawn at a whole number of device pixels per sprite pixel (scale()), since pixel art
 // at a fractional scale smears. Calm unless something moves: the belts only run while a letter is on them, and with
 // nothing in flight it draws 6 frames a second for the robots' blinking. The pixel art is code (sprites.ts), not images.
@@ -16,7 +16,7 @@ export type Source = "slack" | "meegle" | "mail" | "other";
 export type Hit = { kind: "task"; id: string } | { kind: "sec" } | { kind: "out" } | { kind: "more" } | { kind: "env"; label: string } | null;
 
 const W = 300;
-const H = 240;
+const H = 240; // at most: the picture ends below the last row of cells (this.h)
 const SPX = 150; // the spine's x
 const AREA_Y = 96;
 const AREA_H = 210 - AREA_Y;
@@ -84,6 +84,8 @@ export class Scene {
   private last = 0;
   private dpr = 1;
   private k = 1; // device pixels per sprite pixel
+  private h = H; // the picture's height now: down to the OUT tray under the last row
+  private width = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.g = canvas.getContext("2d")!;
@@ -107,9 +109,10 @@ export class Scene {
     this.dpr = window.devicePixelRatio || 1;
     this.k = Math.max(1, Math.floor((width * this.dpr) / W));
     this.canvas.width = W * this.k;
-    this.canvas.height = H * this.k;
+    this.width = width;
+    this.canvas.height = this.h * this.k;
     this.canvas.style.width = `${(W * this.k) / this.dpr}px`;
-    this.canvas.style.height = `${(H * this.k) / this.dpr}px`;
+    this.canvas.style.height = `${(this.h * this.k) / this.dpr}px`;
     this.draw();
   }
 
@@ -165,7 +168,7 @@ export class Scene {
   reply(task: string) {
     const d = this.door(task);
     if (!d) return;
-    this.env("", [...[...d].reverse(), [SPX, 222]], (e) => {
+    this.env("", [...[...d].reverse(), [SPX, this.h - 18]], (e) => {
       e.dead = true;
       this.outFlash = 12;
     });
@@ -173,7 +176,7 @@ export class Scene {
 
   /** One went out: it leaves the tray. */
   sent() {
-    this.env("", [[SPX + 14, 226], [W + 10, 226]], undefined, true);
+    this.env("", [[SPX + 14, this.h - 14], [W + 10, this.h - 14]], undefined, true);
   }
 
   /** What is at (x, y) in CSS pixels from the canvas's corner. */
@@ -184,7 +187,7 @@ export class Scene {
     for (const e of this.envs) if (e.label && Math.abs(e.x - x) < 8 && Math.abs(e.y - y) < 6) return { kind: "env", label: e.label };
     for (const [id, p] of this.pos) if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return id === "+" ? { kind: "more" } : { kind: "task", id };
     if (x > 60 && x < 116 && y > 34 && y < 80) return { kind: "sec" };
-    if (x > SPX - 20 && x < SPX + 34 && y > 210) return { kind: "out" };
+    if (x > SPX - 20 && x < SPX + 34 && y > this.h - 30) return { kind: "out" };
     return null;
   }
 
@@ -202,6 +205,13 @@ export class Scene {
     this.hidden = list.length - this.shown.length;
     this.pos.clear();
     const t = this.tier;
+    // Fewer rows than room for (23 tasks: 3 rows of heads) leave no empty floor: the tray follows the last row
+    const rows = Math.max(1, Math.ceil((this.shown.length + (this.hidden ? 1 : 0)) / (t.per * 2)));
+    const h = Math.min(H, AREA_Y + rows * t.row + 32);
+    if (h !== this.h) {
+      this.h = h;
+      if (this.width) this.scale(this.width);
+    }
     [...this.shown.map((s) => s.id), ...(this.hidden ? ["+"] : [])].forEach((id, i) => {
       const perRow = t.per * 2;
       const r = Math.floor(i / perRow);
@@ -230,7 +240,7 @@ export class Scene {
 
   private deliver(e: Env, id: string) {
     const d = this.door(id);
-    e.pts = [[e.x, e.y], ...(d ?? [[SPX, 212] as [number, number]])];
+    e.pts = [[e.x, e.y], ...(d ?? [[SPX, this.h - 28] as [number, number]])];
     e.i = 0;
     e.then = (e2) => {
       e2.dead = true;
@@ -435,7 +445,7 @@ export class Scene {
     const t = this.tick;
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, W, H);
+    g.clearRect(0, 0, W, this.h);
     // where messages come from
     const src: [string, number][] = [["#e01e5a", 3], ["#d4a017", 19], ["", 35]];
     for (const [c, x] of src) {
@@ -456,7 +466,7 @@ export class Scene {
     this.pipeV(286, 28, 80);
     this.elbow(284, 78, Math.PI / 2);
     this.pipe(156, 284, 80);
-    this.tileV("beltV", SPX - 6, 76, 212);
+    this.tileV("beltV", SPX - 6, 76, this.h - 28);
     // the sorter, shaking while it holds a letter, and the secretary
     const sorting = [...this.held.values()].some((h) => h.at <= t);
     const shake = sorting && t % 2 ? 1 : 0;
@@ -493,14 +503,14 @@ export class Scene {
       this.text(s, more.x + ((more.w - s.length * 4 * k) >> 1), more.y + ((more.h - 5 * k) >> 1), col.muted, k);
     }
     // the OUT tray
-    this.spr("outbox", SPX - 17, 214);
+    this.spr("outbox", SPX - 17, this.h - 26);
     if (this.outFlash > 0) {
-      if (this.outFlash % 4 < 2) this.frame(SPX - 19, 212, 38, 28, col.fg);
+      if (this.outFlash % 4 < 2) this.frame(SPX - 19, this.h - 28, 38, 28, col.fg);
       this.outFlash--;
-    } else if (this.selected === "out") this.frame(SPX - 19, 212, 38, 28, col.fg);
+    } else if (this.selected === "out") this.frame(SPX - 19, this.h - 28, 38, 28, col.fg);
     if (this.drafts) {
-      this.px(SPX + 20, 219, 12, 14, col.bad);
-      this.text(String(Math.min(9, this.drafts)), SPX + 23, 221, "#fff");
+      this.px(SPX + 20, this.h - 21, 12, 14, col.bad);
+      this.text(String(Math.min(9, this.drafts)), SPX + 23, this.h - 19, "#fff");
     }
     for (const e of this.envs) {
       this.spr("envelope", e.x - 6, e.y - 4);
