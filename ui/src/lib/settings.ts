@@ -29,6 +29,19 @@ export type Repo = {
   color?: string;
 };
 
+/**
+ * The sorting room (pages/part/flow.tsx, flow/Graph.tsx), set from the gear beside its "?" (the person, 2026-12-11:
+ * "在问号旁边添加一个设置能力把，点击下拉弹窗中可以进行一些常规的设置"), or by an agent with settings.set.
+ * - hours: how far back it looks: lines, fading, the replay, and which idle tasks a message went to are drawn (1–48;
+ *   the log keeps its last 300 messages, about two days on a busy board).
+ * - rows: a branch's leaves at most, the rest fold into "+N" (3–20; the picture is as tall as its longest branch).
+ * - idle: tasks nothing goes on with and no message went to lately: "fold" into "+N" (the person picked it, t836) or
+ *   "draw" them too.
+ * - legend: the line key under the picture (the "?" says the same and more).
+ * - replay: how long a replay stays on each message, slow / normal / fast (Replay.tsx STEP).
+ */
+export type SortingRoom = { hours: number; rows: number; idle: "fold" | "draw"; legend: boolean; replay: "slow" | "normal" | "fast" };
+
 export type Settings = {
   /** The Superagent's main session (routing only). "" = Gerdr's default for that agent. */
   router: Who;
@@ -89,6 +102,8 @@ export type Settings = {
    * (they were inboxWork / replies here until 2026-11-26).
    */
   letgo: LetGo;
+  /** The sorting room's picture (SortingRoom above). */
+  sortingRoom: SortingRoom;
   /**
    * The general working directory (local/_config.ts seedGeneral) was put in `repos` once. Kept so a person who removed
    * it doesn't get it back: it is an entry like any other, theirs to change, remove or copy.
@@ -115,6 +130,7 @@ export const DEFAULTS: Settings = {
   archiveDays: 14,
   undoSeconds: 3,
   letgo: LETGO_DEFAULTS,
+  sortingRoom: { hours: 8, rows: 8, idle: "fold", legend: true, replay: "normal" },
   generalSeeded: false,
 };
 
@@ -155,6 +171,13 @@ export function normalize(raw: any): Settings {
     archiveDays: count(r.archiveDays, d.archiveDays),
     undoSeconds: Math.min(30, count(r.undoSeconds, d.undoSeconds)),
     letgo: normalizeLetGo(r.letgo, { inboxWork: r.inboxWork, replies: r.replies }),
+    sortingRoom: {
+      hours: Math.min(48, count(r.sortingRoom?.hours, d.sortingRoom.hours)) || d.sortingRoom.hours,
+      rows: Math.max(3, Math.min(20, count(r.sortingRoom?.rows, d.sortingRoom.rows))),
+      idle: oneOf(r.sortingRoom?.idle, ["fold", "draw"] as const, d.sortingRoom.idle),
+      legend: typeof r.sortingRoom?.legend === "boolean" ? r.sortingRoom.legend : d.sortingRoom.legend,
+      replay: oneOf(r.sortingRoom?.replay, ["slow", "normal", "fast"] as const, d.sortingRoom.replay),
+    },
     generalSeeded: r.generalSeeded === true,
   };
 }

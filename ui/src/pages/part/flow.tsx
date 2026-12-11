@@ -1,13 +1,17 @@
+import * as core from "@gerdr/core";
 import type { CardProps } from "@gerdr/core";
 import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CornerCard, TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
-import Graph, { WINDOW, type Doing, type Hit, type Msg, type Status, type Worker } from "../../flow/Graph";
-import { ago, MessageCard, ReplayBar, STEP_MS, type Said } from "../../flow/Replay";
+import { Popover, PopoverAnchor, PopoverContent } from "../../components/ui/popover";
+import Graph, { type Doing, type Hit, type Msg, type Status, type Worker } from "../../flow/Graph";
+import { ago, MessageCard, ReplayBar, STEP, type Said } from "../../flow/Replay";
+import { RoomSettings } from "../../flow/Settings";
 import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
+import { DEFAULTS, type SortingRoom } from "../../lib/settings";
 import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
 import { showInCode, useCodeSession } from "../../lib/view";
 import { useListGroups } from "../../lib/groups";
@@ -19,7 +23,8 @@ import { usePanelChange, useRefresh } from "../../lib/visible";
 // not. The person (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，
 // 就和树状关系图那样"): a moving belt only showed a message while you happened to watch. Clicking a robot narrows the
 // list to that task; double-clicking opens its conversation. Under the tree, the message drawn white in it in words,
-// and a replay that steps through the last 8 hours' messages one at a time (flow/Replay.tsx).
+// and a replay that steps through the picture's hours of messages one at a time (flow/Replay.tsx). The gear beside the
+// "?" sets how it draws (flow/Settings.tsx, 设置 sortingRoom).
 
 type LogItem = {
   id: string;
@@ -85,11 +90,13 @@ const STATUS_TEXT: Record<Task["status"], string> = {
 };
 // What the "?" in the picture's corner says: the few rules looking can't tell, short (the person, 2026-12-11: "在这里加
 // 一个问号，写一些简短的话吧"); the whole story is docs/sorting-room.md
-const HELP_LINES = [
+const helpLines = (room: SortingRoom) => [
   L("白线：最新一条消息，下一条进来才换", "White: the newest message, until the next one comes in"),
-  L("灰线：之前的消息，越旧越淡，8 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after 8 hours; numbers count them"),
+  L("灰线：之前的消息，越旧越淡，{n} 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after {n} hours; numbers count them", { n: room.hours }),
   L("虚线：直达跟着那段对话的任务，不经过秘书", "Dashed: straight to the task following that conversation, past the secretary"),
-  L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N"),
+  room.idle === "draw"
+    ? L("分支：任务的状态，数字和任务列表一样；画不下的折在 +N", "Branches: the tasks' statuses, counted as in the task list; what doesn't fit folds into +N")
+    : L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N"),
   L("小人：黄底编号等你，绿点在干活，蓝点在等别人，变暗已完成", "Robots: amber id needs you, green dot working, blue dots waiting on others, dim done"),
   L("铺底色：你正开着的。点小人下面只列它的，双击打开", "Shaded: the one you have open. Click a robot to list only its cards, double-click to open"),
 ];
@@ -104,16 +111,39 @@ function wordOf(t: Task | undefined) {
   return d ? `${STATUS_TEXT[t.status]} · ${DOING_TEXT[d]}` : STATUS_TEXT[t.status];
 }
 
+// The settings last read, so the part drawn again (another project, back from Code) starts with them, not the defaults
+let lastRoom: SortingRoom = DEFAULTS.sortingRoom;
+const toast = (core as unknown as { toast?: { error?: (m: string) => unknown } }).toast;
+
 export default function FlowPart() {
   const { tasks } = useTasks();
+  // How the picture draws (设置 sortingRoom: how far back, rows per branch, idle tasks, the legend, replay speed), set
+  // from the gear beside its "?" or by the secretary (settings.set), and read again whenever the file changes
+  const [room, setRoom] = useState(lastRoom);
+  useRefresh(
+    () =>
+      run<{ settings: { sortingRoom?: SortingRoom } }>("settings.get").then(
+        (r) => r.settings.sortingRoom && setRoom((lastRoom = r.settings.sortingRoom)),
+        () => {},
+      ),
+    [usePanelChange("user/settings.json")],
+    { fallback: 600_000, poll: 600_000 },
+  );
+  const putRoom = (p: Partial<SortingRoom>) => {
+    setRoom((lastRoom = { ...room, ...p }));
+    run("settings.set", { sortingRoom: p }).catch((e) => toast?.error?.(String(e?.message ?? e)));
+  };
+  const windowMs = room.hours * 3600_000;
+  // Every message of those hours: asked by time, not a count. The last 60 reached back two hours of the eight on a
+  // busy board (2026-12-11), and the picture said eight
   const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; project?: string; busy: boolean; main?: string } | null>(null);
   useRefresh(
     () =>
-      run<{ items: LogItem[]; main?: { id?: string; status: string } | null; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { limit: 60 }).then(
+      run<{ items: LogItem[]; main?: { id?: string; status: string } | null; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { since: Date.now() - windowMs }).then(
         (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], project: r.asks?.project, busy: r.main?.status === "running", main: r.main?.id }),
         () => {},
       ),
-    [usePanelChange("user/data/superagent.json")],
+    [usePanelChange("user/data/superagent.json"), windowMs],
     { fallback: 120_000, poll: 10_000 },
   );
 
@@ -176,6 +206,10 @@ export default function FlowPart() {
   const cur = useCodeSession();
   const openTask = useMemo(() => (cur ? (tasks ?? []).find((t) => t.session === cur || t.sessions?.includes(cur)) : undefined), [cur, tasks]);
   const open = openTask?.id ?? (cur && cur === log?.main ? "sec" : null);
+  // What the task list has in each group, for the branches' numbers and their "+N" (and, with 设置 sortingRoom.idle
+  // "draw", the idle ones drawn too)
+  const groups = useListGroups(tasks);
+  const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), review: groups.review.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
   // The tasks in the picture, each on its status's branch, by one rule whatever the status: the ones something goes on
   // with (working, waiting on someone, needing the person), every task a message went to lately, whatever it is now, so
   // each message she handed out has a line to its end (a count under her that the lines didn't add up to was the first
@@ -191,24 +225,25 @@ export default function FlowPart() {
     for (const t of live) if (doingOf(t)) add(t);
     const byId = new Map((tasks ?? []).map((t) => [t.id, t]));
     for (const m of msgs) {
-      if (!m.target || out.has(m.target) || now - m.at >= WINDOW) continue;
+      if (!m.target || out.has(m.target) || now - m.at >= windowMs) continue;
       const t = byId.get(m.target);
       // archived since (local/_archive.ts moves old done ones out): with done, gray
       if (t) add(t);
       else out.set(m.target, { id: m.target, title: "", status: "done", color: PRESETS[9].hex });
     }
     if (openTask && !out.has(openTask.id)) add(openTask);
+    // The rest of the list's tasks, in its order (a branch puts them after the busy ones), when they are drawn too
+    if (room.idle === "draw") for (const t of [...groups.todo, ...groups.running, ...groups.review, ...groups.done]) if (!out.has(t.id)) add(t);
     return [...out.values()];
-  }, [live, tasks, msgs, now, openTask]);
-  // What the task list has in each group, for the branches' numbers and their "+N"
-  const groups = useListGroups(tasks);
-  const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), review: groups.review.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
+  }, [live, tasks, msgs, now, openTask, windowMs, room.idle, groups]);
   const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
   const [tab, setTab] = useState<"you" | "out">("you");
   const [only, setOnly] = useState<string | null>(null); // a task id, or "sec"
   const [tip, setTip] = useState<{ x: number; y: number; flip: boolean; text: string; sub?: string; lines?: string[] } | null>(null);
+  // The settings the gear opens, held at the gear's place in the box (it is drawn in the picture, not a button of its own)
+  const [menu, setMenu] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const pickTask = (id: string) => {
     const next = only === id ? null : id;
     setOnly(next);
@@ -216,15 +251,21 @@ export default function FlowPart() {
   };
   const onPick = (h: Hit, e: React.MouseEvent) => {
     if (h?.kind === "help") return onPoint(h, e); // a tap shows it too: a phone has no hover
+    if (h?.kind === "settings") {
+      const g = (e.target as Element).closest("[data-hit]")!.getBoundingClientRect();
+      const b = box.current!.getBoundingClientRect();
+      setTip(null);
+      return setMenu(menu ? null : { x: g.left - b.left, y: g.top - b.top, w: g.width, h: g.height });
+    }
     const id = h?.kind === "task" ? h.id : h?.kind === "line" ? h.msgs.find((m) => m.target)?.target : undefined;
     if (id) pickTask(id);
     else if (h?.kind === "sec") (setOnly(only === "sec" ? null : "sec"), setTab("you"));
   };
 
   // ---- the white message, and stepping through them ----
-  // The last 8 hours' messages, oldest first. A replay is at one of them, held by id so a message leaving the window
-  // or a new one coming in doesn't move it; live, the white one is the newest
-  const timeline = useMemo(() => msgs.filter((m) => now - m.at < WINDOW).sort((a, b) => a.at - b.at), [msgs, now]);
+  // The picture's hours of messages, oldest first. A replay is at one of them, held by id so a message leaving the
+  // window or a new one coming in doesn't move it; live, the white one is the newest
+  const timeline = useMemo(() => msgs.filter((m) => now - m.at < windowMs).sort((a, b) => a.at - b.at), [msgs, now, windowMs]);
   const timelineRef = useRef(timeline);
   timelineRef.current = timeline;
   const [at, setAt] = useState<string | null>(null);
@@ -242,9 +283,9 @@ export default function FlowPart() {
       const i = at ? tl.findIndex((m) => m.id === at) : -1;
       if (i >= 0 && i + 1 < tl.length) setAt(tl[i + 1].id);
       else (setAt(null), setPlaying(false));
-    }, STEP_MS);
+    }, STEP[room.replay]);
     return () => clearTimeout(t);
-  }, [playing, at]);
+  }, [playing, at, room.replay]);
   const step = (i: number | null) => {
     setPlaying(false);
     setAt(i === null ? null : (timeline[i]?.id ?? null));
@@ -296,7 +337,7 @@ export default function FlowPart() {
     const at = { x: e.clientX - r.left, y: e.clientY - r.top + 12, flip };
     if (h?.kind === "task") {
       const t = (tasks ?? []).find((t) => t.id === h.id);
-      const got = msgs.filter((m) => m.target === h.id && now - m.at < WINDOW).length;
+      const got = msgs.filter((m) => m.target === h.id && now - m.at < windowMs).length;
       const word = wordOf(t);
       return setTip({ ...at, text: t ? `${t.id} ${t.title}` : h.id, sub: word + (got ? L(" · 最近收到 {n} 条消息", " · {n} messages lately", { n: got }) : "") });
     }
@@ -307,12 +348,13 @@ export default function FlowPart() {
     if (h?.kind === "src") {
       const e = inlets.find((x) => x.key === h.key);
       const titles = (e?.ons ?? []).map((on) => subs.find((x) => x.on === on)?.title || on);
-      const n = msgs.filter((m) => m.source === h.key && now - m.at < WINDOW).length;
-      return setTip({ ...at, text: titles.join(L("、", ", ")), sub: n ? L("最近 8 小时进来 {n} 条", "{n} came in over 8 hours", { n }) : L("最近没有消息", "Nothing lately") });
+      const n = msgs.filter((m) => m.source === h.key && now - m.at < windowMs).length;
+      return setTip({ ...at, text: titles.join(L("、", ", ")), sub: n ? L("最近 {h} 小时进来 {n} 条", "{n} came in over {h} hours", { n, h: room.hours }) : L("最近没有消息", "Nothing lately") });
     }
     if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到她这里，由她判断派给谁", "Messages no task follows come to her first; she decides who takes them") });
     if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个", "{n} more", { n: h.ids.length }), sub: h.ids.join(" ") });
-    if (h?.kind === "help") return setTip({ ...at, text: L("怎么看这张图", "How to read this"), lines: HELP_LINES });
+    if (h?.kind === "help") return setTip({ ...at, text: L("怎么看这张图", "How to read this"), lines: helpLines(room) });
+    if (h?.kind === "settings") return setTip(menu ? null : { ...at, text: L("这张图的设置", "Settings for this picture") });
     setTip(null);
   };
 
@@ -333,6 +375,11 @@ export default function FlowPart() {
           msgs={replay ? timeline.slice(0, k + 1) : msgs}
           secretary={{ busy: !!log?.busy, asks: log?.sec.length ?? 0 }}
           now={replay ? timeline[k].at : now}
+          windowMs={windowMs}
+          rows={room.rows}
+          legend={room.legend}
+          step={STEP[room.replay]}
+          settingsOpen={!!menu}
           focus={white?.id ?? null}
           replaying={replay}
           selected={only}
@@ -346,6 +393,7 @@ export default function FlowPart() {
           said={said}
           live={!replay}
           now={now}
+          hours={room.hours}
           onTo={white?.target ? () => pickTask(white.target!) : undefined}
           onOpen={whiteTask?.session ? () => showInCode(whiteTask.session!) : undefined}
           onReplay={!replay && timeline.length > 1 ? play : undefined}
@@ -367,6 +415,23 @@ export default function FlowPart() {
             )}
           </div>
         )}
+        <Popover open={!!menu} onOpenChange={(o) => !o && setMenu(null)}>
+          <PopoverAnchor asChild>
+            <span className="pointer-events-none absolute" style={menu ? { left: menu.x, top: menu.y, width: menu.w, height: menu.h } : undefined} />
+          </PopoverAnchor>
+          <PopoverContent
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            collisionPadding={8}
+            className="w-auto p-3"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            // The gear toggles it: a press on the gear isn't one outside, or that closed it and the click opened it again
+            onInteractOutside={(e) => (e.target as Element | null)?.closest?.('[data-hit="settings"]') && e.preventDefault()}
+          >
+            <RoomSettings value={room} onChange={putRoom} />
+          </PopoverContent>
+        </Popover>
       </div>
       <div className="flex shrink-0 items-center gap-1 px-2 py-1.5 text-[12px]">
         {(

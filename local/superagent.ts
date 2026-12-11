@@ -401,16 +401,18 @@ function firstLine(text: string) {
 }
 
 /**
- * For the page's 去向: every event and where it went, newest first, and the main session. { limit?, id?, q? }: id is
- * one item (cN) whole, q keeps the items whose sender / text / place has every word — what the secretary runs when the
- * user asks why a message went somewhere.
+ * For the page's 去向: every event and where it went, newest first, and the main session. { limit?, since?, id?, q? }:
+ * id is one item (cN) whole, q keeps the items whose sender / text / place has every word — what the secretary runs
+ * when the user asks why a message went somewhere. since (ms) keeps the ones that came in from then on, all of them
+ * unless a limit is given too: the sorting room asks for its hours. It asked for the last 60 once, and on a busy board
+ * those reached back two hours of the eight it said it drew (2026-12-11, t836).
  */
 /** log, its stored texts as sentences in the caller's language (_i18n.ts). */
-export function log(input: { limit?: number; id?: string; q?: string }, ctx: Ctx) {
+export function log(input: { limit?: number; since?: number; id?: string; q?: string }, ctx: Ctx) {
   return sayAll(logRaw(input, ctx));
 }
 
-function logRaw(input: { limit?: number; id?: string; q?: string }, ctx: Ctx) {
+function logRaw(input: { limit?: number; since?: number; id?: string; q?: string }, ctx: Ctx) {
   setLang(ctx);
   const s = state(ctx);
   if (input?.id) return { item: findItem(s, input.id) };
@@ -420,7 +422,8 @@ function logRaw(input: { limit?: number; id?: string; q?: string }, ctx: Ctx) {
     // Its own questions to the user (_secask.ts): the 秘书 button counts the open ones, their cards read the states
     asks: secAsks(ctx),
     items: (input?.q ? s.items.filter((it) => hasAll(it, input.q!)) : s.items)
-      .slice(-(input?.limit ?? 200))
+      .filter((it) => !input?.since || it.at >= input.since)
+      .slice(-(input?.limit ?? (input?.since ? Infinity : 200)))
       .reverse()
       .map((it) => ({ ...it, event: { ...it.event, text: (it.event.text ?? "").slice(0, 600) } })),
   };

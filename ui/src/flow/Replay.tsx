@@ -2,7 +2,8 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play, SkipBack } from "
 import { L } from "../lib/i18n";
 
 // Under the sorting room's tree: the message drawn white in it, in words (who wrote what, where it went), and a time
-// line that steps through the last 8 hours' messages one at a time, each lighting only the way it went. Taken from
+// line that steps through the picture's hours of messages (8 unless set: 设置 sortingRoom.hours) one at a time, each
+// lighting only the way it went. Taken from
 // Antigravity's swarm graph (2026-12-11, the person picked it), whose replay walks a board's posts with the one at the
 // playhead white and its text below. Live, the card is the newest message and the time line folds into its 回放
 // button: it costs the list below a row only while a replay is on.
@@ -10,8 +11,9 @@ import { L } from "../lib/i18n";
 /** A message, as the card shows it. */
 export type Said = { source: string; color: string; who: string; text: string; at: number; where: string; title?: string };
 
-/** How long a replay stays on each message: long enough for its dot to run the whole way (even pacing, as there). */
-export const STEP_MS = 2400;
+/** How long a replay stays on each message (设置 sortingRoom.replay): normal is long enough for its dot to run the whole
+ *  way (even pacing, as there); fast has the dot run faster to fit (Graph.tsx `step`). */
+export const STEP: Record<"slow" | "normal" | "fast", number> = { slow: 4000, normal: 2400, fast: 1200 };
 
 const btn =
   "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent";
@@ -53,9 +55,10 @@ export function ReplayBar(props: { n: number; k: number; playing: boolean; onSte
 }
 
 /** The white message in words. Live it is the newest, with 回放 to start a replay from the first one. */
-export function MessageCard(props: { said?: Said; live: boolean; now: number; onTo?: () => void; onOpen?: () => void; onReplay?: () => void }) {
+export function MessageCard(props: { said?: Said; live: boolean; now: number; hours: number; onTo?: () => void; onOpen?: () => void; onReplay?: () => void }) {
   const s = props.said;
-  if (!s) return <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">{L("最近 8 小时没有消息进来", "No messages in the last 8 hours")}</p>;
+  const n = props.hours;
+  if (!s) return <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">{L("最近 {n} 小时没有消息进来", "No messages in the last {n} hours", { n })}</p>;
   return (
     <div className="mx-1 mt-1 mb-1.5 rounded-md border px-2 py-1">
       <div className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
@@ -80,7 +83,7 @@ export function MessageCard(props: { said?: Said; live: boolean; now: number; on
           {s.text || "—"}
         </p>
         {props.onReplay && (
-          <button className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground" title={L("从第一条起，一条条看最近 8 小时的消息走到了哪", "Step through the last 8 hours' messages from the first")} onClick={props.onReplay}>
+          <button className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground" title={L("从第一条起，一条条看最近 {n} 小时的消息走到了哪", "Step through the last {n} hours' messages from the first", { n })} onClick={props.onReplay}>
             <Play className="size-3" />
             {L("回放", "Replay")}
           </button>

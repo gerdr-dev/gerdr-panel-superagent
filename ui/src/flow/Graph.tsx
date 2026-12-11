@@ -1,3 +1,4 @@
+import { Settings as Gear } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { L } from "../lib/i18n";
 import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels";
@@ -36,10 +37,11 @@ export type Hit =
   | { kind: "more"; ids: string[] }
   | { kind: "line"; msgs: Msg[] }
   | { kind: "help" }
+  | { kind: "settings" }
   | null;
 
-/** How long a message's line stays, fading: older ones are history the list keeps. */
-export const WINDOW = 8 * 3600_000;
+// How long a message's line stays, fading, is the picture's `windowMs` (设置 sortingRoom.hours, 8 by default): older
+// ones are history the list keeps
 // The white message this fresh still flows along its line (a replay's always is: its clock is the message's)
 const FRESH = 3 * 60_000;
 
@@ -61,9 +63,11 @@ const PICK = "var(--brand)"; // what the list below is narrowed to
 const HALO = { stroke: "var(--background)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
 const SRC_Y = 12; // the sources' row
 // The "?" in the top-left corner, whose tooltip says how to read the picture (the person, 2026-12-11: "在这里加一个
-// 问号，写一些简短的话吧"); the sources' row keeps clear of it
+// 问号，写一些简短的话吧"), and the gear beside it, which opens the sorting room's settings ("在问号旁边添加一个设置
+// 能力把，点击下拉弹窗中可以进行一些常规的设置"); the sources' row keeps clear of both
 const HELP = { x: 11, r: 7 };
-const LEFT = HELP.x + HELP.r + 6;
+const GEAR = { x: HELP.x + 2 * HELP.r + 3, r: 7 };
+const LEFT = GEAR.x + GEAR.r + 6;
 const MEET = 27; // where what came in meets, above her
 const TURN = 33; // where a line straight to a task turns toward its lane
 const CARD = { x: 116, y: 44, w: 128, h: 46 };
@@ -73,9 +77,10 @@ const BUS = 104;
 const BR = 118; // the branches' pills
 const LEAF0 = 142;
 const LEAF = 20;
-// A branch's leaves at most; more fold into "+N". The picture shares the column with the list of what waits on the
-// person, so it has to stay short (2026-12-11: "高度不能太高，如果元素太多，可以不显示"), and 待验收 alone ran to 18.
-// Five first; the person then asked for more ("这里最多几个？我感觉可以多一点", 2026-12-11), so eight: 60 units taller
+// A branch's leaves at most unless the picture is told otherwise (`rows`, 设置 sortingRoom.rows); more fold into "+N".
+// The picture shares the column with the list of what waits on the person, so it has to stay short (2026-12-11: "高度
+// 不能太高，如果元素太多，可以不显示"), and 待验收 alone ran to 18. Five first; the person then asked for more ("这里最多
+// 几个？我感觉可以多一点", 2026-12-11), so eight: 60 units taller
 const ROWS = 8;
 const BX: Record<Status, number> = { todo: 46, running: 136, review: 226, done: 316 }; // where the bus meets a branch's pill
 const SPINE = 30; // a branch's spine, this far left of BX; its leaves hang right of it
@@ -148,6 +153,16 @@ export default function Graph(props: {
   msgs: Msg[];
   secretary: { busy: boolean; asks: number };
   now: number;
+  /** How far back lines reach, fading on the way (ms): 设置 sortingRoom.hours. */
+  windowMs: number;
+  /** A branch's leaves at most before "+N" (ROWS unless set). */
+  rows?: number;
+  /** The line key under the picture; off, the picture is that much shorter. */
+  legend?: boolean;
+  /** A replay's step (ms): the white message's dot runs its way within it. */
+  step?: number;
+  /** The settings the gear opens are open: the gear is drawn pressed. */
+  settingsOpen?: boolean;
   /** The message drawn white the whole way, its ends outlined: the newest, or the one a replay is at. */
   focus?: string | null;
   /** The white message is the one a replay is at, not the newest: the legend says which. */
@@ -161,8 +176,9 @@ export default function Graph(props: {
   onPick?: (h: Hit, e: React.MouseEvent) => void;
   onOpen?: (h: Hit) => void;
 }) {
-  const { sources, workers, msgs, secretary, now, selected } = props;
-  const recent = useMemo(() => msgs.filter((m) => now - m.at < WINDOW), [msgs, now]);
+  const { sources, workers, msgs, secretary, now, selected, windowMs } = props;
+  const limit = props.rows ?? ROWS;
+  const recent = useMemo(() => msgs.filter((m) => now - m.at < windowMs), [msgs, now, windowMs]);
   // The white message's dot starts where its way begins when it is drawn, a new message or a replay's step (its <g>
   // is keyed by the message), and only then. A ref made anew in each render restarted it on every render, the log's
   // poll every 10 seconds and each move of the pointer among them, so it kept jumping back (the person, 2026-12-11)
@@ -181,7 +197,7 @@ export default function Graph(props: {
         .sort((a, b) => +(b.doing === "you") - +(a.doing === "you") || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0) || rank(a) - rank(b));
       const drawn = new Set(ws.map((w) => w.id));
       const left: Worker[] = (props.listed?.[s] ?? []).filter((id) => !drawn.has(id)).map((id) => ({ id, title: "", status: s, color: "" }));
-      const shown = ws.length > (left.length ? ROWS - 1 : ROWS) ? ws.slice(0, ROWS - 1) : ws;
+      const shown = ws.length > (left.length ? limit - 1 : limit) ? ws.slice(0, limit - 1) : ws;
       const more = [...ws.slice(shown.length), ...left];
       const x = BX[s] - SPINE;
       const leaves: Leaf[] = shown.map((w, i) => ({ s, x, y: LEAF0 + i * LEAF, w, more: [] }));
@@ -202,7 +218,7 @@ export default function Graph(props: {
       p.x = Math.min(p.x, i < list.length - 1 ? list[i + 1].pill.x - gap - p.w : W - 8 - p.w);
     }
     return list;
-  }, [workers, recent, props.listed]);
+  }, [workers, recent, props.listed, limit]);
   const leafOf = useMemo(() => {
     const m = new Map<string, Leaf>();
     for (const b of branches)
@@ -213,7 +229,8 @@ export default function Graph(props: {
     return m;
   }, [branches]);
   const rows = Math.max(2, ...branches.map((b) => b.list.length));
-  const H = LEAF0 + (rows - 1) * LEAF + 32;
+  const legendOn = props.legend !== false;
+  const H = LEAF0 + (rows - 1) * LEAF + (legendOn ? 32 : 16);
 
   // The sources, one row of pills as wide as their words; what doesn't fit folds into "+N"
   const pills = useMemo(() => {
@@ -338,7 +355,9 @@ export default function Graph(props: {
 
   const handed = out.length;
   const judging = msgs.filter((m) => m.target === undefined).length;
-  const fade = (t: number) => 0.3 + 0.7 * Math.max(0, 1 - (now - t) / WINDOW);
+  const fade = (t: number) => 0.3 + 0.7 * Math.max(0, 1 - (now - t) / windowMs);
+  // The white dot's run: 150 units a second, at least 0.9 s; in a replay, done within the step (a fast one runs faster)
+  const dotDur = (d: string) => Math.min(Math.max(0.9, pathLen(d) / 150), props.replaying && props.step ? (props.step / 1000) * 0.9 : Infinity);
   const title = L("秘书", "Secretary");
   const status = judging
     ? L("在判断 {n} 条", "Judging {n}", { n: judging })
@@ -370,7 +389,7 @@ export default function Graph(props: {
     const [kind, ...rest] = el.getAttribute("data-hit")!.split(":");
     const v = rest.join(":");
     if (kind === "task") return { kind, id: v };
-    if (kind === "sec" || kind === "help") return { kind };
+    if (kind === "sec" || kind === "help" || kind === "settings") return { kind };
     if (kind === "src") return { kind, key: v };
     if (kind === "srcs") return { kind: "more", ids: (pills.find((p) => p.key === "+")?.keys ?? []).map((k) => sources.find((s) => s.key === k)?.label ?? k) };
     if (kind === "more") return { kind, ids: (branches.find((b) => b.s === v)?.list.find((l) => !l.w)?.more ?? []).map((w) => w.id) };
@@ -438,7 +457,7 @@ export default function Graph(props: {
           <path d={hot.d} stroke={HOT} strokeWidth={2.4} strokeDasharray={f.direct ? "5 3" : undefined} />
           {now - f.at < FRESH && (
             <circle r={2.8} fill={HOT} stroke="none">
-              <animateMotion ref={fromStart} begin="indefinite" dur={`${Math.max(0.9, pathLen(hot.d) / 150).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
+              <animateMotion ref={fromStart} begin="indefinite" dur={`${dotDur(hot.d).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
             </circle>
           )}
         </g>
@@ -474,6 +493,10 @@ export default function Graph(props: {
         <text x={HELP.x} y={SRC_Y + 3.3} textAnchor="middle" fontSize={9.5} fontWeight={600} fill="var(--muted-foreground)">
           ?
         </text>
+      </g>
+      <g data-hit="settings" className="cursor-pointer">
+        <circle cx={GEAR.x} cy={SRC_Y} r={GEAR.r} fill={props.settingsOpen ? "var(--accent)" : "var(--card)"} stroke={props.settingsOpen ? "var(--muted-foreground)" : "var(--border)"} />
+        <Gear x={GEAR.x - 4.5} y={SRC_Y - 4.5} size={9} strokeWidth={2.2} color={props.settingsOpen ? "var(--foreground)" : "var(--muted-foreground)"} />
       </g>
 
       {/* the secretary */}
@@ -598,7 +621,7 @@ export default function Graph(props: {
       )}
 
       {/* the legend */}
-      <g fontSize={9.5} fill="var(--muted-foreground)">
+      <g fontSize={9.5} fill="var(--muted-foreground)" display={legendOn ? undefined : "none"}>
         {legend.map((it) => (
           <g key={it.t}>
             <line x1={it.x} x2={it.x + 14} y1={H - 9} y2={H - 9} stroke={it.c} strokeWidth={it.w} strokeDasharray={it.dash ? "4 3" : undefined} />
