@@ -100,7 +100,9 @@ export default function FlowPart() {
   }, []);
 
   useEffect(() => {
-    const cells: Cell[] = live.map((t) => ({ id: t.id, title: t.title, state: stateOf(t), color: colorOfRepo(t.repo) }));
+    // Idle ones (gray: nothing running, nothing waited on, nothing for the person) aren't drawn: the person found them
+    // noise (2026-12-11), and they were most of the picture
+    const cells: Cell[] = live.map((t) => ({ id: t.id, title: t.title, state: stateOf(t), color: colorOfRepo(t.repo) })).filter((c) => c.state !== "idle");
     scene.current?.setCells(cells);
     scene.current?.setDrafts(drafts.length);
   }, [live, drafts.length]);
@@ -145,7 +147,7 @@ export default function FlowPart() {
   useEffect(() => {
     scene.current?.select(only ?? (tab === "out" ? "out" : null));
   }, [only, tab]);
-  const [tip, setTip] = useState<{ x: number; y: number; text: string; sub?: string } | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number; flip: boolean; text: string; sub?: string } | null>(null);
   const hitAt = (e: React.MouseEvent): Hit => {
     const r = canvas.current!.getBoundingClientRect();
     return scene.current?.hit(e.clientX - r.left, e.clientY - r.top) ?? null;
@@ -167,7 +169,9 @@ export default function FlowPart() {
   const onMove = (e: React.MouseEvent) => {
     const h = hitAt(e);
     const r = box.current!.getBoundingClientRect();
-    const at = { x: e.clientX - r.left + 12, y: e.clientY - r.top + 12 };
+    // Right of the middle it opens to the left of the pointer: the column's edge cut it off (2026-12-11)
+    const flip = e.clientX - r.left > r.width / 2;
+    const at = { x: flip ? r.right - e.clientX + 12 : e.clientX - r.left + 12, y: e.clientY - r.top + 12, flip };
     if (h?.kind === "task") {
       const t = live.find((t) => t.id === h.id);
       if (t) return setTip({ ...at, text: `${t.id} ${t.title}`, sub: STATE_TEXT[stateOf(t)] });
@@ -175,7 +179,7 @@ export default function FlowPart() {
     if (h?.kind === "env") return setTip({ ...at, text: h.label });
     if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到这里，由它判断派给谁", "Messages no task follows come here first; it decides who takes them") });
     if (h?.kind === "out") return setTip({ ...at, text: L("待发送 {n}", "To send: {n}", { n: drafts.length }), sub: L("worker 以你的名义写的消息，等你过目", "Messages workers wrote in your name, for you to look over") });
-    if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个任务", "{n} more tasks", { n: scene.current?.hiddenCount() ?? 0 }), sub: L("不急的：在等别人、待验收、空着", "Not pressing: waiting on others, to review, idle") });
+    if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个任务", "{n} more tasks", { n: scene.current?.hiddenCount() ?? 0 }), sub: L("不急的：在等别人、待验收", "Not pressing: waiting on others, to review") });
     setTip(null);
   };
 
@@ -191,7 +195,7 @@ export default function FlowPart() {
       <div ref={box} className="relative flex shrink-0 justify-center border-b py-1">
         <canvas ref={canvas} className="cursor-pointer" style={{ imageRendering: "pixelated" }} onClick={onClick} onDoubleClick={onDouble} onMouseMove={onMove} onMouseLeave={() => setTip(null)} />
         {tip && (
-          <div className="pointer-events-none absolute z-10 max-w-60 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ left: tip.x, top: tip.y }}>
+          <div className="pointer-events-none absolute z-10 w-max max-w-56 rounded-md border bg-popover px-2 py-1 text-[12px] text-popover-foreground shadow" style={{ [tip.flip ? "right" : "left"]: tip.x, top: tip.y }}>
             <div className="line-clamp-2">{tip.text}</div>
             {tip.sub && <div className="text-muted-foreground">{tip.sub}</div>}
           </div>
