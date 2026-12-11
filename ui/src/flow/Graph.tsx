@@ -40,7 +40,7 @@ export type Hit =
   | { kind: "settings" }
   | null;
 
-// How long a message's line stays, fading, is the picture's `windowMs` (设置 sortingRoom.hours, 8 by default): older
+// How long a message's line stays, fading, is the picture's `windowMs` (设置 sortingRoom.hours, 24 by default): older
 // ones are history the list keeps
 // The white message this fresh still flows along its line (a replay's always is: its clock is the message's)
 const FRESH = 3 * 60_000;
@@ -157,10 +157,6 @@ export default function Graph(props: {
   windowMs: number;
   /** A branch's leaves at most before "+N" (ROWS unless set). */
   rows?: number;
-  /** The line key under the picture; off, the picture is that much shorter. */
-  legend?: boolean;
-  /** A replay's step (ms): the white message's dot runs its way within it. */
-  step?: number;
   /** The settings the gear opens are open: the gear is drawn pressed. */
   settingsOpen?: boolean;
   /** The message drawn white the whole way, its ends outlined: the newest, or the one a replay is at. */
@@ -229,8 +225,7 @@ export default function Graph(props: {
     return m;
   }, [branches]);
   const rows = Math.max(2, ...branches.map((b) => b.list.length));
-  const legendOn = props.legend !== false;
-  const H = LEAF0 + (rows - 1) * LEAF + (legendOn ? 32 : 16);
+  const H = LEAF0 + (rows - 1) * LEAF + 32;
 
   // The sources, one row of pills as wide as their words; what doesn't fit folds into "+N"
   const pills = useMemo(() => {
@@ -356,8 +351,6 @@ export default function Graph(props: {
   const handed = out.length;
   const judging = msgs.filter((m) => m.target === undefined).length;
   const fade = (t: number) => 0.3 + 0.7 * Math.max(0, 1 - (now - t) / windowMs);
-  // The white dot's run: 150 units a second, at least 0.9 s; in a replay, done within the step (a fast one runs faster)
-  const dotDur = (d: string) => Math.min(Math.max(0.9, pathLen(d) / 150), props.replaying && props.step ? (props.step / 1000) * 0.9 : Infinity);
   const title = L("秘书", "Secretary");
   const status = judging
     ? L("在判断 {n} 条", "Judging {n}", { n: judging })
@@ -457,7 +450,7 @@ export default function Graph(props: {
           <path d={hot.d} stroke={HOT} strokeWidth={2.4} strokeDasharray={f.direct ? "5 3" : undefined} />
           {now - f.at < FRESH && (
             <circle r={2.8} fill={HOT} stroke="none">
-              <animateMotion ref={fromStart} begin="indefinite" dur={`${dotDur(hot.d).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
+              <animateMotion ref={fromStart} begin="indefinite" dur={`${Math.max(0.9, pathLen(hot.d) / 150).toFixed(2)}s`} repeatCount="indefinite" path={hot.d} />
             </circle>
           )}
         </g>
@@ -621,7 +614,7 @@ export default function Graph(props: {
       )}
 
       {/* the legend */}
-      <g fontSize={9.5} fill="var(--muted-foreground)" display={legendOn ? undefined : "none"}>
+      <g fontSize={9.5} fill="var(--muted-foreground)">
         {legend.map((it) => (
           <g key={it.t}>
             <line x1={it.x} x2={it.x + 14} y1={H - 9} y2={H - 9} stroke={it.c} strokeWidth={it.w} strokeDasharray={it.dash ? "4 3" : undefined} />

@@ -2,18 +2,16 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play, SkipBack } from "
 import { L } from "../lib/i18n";
 
 // Under the sorting room's tree: the message drawn white in it, in words (who wrote what, where it went), and a time
-// line that steps through the picture's hours of messages (8 unless set: 设置 sortingRoom.hours) one at a time, each
-// lighting only the way it went. Taken from
-// Antigravity's swarm graph (2026-12-11, the person picked it), whose replay walks a board's posts with the one at the
-// playhead white and its text below. Live, the card is the newest message and the time line folds into its 回放
+// line that steps through the picture's hours of messages (24 unless set: 设置 sortingRoom.hours) one at a time, each
+// lighting only the way it went. Taken from Antigravity's swarm graph (2026-12-11, the person picked it), whose replay
+// walks a board's posts with the one at the playhead white and its text below. Live, the card is the newest message and the time line folds into its 回放
 // button: it costs the list below a row only while a replay is on.
 
 /** A message, as the card shows it. */
 export type Said = { source: string; color: string; who: string; text: string; at: number; where: string; title?: string };
 
-/** How long a replay stays on each message (设置 sortingRoom.replay): normal is long enough for its dot to run the whole
- *  way (even pacing, as there); fast has the dot run faster to fit (Graph.tsx `step`). */
-export const STEP: Record<"slow" | "normal" | "fast", number> = { slow: 4000, normal: 2400, fast: 1200 };
+/** How long a replay stays on each message: long enough for its dot to run the whole way (even pacing, as there). */
+export const STEP_MS = 2400;
 
 const btn =
   "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent";

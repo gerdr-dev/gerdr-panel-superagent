@@ -1188,8 +1188,8 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
 - **Lines that stay, not letters that move** (t836): the first version was a pixel sorting station with belts and
   pipes, where a message showed only while it rode a belt, and only if the part was open when it came in. Most of the
   time it showed the tasks' states, which the list beside it already shows (the person: "现在只能显示出现状……而不是
-  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". Every message of the last 8 hours (设置
-  sortingRoom.hours; `superagent.log`, `at`) is a line; lines of the same way merge, thicker for more, and fade with age; a message under 3
+  可视化的消息流向"). They pointed at a hive picture: "需要是线条，就和树状关系图那样". Every message of the picture's hours (24 by
+  default, 设置 sortingRoom.hours; `superagent.log`, `at`) is a line; lines of the same way merge, thicker for more, and fade with age; a message under 3
   minutes old has a dot flowing along its line. Hovering a line says who wrote what.
 - **A tree, our own** (t836): a honeycomb like the hive came first, and the person turned it down as a copy ("我们需要有
   自己的想法和创意 ui 布局"). Three layouts were drawn on the same sample: a metro map (a line per state, tasks as
@@ -1214,7 +1214,7 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   the person asked why (2026-12-11), so dim says finished and nothing else. A task not handed out has no robot (no
   worker yet), only its id in a dashed outline.
 - **One rule for every branch, and the list's numbers** (t836): a task is drawn when something goes on with it (its
-  worker works, waits on someone, needs the person), a message went to it in 8 hours, or it is open beside the
+  worker works, waits on someone, needs the person), a message went to it in the picture's hours, or it is open beside the
   picture; the rest fold into its branch's "+N", and the branch says the task list's number for that group
   (`lib/groups.ts`, the list's own rule: the two can't drift apart). It counted only what it drew, and drew every task
   to review, a leftover of the first branches (等你 / 在干活 / 等别人 / 待验收) where 待验收 stood for 等你验收: 进行中
@@ -1228,7 +1228,7 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   to where it ended, both ends outlined; every other line is gray, brighter the newer, with how many messages took it:
   on a leaf's twig what she handed that task, on a lane what came straight in, so the twigs add up to her 派出 N. A card under the tree says the white message in
   words: its source and who, where it went (派给 t837 · 待验收, 直达, 没接, 在判断), its text; where narrows the list to
-  that task, ↗ opens it. 回放 steps through the last 8 hours' messages oldest first, one every 2.4 s whatever the time
+  that task, ↗ opens it. 回放 steps through the picture's hours of messages oldest first, one every 2.4 s whatever the time
   between them: the picture holds only what had come in by then, the step's message white with its dot running the
   way. The time line (first, previous, play, next, a slider, 回到现在) shows above the card only during a replay, so
   live it costs the list nothing. Tasks stand where they are now, not where they were then: nothing keeps their past
@@ -1246,14 +1246,15 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
   The "?" in the top-left corner says in six short lines what looking can't tell (the person: "在这里加一个问号，写一些简
   短的话吧"); a tap shows it too, as a phone has no hover. The whole account, for people, is docs/sorting-room.md.
 - **Its settings, from a gear beside the "?"** (t836): the person asked for one ("在问号旁边添加一个设置能力把，点击下拉
-  弹窗中可以进行一些常规的设置"). It opens a small dropdown with the values the picture had fixed: how far back it looks
-  (2 / 8 / 24 hours: lines, counts, which idle tasks a message went to, the replay), a branch's rows before "+N" (5 / 8
-  / 12), idle tasks folded or drawn too (the folding the person picked stays the default), the legend, the replay's
-  speed. They are a setting, `sortingRoom` (`lib/settings.ts`), not the device's: the secretary changes them with
-  `settings.set` too (docs/secretary-and-assistant.md), and every device draws the same picture. A value an agent set
-  that isn't one of the choices (12 hours) shows as one more, picked. With the hours a setting, the picture asks the
-  log for them (`superagent.log` `since`) instead of the last 60 messages, which on the lb board had reached back two
-  of the eight hours it said it drew.
+  弹窗中可以进行一些常规的设置"). It opens a small dropdown with two of the values the picture had fixed: how far back
+  it looks (2 / 8 / 24 hours: lines, counts, which idle tasks a message went to, the replay; 24 by default, the person
+  picked it over the 8 it was) and a branch's rows before "+N" (5 / 8 / 12). Idle tasks folded or drawn too, the
+  legend and the replay's speed were in it first; the person had them taken out ("去掉"). They are a setting,
+  `sortingRoom` (`lib/settings.ts`), not the device's: the secretary changes them with `settings.set` too
+  (docs/secretary-and-assistant.md), and every device draws the same picture. A value an agent set that isn't one of
+  the choices (12 hours) shows as one more, picked. With the hours a setting, the picture asks the log for them
+  (`superagent.log` `since`) instead of the last 60 messages, which on the lb board had reached back two of the eight
+  hours it said it drew.
 - **The pixels are code** (the person: "需要是代码画的"): `flow/pixels.ts`, each sprite rows of palette letters drawn
   once into a data URL. One robot for every worker, its body in its repository's colour and its eyes in its state's;
   the secretary keeps the first concept's look (side bun, red bow, navy vest). Drawn by hand at their real size: the

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CornerCard, TaskOutgoing, TaskStep, TaskSteps } from "../../cards";
 import { Popover, PopoverAnchor, PopoverContent } from "../../components/ui/popover";
 import Graph, { type Doing, type Hit, type Msg, type Status, type Worker } from "../../flow/Graph";
-import { ago, MessageCard, ReplayBar, STEP, type Said } from "../../flow/Replay";
+import { ago, MessageCard, ReplayBar, STEP_MS, type Said } from "../../flow/Replay";
 import { RoomSettings } from "../../flow/Settings";
 import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
@@ -90,13 +90,11 @@ const STATUS_TEXT: Record<Task["status"], string> = {
 };
 // What the "?" in the picture's corner says: the few rules looking can't tell, short (the person, 2026-12-11: "在这里加
 // 一个问号，写一些简短的话吧"); the whole story is docs/sorting-room.md
-const helpLines = (room: SortingRoom) => [
+const helpLines = (hours: number) => [
   L("白线：最新一条消息，下一条进来才换", "White: the newest message, until the next one comes in"),
-  L("灰线：之前的消息，越旧越淡，{n} 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after {n} hours; numbers count them", { n: room.hours }),
+  L("灰线：之前的消息，越旧越淡，{n} 小时后不画；数字是条数", "Gray: earlier ones, fainter as they age, gone after {n} hours; numbers count them", { n: hours }),
   L("虚线：直达跟着那段对话的任务，不经过秘书", "Dashed: straight to the task following that conversation, past the secretary"),
-  room.idle === "draw"
-    ? L("分支：任务的状态，数字和任务列表一样；画不下的折在 +N", "Branches: the tasks' statuses, counted as in the task list; what doesn't fit folds into +N")
-    : L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N"),
+  L("分支：任务的状态，数字和任务列表一样；只画有动静的，其余折在 +N", "Branches: the tasks' statuses, counted as in the task list; the idle ones fold into +N"),
   L("小人：黄底编号等你，绿点在干活，蓝点在等别人，变暗已完成", "Robots: amber id needs you, green dot working, blue dots waiting on others, dim done"),
   L("铺底色：你正开着的。点小人下面只列它的，双击打开", "Shaded: the one you have open. Click a robot to list only its cards, double-click to open"),
 ];
@@ -117,8 +115,8 @@ const toast = (core as unknown as { toast?: { error?: (m: string) => unknown } }
 
 export default function FlowPart() {
   const { tasks } = useTasks();
-  // How the picture draws (设置 sortingRoom: how far back, rows per branch, idle tasks, the legend, replay speed), set
-  // from the gear beside its "?" or by the secretary (settings.set), and read again whenever the file changes
+  // How the picture draws (设置 sortingRoom: how far back it looks, a branch's rows), set from the gear beside its "?"
+  // or by the secretary (settings.set), and read again whenever the file changes
   const [room, setRoom] = useState(lastRoom);
   useRefresh(
     () =>
@@ -206,8 +204,7 @@ export default function FlowPart() {
   const cur = useCodeSession();
   const openTask = useMemo(() => (cur ? (tasks ?? []).find((t) => t.session === cur || t.sessions?.includes(cur)) : undefined), [cur, tasks]);
   const open = openTask?.id ?? (cur && cur === log?.main ? "sec" : null);
-  // What the task list has in each group, for the branches' numbers and their "+N" (and, with 设置 sortingRoom.idle
-  // "draw", the idle ones drawn too)
+  // What the task list has in each group, for the branches' numbers and their "+N"
   const groups = useListGroups(tasks);
   const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), review: groups.review.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
   // The tasks in the picture, each on its status's branch, by one rule whatever the status: the ones something goes on
@@ -232,10 +229,8 @@ export default function FlowPart() {
       else out.set(m.target, { id: m.target, title: "", status: "done", color: PRESETS[9].hex });
     }
     if (openTask && !out.has(openTask.id)) add(openTask);
-    // The rest of the list's tasks, in its order (a branch puts them after the busy ones), when they are drawn too
-    if (room.idle === "draw") for (const t of [...groups.todo, ...groups.running, ...groups.review, ...groups.done]) if (!out.has(t.id)) add(t);
     return [...out.values()];
-  }, [live, tasks, msgs, now, openTask, windowMs, room.idle, groups]);
+  }, [live, tasks, msgs, now, openTask, windowMs]);
   const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
@@ -283,9 +278,9 @@ export default function FlowPart() {
       const i = at ? tl.findIndex((m) => m.id === at) : -1;
       if (i >= 0 && i + 1 < tl.length) setAt(tl[i + 1].id);
       else (setAt(null), setPlaying(false));
-    }, STEP[room.replay]);
+    }, STEP_MS);
     return () => clearTimeout(t);
-  }, [playing, at, room.replay]);
+  }, [playing, at]);
   const step = (i: number | null) => {
     setPlaying(false);
     setAt(i === null ? null : (timeline[i]?.id ?? null));
@@ -353,7 +348,7 @@ export default function FlowPart() {
     }
     if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到她这里，由她判断派给谁", "Messages no task follows come to her first; she decides who takes them") });
     if (h?.kind === "more") return setTip({ ...at, text: L("还有 {n} 个", "{n} more", { n: h.ids.length }), sub: h.ids.join(" ") });
-    if (h?.kind === "help") return setTip({ ...at, text: L("怎么看这张图", "How to read this"), lines: helpLines(room) });
+    if (h?.kind === "help") return setTip({ ...at, text: L("怎么看这张图", "How to read this"), lines: helpLines(room.hours) });
     if (h?.kind === "settings") return setTip(menu ? null : { ...at, text: L("这张图的设置", "Settings for this picture") });
     setTip(null);
   };
@@ -377,8 +372,6 @@ export default function FlowPart() {
           now={replay ? timeline[k].at : now}
           windowMs={windowMs}
           rows={room.rows}
-          legend={room.legend}
-          step={STEP[room.replay]}
           settingsOpen={!!menu}
           focus={white?.id ?? null}
           replaying={replay}
