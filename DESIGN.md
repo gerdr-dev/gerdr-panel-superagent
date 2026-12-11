@@ -1164,6 +1164,28 @@ worker 在看板上怎么做（每次停下要汇报、自己开的会话来问�
 - **被否掉的做法：每多一种个人文件就加一条忽略规则。** 用户的话：这是打补丁，以后东西多了管不过来。
 - 你改过某个流程文件之后，面板更新了这个文件的默认内容，你不会自动拿到；以后要像 dsh 那样标出「默认内容已更新」。
 
+## The sorting room: a pixel picture of the secretary, the workers and where messages go (2026-12-11, t828)
+
+A part (ui.json `/part/flow`, `pages/part/flow.tsx`), not part of the panel's own screen: the person adds it where they
+want it with ⌥ edit mode, which writes it into their `screen.tsx`. Above, the picture (`flow/scene.ts`); below, what
+waits on the person, settled in place: a worker's question picked or typed (`tasks.complete` / `tasks.answerQuestion`),
+a step marked done, a draft in their name edited and sent or not (`outbox.send` / `outbox.skip`).
+
+- **A sorting station, not an office**: the person picked it because belts and pipes carry things, which is what the
+  picture is about. A message no task follows drops into the secretary's sorter and leaves towards the task the log
+  says it went to (`superagent.log`: delivered / attached / accepted); one a task follows (`via` thread) takes the green
+  pipe past her. A draft rides down from its task to the OUT tray. Only what happens while it is open moves: the log
+  as it was when the part opened is history, not replayed.
+- **Keeps one height**: "要保持克制，高度不能太高". 300 × 240 sprite pixels whatever the task count; cells go from a
+  robot at a desk with its title (≤ 4) to a robot and its number (≤ 12) to a head (≤ 59), then the least pressing
+  (等别人, 待验收, 空着) fold into "+N". The whole picture scales by whole device pixels to the column's width.
+- **Calm**: the belts only run while a letter is on them; with nothing in flight it draws 6 frames a second.
+- **The pixels are code** (the person: "需要是代码画的"): `flow/sprites.ts` is one palette and each sprite as rows of
+  palette letters, drawn with fillRect. They were made by an image model (nano banana) as sprite sheets on magenta,
+  in the style of the first concept, and turned into those rows by `tools/sprites/cut.py` (each block's most common
+  colour, so edges stay hard). The model draws better pixel art than hand-placed rectangles did; code keeps it
+  editable and lets the scene draw it in the theme's colours around it (`--ok`, `--warn`, `--brand`, `--border`…).
+
 ## 文件
 
 | 文件 | 内容 |
