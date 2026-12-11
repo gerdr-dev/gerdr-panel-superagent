@@ -9,7 +9,7 @@ import { run } from "../../lib/gerdr";
 import { L } from "../../lib/i18n";
 import { PRESETS } from "../../lib/repoColor";
 import { openAsks, useTasks, type Ask, type Task } from "../../lib/tasks";
-import { showInCode } from "../../lib/view";
+import { showInCode, useCodeSession } from "../../lib/view";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
 // A part (ui.json "parts"): the sorting room. Above, a tree from the sources through the secretary to the tasks by
@@ -95,11 +95,11 @@ function wordOf(t: Task | undefined) {
 
 export default function FlowPart() {
   const { tasks } = useTasks();
-  const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; project?: string; busy: boolean } | null>(null);
+  const [log, setLog] = useState<{ items: LogItem[]; sec: SecOpen[]; project?: string; busy: boolean; main?: string } | null>(null);
   useRefresh(
     () =>
-      run<{ items: LogItem[]; main?: { status: string } | null; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { limit: 60 }).then(
-        (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], project: r.asks?.project, busy: r.main?.status === "running" }),
+      run<{ items: LogItem[]; main?: { id?: string; status: string } | null; asks?: { open: SecOpen[]; project?: string } }>("superagent.log", { limit: 60 }).then(
+        (r) => setLog({ items: r.items, sec: r.asks?.open ?? [], project: r.asks?.project, busy: r.main?.status === "running", main: r.main?.id }),
         () => {},
       ),
     [usePanelChange("user/data/superagent.json")],
@@ -160,10 +160,16 @@ export default function FlowPart() {
         }),
     [log],
   );
+  // The conversation open beside the picture (Code's focused pane, as the task list marks its current row): its task,
+  // or the secretary's own
+  const cur = useCodeSession();
+  const openTask = useMemo(() => (cur ? (tasks ?? []).find((t) => t.session === cur || t.sessions?.includes(cur)) : undefined), [cur, tasks]);
+  const open = openTask?.id ?? (cur && cur === log?.main ? "sec" : null);
   // The tasks in the picture, each on its status's branch: the ones doing something or needing the person, the ones to
-  // review, and every task a message went to lately, whatever it is now, so each message she handed out has a line to
-  // its end (a count under her that the lines didn't add up to was the first thing the person saw). Idle ones nothing
-  // went to lately aren't drawn: the person found them noise (2026-12-11), and they were most of the picture
+  // review, every task a message went to lately, whatever it is now, so each message she handed out has a line to its
+  // end (a count under her that the lines didn't add up to was the first thing the person saw), and the one open beside
+  // it, so the picture always says where that one stands (the person, 2026-12-11: "当前激活的…给一个状态显式"). Idle ones
+  // nothing went to lately aren't drawn: the person found them noise (2026-12-11), and they were most of the picture
   const workers = useMemo(() => {
     const out = new Map<string, Worker>();
     const add = (t: Task) =>
@@ -177,8 +183,9 @@ export default function FlowPart() {
       if (t) add(t);
       else out.set(m.target, { id: m.target, title: "", status: "done", color: PRESETS[9].hex });
     }
+    if (openTask && !out.has(openTask.id)) add(openTask);
     return [...out.values()];
-  }, [live, tasks, msgs, now]);
+  }, [live, tasks, msgs, now, openTask]);
   const box = useRef<HTMLDivElement>(null);
 
   // ---- choosing what the list below shows ----
@@ -309,6 +316,7 @@ export default function FlowPart() {
           focus={white?.id ?? null}
           replaying={replay}
           selected={only}
+          open={open}
           onPoint={onPoint}
           onPick={onPick}
           onOpen={onOpen}

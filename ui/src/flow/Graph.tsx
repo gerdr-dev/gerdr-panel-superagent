@@ -146,6 +146,9 @@ export default function Graph(props: {
   replaying?: boolean;
   /** The task (or "sec") the list below is narrowed to. */
   selected?: string | null;
+  /** The task whose conversation is open beside the picture (Code's focused pane), or "sec" for hers: drawn on the
+   *  background the task list gives that row (its current row, bg-accent), so both point at the same task. */
+  open?: string | null;
   onPoint?: (h: Hit, e: React.MouseEvent) => void;
   onPick?: (h: Hit, e: React.MouseEvent) => void;
   onOpen?: (h: Hit) => void;
@@ -462,7 +465,7 @@ export default function Graph(props: {
           width={CARD.w}
           height={CARD.h}
           rx={10}
-          fill="var(--card)"
+          fill={props.open === "sec" ? "var(--accent)" : "var(--card)"}
           stroke={selected === "sec" ? PICK : judging ? "var(--warn)" : "var(--border)"}
           strokeWidth={selected === "sec" ? 1.5 : 1.2}
         />
@@ -510,22 +513,25 @@ export default function Graph(props: {
             </text>
           </g>
           {b.list.map((l) => {
+            // the open task folded in here: its fold takes the open row's background
+            const holds = !l.w && l.more.some((w) => w.id === props.open);
             if (!l.w)
               return (
                 <g key="more" data-hit={`more:${b.s}`} className="cursor-default">
-                  <rect {...rectOf(leafBox(l))} fill="var(--background)" stroke="var(--border)" />
-                  <text x={l.x + ROBOT_X + MORE_W / 2} y={l.y + 3.3} textAnchor="middle" fontSize={9.5} fill="var(--muted-foreground)">
+                  <rect {...rectOf(leafBox(l))} fill={holds ? "var(--accent)" : "var(--background)"} stroke="var(--border)" />
+                  <text x={l.x + ROBOT_X + MORE_W / 2} y={l.y + 3.3} textAnchor="middle" fontSize={9.5} fill={holds ? "var(--foreground)" : "var(--muted-foreground)"}>
                     +{l.more.length}
                   </text>
                 </g>
               );
             const w = l.w;
             const picked = selected === w.id;
+            const open = props.open === w.id;
             if (bare(l))
               return (
                 <g key={w.id} data-hit={`task:${w.id}`} className="cursor-pointer">
-                  <rect {...rectOf(leafBox(l))} fill="var(--background)" stroke={picked ? PICK : "var(--border)"} strokeDasharray={picked ? undefined : "2.5 2"} />
-                  <text x={l.x + ROBOT_X + 6} y={l.y + 3.3} fontSize={9.5} fill={picked ? "var(--foreground)" : "var(--muted-foreground)"}>
+                  <rect {...rectOf(leafBox(l))} fill={open ? "var(--accent)" : "var(--background)"} stroke={picked ? PICK : "var(--border)"} strokeDasharray={picked ? undefined : "2.5 2"} />
+                  <text x={l.x + ROBOT_X + 6} y={l.y + 3.3} fontSize={9.5} fill={picked || open ? "var(--foreground)" : "var(--muted-foreground)"}>
                     {w.id}
                   </text>
                 </g>
@@ -539,11 +545,11 @@ export default function Graph(props: {
             const tw = textW(w.id, 9.5);
             return (
               <g key={w.id} data-hit={`task:${w.id}`} className="cursor-pointer">
-                <rect {...rectOf(leafBox(l))} fill="transparent" stroke={picked ? PICK : "none"} />
+                <rect {...rectOf(leafBox(l))} fill={open ? "var(--accent)" : "transparent"} stroke={picked ? PICK : "none"} />
                 <image href={sprite(robotRows(eyes), robotPal(w.color, eyes))} x={l.x + ROBOT_X} y={l.y - RH / 2} width={RW} height={RH} opacity={rest ? 0.5 : 1} style={{ imageRendering: "pixelated" }} />
                 {!!w.drafts && <rect x={l.x + ROBOT_X + 12} y={l.y - 10} width={5} height={4} rx={0.8} fill="var(--bad)" />}
                 {w.doing === "you" && <rect x={tx - 2.5} y={l.y - 6.5} width={tw + 5} height={13} rx={3} fill="var(--warn)" />}
-                <text x={tx} y={l.y + 3.5} fontSize={9.5} fontWeight={w.doing === "you" ? 600 : 400} fill={w.doing === "you" ? "var(--background)" : picked ? "var(--foreground)" : "var(--muted-foreground)"} fillOpacity={rest && !picked ? 0.7 : 1}>
+                <text x={tx} y={l.y + 3.5} fontSize={9.5} fontWeight={w.doing === "you" ? 600 : 400} fill={w.doing === "you" ? "var(--background)" : picked || open ? "var(--foreground)" : "var(--muted-foreground)"} fillOpacity={rest && !picked && !open ? 0.7 : 1}>
                   {w.id}
                 </text>
                 {w.doing === "run" && (
