@@ -31,6 +31,18 @@ const DECIDED_TO_TASK = new Set(["delivered", "attached", "accepted"]);
 const DECIDED_NOWHERE = new Set(["ignored", "stopped", "handedOff"]);
 
 /** Where a message went, as far as the log knows: a task, nowhere, or not decided yet (undefined). */
+/** A source's platform: a bot's and the person's own (slack, slack-me) are one way in. */
+const PLATFORMS: { re: RegExp; key: string; label: string; color: string }[] = [
+  { re: /^slack/i, key: "slack", label: "Slack", color: "#e01e5a" },
+  { re: /^(feishu|lark)/i, key: "feishu", label: L("飞书", "Feishu"), color: "#3370ff" },
+  { re: /mail/i, key: "mail", label: L("邮件", "Mail"), color: "#8b97ae" },
+  { re: /^(meegle|meego)/i, key: "meegle", label: "Meegle", color: "#d4a017" },
+];
+function platformOf(source: string) {
+  const name = source.split("/")[0];
+  return PLATFORMS.find((p) => p.re.test(name)) ?? { key: name, label: name, color: "#8b8d98" };
+}
+
 function targetOf(x: LogItem): string | null | undefined {
   if (DECIDED_TO_TASK.has(x.state)) return x.tasks?.[0] ?? null;
   if (DECIDED_NOWHERE.has(x.state)) return null;
@@ -74,6 +86,28 @@ export default function FlowPart() {
     { fallback: 120_000, poll: 10_000 },
   );
 
+  // The ways in: sources turned on (设置 → 触发器), and any a message came from lately (some reach the panel by
+  // other routes than its own triggers, slack-me among them)
+  const [subs, setSubs] = useState<{ on: string; title?: string; enabled: boolean }[]>([]);
+  useEffect(() => {
+    run<{ on: string; title?: string; enabled: boolean }[]>("inbox.sources").then(setSubs, () => {});
+  }, []);
+  const inlets = useMemo(() => {
+    const seen = new Map<string, { key: string; label: string; color: string; ons: string[] }>();
+    for (const on of [...subs.filter((x) => x.enabled).map((x) => x.on), ...(log?.items ?? []).map((x) => x.event.source)]) {
+      const p = platformOf(on);
+      const e = seen.get(p.key) ?? { key: p.key, label: p.label, color: p.color, ons: [] };
+      if (!e.ons.includes(on)) e.ons.push(on);
+      seen.set(p.key, e);
+    }
+    return [...seen.values()];
+  }, [subs, log]);
+  const inletsNow = useRef(inlets);
+  inletsNow.current = inlets;
+  useEffect(() => {
+    scene.current?.setSources(inlets);
+  }, [inlets]);
+
   // The board the cards answer to (its project key, as the chat's cards carry it): what the panel's functions say
   const board = log?.project ?? "";
   const live = useMemo(() => (tasks ?? []).filter((t) => !t.in && (t.status === "running" || t.status === "review")), [tasks]);
@@ -89,6 +123,7 @@ export default function FlowPart() {
   useEffect(() => {
     const s = new Scene(canvas.current!);
     scene.current = s;
+    s.setSources(inletsNow.current); // known before the scene was: the effect above ran with none
     const ro = new ResizeObserver(([e]) => s.scale(e.contentRect.width));
     ro.observe(box.current!);
     return () => {
@@ -125,7 +160,7 @@ export default function FlowPart() {
         const who = x.event.who || x.event.actor || "";
         const label = `${who ? who + L("：", ": ") : ""}${(x.event.text || x.event.title || "").slice(0, 60)}`;
         const direct = !!x.via?.some((v) => v.why === "thread");
-        scene.current?.arrive(x.id, label, direct, direct ? x.via!.find((v) => v.why === "thread")!.task : target);
+        scene.current?.arrive(x.id, platformOf(x.event.source).key, label, direct, direct ? x.via!.find((v) => v.why === "thread")!.task : target);
       } else if (seen.current.get(x.id) === undefined && target !== undefined) scene.current?.decide(x.id, target);
       seen.current.set(x.id, target);
     }
@@ -180,8 +215,10 @@ export default function FlowPart() {
     }
     if (h?.kind === "env") return setTip({ ...at, text: h.label });
     if (h?.kind === "in") {
-      const srcs = [...new Set((log?.items ?? []).map((x) => x.event.source))];
-      return setTip({ ...at, text: L("外面来的消息从这里进来", "Messages from outside come in here"), sub: srcs.length ? L("最近来自：{s}", "Lately from: {s}", { s: srcs.join(L("、", ", ")) }) : L("还没有消息进来", "No messages yet") });
+      const e = inlets.find((x) => x.key === h.key);
+      const titles = (e?.ons ?? []).map((on) => subs.find((x) => x.on === on)?.title || on);
+      const n = (log?.items ?? []).filter((x) => platformOf(x.event.source).key === h.key).length;
+      return setTip({ ...at, text: titles.join(L("、", ", ")), sub: n ? L("最近 {n} 条消息从这里进来", "{n} recent messages came in here", { n }) : L("最近没有消息", "Nothing lately") });
     }
     if (h?.kind === "sec") return setTip({ ...at, text: L("秘书", "Secretary"), sub: L("没有任务跟着的消息先到这里，由它判断派给谁", "Messages no task follows come here first; it decides who takes them") });
     if (h?.kind === "out") return setTip({ ...at, text: L("待发送 {n}", "To send: {n}", { n: drafts.length }), sub: L("worker 以你的名义写的消息，等你过目", "Messages workers wrote in your name, for you to look over") });

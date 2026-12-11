@@ -12,7 +12,7 @@ import { PALETTE, SPRITES, type Sprite } from "./sprites";
 
 export type CellState = "you" | "run" | "wait" | "idle" | "done";
 export type Cell = { id: string; title: string; state: CellState; color: string };
-export type Hit = { kind: "task"; id: string } | { kind: "in" } | { kind: "sec" } | { kind: "out" } | { kind: "more" } | { kind: "env"; label: string } | null;
+export type Hit = { kind: "task"; id: string } | { kind: "in"; key: string } | { kind: "sec" } | { kind: "out" } | { kind: "more" } | { kind: "env"; label: string } | null;
 
 const W = 300;
 const H = 240; // at most: the picture ends below the last row of cells (this.h)
@@ -75,6 +75,7 @@ export class Scene {
   private envs: Env[] = [];
   private held = new Map<string, Held>(); // letters in the sorter, by log item
   private secAsks = 0;
+  private inlets: { key: string; label: string; color: string; x: number; w: number }[] = [];
   private drafts = 0;
   private outFlash = 0;
   private selected: string | null = null;
@@ -123,6 +124,20 @@ export class Scene {
     this.layout();
   }
 
+  /** The sources messages come in from, left to right along the belt's start; each sign as wide as its name. */
+  setSources(list: { key: string; label: string; color: string }[]) {
+    const g = this.g;
+    g.font = "10px -apple-system, system-ui, 'PingFang SC', sans-serif";
+    let x = 2;
+    this.inlets = [];
+    for (const s of list) {
+      const w = Math.ceil(g.measureText(s.label).width) + 10;
+      if (x + w > 280) break;
+      this.inlets.push({ ...s, x, w });
+      x += w + 3;
+    }
+  }
+
   setSecretary(asks: number) {
     this.secAsks = asks;
   }
@@ -139,8 +154,10 @@ export class Scene {
    * A message came in. `direct`: a task follows its conversation, so it takes the pipe to `target`. Otherwise it drops
    * into the sorter and stays there until decide() says where it went (or `target` already does).
    */
-  arrive(item: string, label: string, direct: boolean, target?: string | null) {
-    const start: [number, number][] = [[12, 4], [12, 21]]; // out of the mailbox onto the belt
+  arrive(item: string, source: string, label: string, direct: boolean, target?: string | null) {
+    const inlet = this.inlets.find((s) => s.key === source) ?? this.inlets[0];
+    const sx = inlet ? inlet.x + (inlet.w >> 1) : 12;
+    const start: [number, number][] = [[sx, 8], [sx, 21]]; // out of its source's sign onto the belt
     if (direct && target) {
       this.env(label, [...start, [292, 21], [292, 84], [SPX, 84]], (e) => this.deliver(e, target), true);
       return;
@@ -184,7 +201,7 @@ export class Scene {
     const y = cy * s;
     for (const e of this.envs) if (e.label && Math.abs(e.x - x) < 8 && Math.abs(e.y - y) < 6) return { kind: "env", label: e.label };
     for (const [id, p] of this.pos) if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return id === "+" ? { kind: "more" } : { kind: "task", id };
-    if (x < 26 && y < 15) return { kind: "in" };
+    for (const s of this.inlets) if (x >= s.x && x < s.x + s.w && y < 14) return { kind: "in", key: s.key };
     if (x > 60 && x < 116 && y > 34 && y < 80) return { kind: "sec" };
     if (x > SPX - 20 && x < SPX + 34 && y > this.h - 30) return { kind: "out" };
     return null;
@@ -445,16 +462,18 @@ export class Scene {
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, W, this.h);
-    // Where messages come in: one mailbox, a letter in its slot. Not an icon per source (Slack, Meegle, mail): drawn
-    // that small nobody could tell them apart (2026-12-11), and the sources are whatever the person subscribed to;
-    // hovering it names the ones that came in lately (pages/part/flow.tsx)
-    g.drawImage(img("envelope"), 6, -2);
-    this.px(4, 2, 16, 12, "#56627a");
-    this.px(4, 2, 16, 1, "#8b97ae");
-    this.px(4, 13, 16, 1, "#3a4356");
-    this.px(6, 5, 12, 2, "#1b2030");
-    this.px(21, 3, 1, 11, "#8b97ae");
-    this.px(22, 3, 3, 3, col.bad);
+    // Where messages come in: a sign per source the person actually has (setSources), its colour and its name in
+    // words. Tiny icons for Slack / Meegle / mail couldn't be told apart, and one mailbox for all hid where things come
+    // from (the person, 2026-12-11: 所有实际的入口)
+    g.font = "10px -apple-system, system-ui, 'PingFang SC', sans-serif";
+    g.textBaseline = "middle";
+    for (const s of this.inlets) {
+      this.px(s.x, 1, s.w, 12, col.card);
+      this.frame(s.x, 1, s.w, 12, col.edge);
+      this.px(s.x + 1, 2, 3, 10, s.color);
+      g.fillStyle = col.fg;
+      g.fillText(s.label, s.x + 6, 7.5);
+    }
     // the belt in, and the following pipe round the secretary
     this.tileH("beltH", 0, 286, 15);
     this.elbow(284, 16, 0);
