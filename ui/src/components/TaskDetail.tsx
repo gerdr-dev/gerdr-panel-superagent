@@ -5,7 +5,7 @@
 import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleDotDashed, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Pencil, Send, Undo2, X } from "lucide-react";
 import { EditableTitle } from "../components/EditableTitle";
 import clsx from "clsx";
-import { type KeyboardEvent as ReactKeyEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import { type Attachment } from "../components/Attachments";
@@ -1254,6 +1254,12 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     return () => ro.disconnect();
   }, [t.prompt, open, sent, edit === null]);
   const box = useRef<HTMLTextAreaElement>(null);
+  // Focused once, as the page opens: a ref made anew each render refocused it on every render, taking the caret from
+  // the bubble being edited and the reply box (each keystroke there renders)
+  const composerRef = useCallback((el: HTMLTextAreaElement | null) => {
+    box.current = el;
+    focusOnOpen(el);
+  }, []);
   const grow = (el: HTMLTextAreaElement | null, share: number) => {
     if (!el) return;
     el.style.height = "auto";
@@ -1263,6 +1269,13 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   };
   useLayoutEffect(() => grow(box.current, 0.3), [text]);
   const editBox = useRef<HTMLTextAreaElement>(null);
+  // Focused as editing starts, the caret at the end
+  const editRef = useCallback((el: HTMLTextAreaElement | null) => {
+    editBox.current = el;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
   useLayoutEffect(() => grow(editBox.current, 0.6), [edit]);
   const remarkDirty = editable && text.trim() !== (t.remark ?? "").trim();
   const briefDirty = canEdit && edit !== null && !!edit.trim() && edit.trim() !== brief.trim();
@@ -1348,13 +1361,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] transition-colors duration-300", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
                 {edit !== null ? (
                   <textarea
-                    ref={(el) => {
-                      editBox.current = el;
-                      if (el && document.activeElement !== el && !el.dataset.focused) {
-                        el.dataset.focused = "1";
-                        el.focus({ preventScroll: true });
-                      }
-                    }}
+                    ref={editRef}
                     value={edit}
                     onChange={(e) => setEdit(e.target.value)}
                     onKeyDown={(e) => {
@@ -1447,10 +1454,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
         <div className="mx-auto w-full max-w-[800px] shrink-0 px-3 pb-3">
           <div className="gerdr-composer rounded-2xl">
             <textarea
-              ref={(el) => {
-                box.current = el;
-                focusOnOpen(el);
-              }}
+              ref={composerRef}
               rows={1}
               value={text}
               disabled={sent !== null}
