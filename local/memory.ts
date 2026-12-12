@@ -2,7 +2,7 @@
 // gets, the 记忆 page's reads and writes, and the text the code puts in a worker's and the router's first message.
 
 import { workflow } from "./_config";
-import { addLine, editMemory, GENERAL, MEMORY, memoryOf, MID, nameOf, pathOf, readMemory, repoStore, stamp } from "./_memory";
+import { addFact, addLine, editMemory, facts, GENERAL, generalText, MEMORY, memoryOf, MID, nameOf, pathOf, readMemory, removeFacts, repoStore, stamp } from "./_memory";
 import { load } from "./_store";
 import { skillFile } from "./_user";
 import { eventCard } from "./_cards";
@@ -16,7 +16,7 @@ export const tools = {
       type: "object",
       properties: {
         text: { type: "string", description: "The fact in one sentence, as the user would say it (billing-service 发布要在发布平台发审批，找张三批). Empty with replaces: forget that line" },
-        repo: { type: "string", description: "Absolute path of the repository it is about, or \"general\" when it holds for all of them. Left out: your task's repository" },
+        repo: { type: "string", description: "Absolute path of the repository it is about, or \"general\" when it holds for all of them (kept in this board's panel memory). Left out: your task's repository" },
         replaces: { type: "string", description: "A few words of the line it corrects (the user changed their mind): that line is replaced rather than a second, contradicting one added" },
       },
       required: ["text"],
@@ -68,10 +68,11 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
   const mine = callerRepo(ctx);
   const repo = (input?.repo ?? "").trim() || (mine ? mine.repo : "");
   if (!repo) throw new Error('说清记在哪个仓库：repo 写仓库的绝对路径，对所有仓库都成立的写 "general"');
-  const name = repo === "general" ? GENERAL : nameOf(repo);
+  if (repo === "general") return rememberGeneral(ctx, text, old, mine);
+  const name = nameOf(repo);
   // A repository's notes are Gerdr's (local/_memory.ts): every session there gets them, not only this panel's workers
-  const mem = memoryOf(ctx, name, repo === "general" ? undefined : repo);
-  const where = repo === "general" ? L("记在所有仓库通用的记忆里", "Kept in the memory for all repositories") : L("记在 {r} 的记忆里", "Kept in {r}'s memory", { r: nameOf(repo) });
+  const mem = memoryOf(ctx, name, repo);
+  const where = L("记在 {r} 的记忆里", "Kept in {r}'s memory", { r: nameOf(repo) });
   const line = text && `${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
   if (!old) {
     if (mem.read().split("\n").some((l) => l.replace(/（[^（）]*）\s*$/, "").replace(/^- /, "").trim() === text)) return { ok: true, note: "已经记着这一条了" };
@@ -92,6 +93,29 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
   const gerdrCard = eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body: text ? where + L("，换掉了「{o}」", ", replacing \"{o}\"", { o: old ?? "" }) : where });
   if (found > 1) return { ok: true, gerdrCard, note: `「${old}」对上了 ${found} 行，都换掉了：去文件里看一眼对不对（${mem.file}）` };
   return { ok: true, file: mem.file, gerdrCard };
+}
+
+/**
+ * What holds for all the board's work goes in Gerdr's panel memory (local/_memory.ts): one fact per file, its index
+ * given by Gerdr to every conversation of the board and their helpers.
+ */
+function rememberGeneral(ctx: Ctx, text: string, old: string, mine: { repo: string; id: string } | "") {
+  const where = L("记在这块板的通用记忆里（面板记忆）", "Kept in this board's general memory (panel memory)");
+  const line = text && `${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
+  const all = facts(ctx);
+  const card = (title: string, body: string) => eventCard(ctx, mine ? mine.id : undefined, "remember", title, { body });
+  if (!old) {
+    if (all.some((f) => f.text.replace(/（[^（）]*）\s*$/, "").trim() === text)) return { ok: true, note: "已经记着这一条了" };
+    addFact(ctx, line);
+    return { ok: true, gerdrCard: card(text, where) };
+  }
+  const hit = all.filter((f) => f.text.includes(old));
+  if (!hit.length) throw new Error(`「${old}」不在通用记忆里：先看看原来那条怎么写的（gerdr panel memory）`);
+  removeFacts(ctx, hit);
+  if (line) addFact(ctx, line);
+  const gerdrCard = card(text || L("删掉：", "Deleted: ") + old, text ? where + L("，换掉了「{o}」", ", replacing \"{o}\"", { o: old }) : where);
+  if (hit.length > 1) return { ok: true, gerdrCard, note: `「${old}」对上了 ${hit.length} 条，都换掉了：去「记忆」页看一眼对不对` };
+  return { ok: true, gerdrCard };
 }
 
 /**
@@ -220,7 +244,8 @@ export function list(input: unknown, ctx: Ctx): Entry[] {
     const st = ctx.fs.stat(pathOf(name));
     return st ? { text: ctx.fs.read(pathOf(name)), etag: st.etag } : { text: "" };
   };
-  out.set(GENERAL, { name: GENERAL, label: L("通用", "General"), ...of(GENERAL) });
+  const all = generalText(ctx);
+  out.set(GENERAL, { name: GENERAL, label: L("通用", "General"), text: all, etag: stamp(all) });
   out.set(MID, { name: MID, label: L("中期", "Mid-term"), ...of(MID) });
   const store = repoStore(ctx);
   // Gerdr's notes: the settings' working directories, then any other repository that has some
@@ -256,6 +281,7 @@ export function save(input: { name: string; repo?: string; text: string; etag?: 
     const n = store.write(input.repo, input.text.trim());
     return { etag: n.text ? stamp(n.text) : undefined };
   }
+  if (input.name === GENERAL) return saveGeneral(input, ctx);
   const p = pathOf(input.name);
   const st = ctx.fs.stat(p);
   if (st && input.etag && st.etag !== input.etag) throw new Error(L("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改", "This memory changed elsewhere (an agent may have just added a line): open it again and redo the change"));
@@ -264,6 +290,20 @@ export function save(input: { name: string; repo?: string; text: string; etag?: 
     return { etag: undefined };
   }
   return ctx.fs.write(p, input.text.replace(/\n*$/, "\n"), st ? { etag: st.etag } : undefined);
+}
+
+/** The 通用 entry edited as "- " lines: a line gone removes its fact, a new or changed one adds one. */
+function saveGeneral(input: { text: string; etag?: string }, ctx: Ctx) {
+  const all = facts(ctx);
+  if (input.etag && stamp(generalText(ctx)) !== input.etag) throw new Error(L("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改", "This memory changed elsewhere (an agent may have just added a line): open it again and redo the change"));
+  const want = input.text
+    .split("\n")
+    .map((l) => l.trim().replace(/^- /, "").trim())
+    .filter(Boolean);
+  removeFacts(ctx, all.filter((f) => !want.includes(f.text)));
+  for (const t of want) if (!all.some((f) => f.text === t)) addFact(ctx, t);
+  const now = generalText(ctx);
+  return { etag: now ? stamp(now) : undefined };
 }
 
 // ---- what the code tells the agents ----
@@ -277,13 +317,12 @@ export function forWorker(ctx: Ctx, repo: string) {
   const name = nameOf(repo);
   // Gerdr puts the repository's own notes into every session there itself ("Repository memory")
   const own = repoStore(ctx) ? "" : readMemory(ctx, name);
-  const all = readMemory(ctx, GENERAL);
-  if (!own && !all) return "";
+  // and the board's general memory, its panel memory ("Panel memory")
+  if (!own) return "";
   return (
     `\nThe user's memory for this board — what earlier tasks learned from them; follow it like their rules, and correct it ` +
     `with the remember tool when they say otherwise (when: their superagent-panel skill, ${skillFile(ctx, "superagent-panel/references/memory.md")}):\n` +
-    (own ? `\n### ${name}\n${own}\n` : "") +
-    (all ? `\n### 所有仓库\n${all}\n` : "")
+    `\n### ${name}\n${own}\n`
   );
 }
 
@@ -292,7 +331,8 @@ export function forWorker(ctx: Ctx, repo: string) {
  * are for its workers; in the brief they would restart the router at every line learned (it's re-sent when it changes).
  */
 export function forRouter(ctx: Ctx) {
-  setLang(ctx);
-  const all = readMemory(ctx, GENERAL);
-  return all ? `## 用户的记忆（所有仓库通用，之前的任务从用户那里学到的）\n${all}` : "";
+  // Gerdr puts the board's general memory (its panel memory) into the secretary's prompt itself; this moves the old
+  // file there before the first brief
+  facts(ctx);
+  return "";
 }

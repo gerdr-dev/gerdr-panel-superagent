@@ -137,3 +137,93 @@ export function memoryOf(ctx: Ctx, name: string, repo?: string) {
     add: (line: string) => (addLine(ctx, name, line), true),
   };
 }
+
+// ---- what holds for all the board's work: Gerdr's panel memory since 2026-12-12 ----
+//
+// The user's rules for every repository (_general) apply to everything this board runs: the secretary, every worker,
+// their helpers. Gerdr now keeps a panel's own memory (user/panel-memory, its docs/dev/MEMORY.md) and puts its index
+// into every conversation the panel starts and their helpers, which the panel's own injection never reached. Kept per
+// install, so two boards in one project don't mix their ways (the user, choosing panel over project memory). The
+// format is Gerdr's: one fact per .md with frontmatter, MEMORY.md the index. The panel writes it; Gerdr injects it.
+
+export const PANEL_MEMORY = `${USER}/panel-memory`;
+const INDEX = `${PANEL_MEMORY}/MEMORY.md`;
+const LINE = /^- \[(.+?)\]\(([^)]+)\)(?:\s+—\s+(.*))?$/;
+
+type Fact = { text: string; file: string; line: string };
+
+/** The panel memory's entries, one per index line, as the text the 记忆 page and remember work with. */
+export function facts(ctx: Ctx): Fact[] {
+  migrateGeneral(ctx);
+  if (!ctx.fs.stat(INDEX)) return [];
+  return ctx.fs
+    .read(INDEX)
+    .split("\n")
+    .flatMap((line) => {
+      const m = LINE.exec(line.trim());
+      return m ? [{ text: m[3] ? `${m[1]} — ${m[3]}` : m[1], file: m[2], line: line.trim() }] : [];
+    });
+}
+
+/** The general memory as "- " lines. */
+export function generalText(ctx: Ctx) {
+  return facts(ctx)
+    .map((f) => `- ${f.text}`)
+    .join("\n");
+}
+
+function editIndex(ctx: Ctx, edit: (text: string) => string) {
+  for (let i = 0; ; i++) {
+    const st = ctx.fs.stat(INDEX);
+    const next = edit(st ? ctx.fs.read(INDEX) : "");
+    try {
+      ctx.fs.write(INDEX, next.replace(/^\n+/, "").replace(/\n*$/, "\n"), st ? { etag: st.etag } : undefined);
+      return;
+    } catch (e: any) {
+      if (i >= 4 || !/etag|changed|modified/i.test(String(e.message))) throw e;
+    }
+  }
+}
+
+/** Adds one fact: its file and its index line. */
+export function addFact(ctx: Ctx, text: string) {
+  const slug = `rule-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+  const one = text.replace(/\s+/g, " ").trim();
+  // Its name is what lists show as the title (设置 → 记忆): the rule's start, not the file's slug
+  const title = one.replace(/（[^（）]*）\s*$/, "").slice(0, 40);
+  ctx.fs.write(`${PANEL_MEMORY}/${slug}.md`, `---\nname: ${title}\ndescription: ${one}\ntype: feedback\n---\n\n${one}\n`);
+  editIndex(ctx, (cur) => `${cur.replace(/\n*$/, "")}\n- [${one}](${slug}.md)`);
+}
+
+/** Removes the facts whose index line is in lines: their files and lines. */
+export function removeFacts(ctx: Ctx, gone: Fact[]) {
+  if (!gone.length) return;
+  const lines = new Set(gone.map((f) => f.line));
+  editIndex(ctx, (cur) =>
+    cur
+      .split("\n")
+      .filter((l) => !lines.has(l.trim()))
+      .join("\n"),
+  );
+  for (const f of gone) {
+    const p = `${PANEL_MEMORY}/${f.file}`;
+    if (!f.file.includes("/") && ctx.fs.stat(p)) ctx.fs.trash(p);
+  }
+}
+
+/** The old user/memory/_general.md, one fact per line, then kept as _general.md.migrated. */
+function migrateGeneral(ctx: Ctx) {
+  const old = pathOf(GENERAL);
+  if (!ctx.fs.stat(old)) return;
+  try {
+    const have = new Set(ctx.fs.stat(INDEX) ? ctx.fs.read(INDEX).split("\n").map((l) => LINE.exec(l.trim())?.[1]) : []);
+    for (const l of ctx.fs.read(old).split("\n")) {
+      const t = l.trim().replace(/^- /, "").trim();
+      // Every line counts, "- " or not: the user wrote some by hand (设置 → 记忆) without one
+      if (t && !l.trim().startsWith("#") && !have.has(t)) addFact(ctx, t);
+    }
+    ctx.fs.move(old, ctx.fs.stat(`${old}.migrated`) ? `${old}.migrated-${Date.now()}` : `${old}.migrated`);
+  } catch (e: any) {
+    ctx.log(`把通用记忆挪进面板记忆失败：${e?.message ?? e}`);
+  }
+}
