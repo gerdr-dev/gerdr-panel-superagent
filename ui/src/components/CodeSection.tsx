@@ -12,6 +12,7 @@ import { AskDialog, NewTaskDialog, TaskDetail } from "./TaskDetail";
 import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
+import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, type CodePaneTag } from "../lib/view";
@@ -143,9 +144,8 @@ const ListContext = createContext<React.ReactNode>(null);
 /**
  * The list, put into Code's frame (layout.tsx gives it to CodeView as `sidebar`). Nothing else: what it shows and
  * everything that goes with it (the tasks, the menus' items, the folders offered) lives in Fusion, which is mounted
- * for as long as the panel is. This is only mounted while Code's list is on screen: on a phone, while the drawer is
- * open. When all of it lived here, a phone with the drawer closed had no 移到… in a pane's ⋯ menu at all (they were
- * registered from here), and every opening of the drawer started from nothing.
+ * for as long as the panel is. Code can keep the phone list mounted off screen or unmount it entirely.
+ * Registering menus from here instead used to lose 移到… whenever the drawer was closed.
  */
 export function CodeSection() {
   return useContext(ListContext);
@@ -850,6 +850,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // 秘书's row: the main conversation's own while its chats are listed under it (each says its own), the group's
   // all while folded
   const headAsks = chatsOpen ? secOpen.filter(mainAsk).length : asks;
+  // Compute the complete order before windowing: keyboard shortcuts, search and the overview include offscreen rows.
+  const currentRow = detail || todoFront || (cur && (taskOf.get(cur) ?? helperTask(cur))?.id) || rows.find((r) => r.current)?.pane;
   const list = (
     <div className="pt-1.5 pb-1" data-fusion-section>
       {/* The secretary is a bot with a main conversation (intakes/secretary.json): its row is Gerdr's BotGroup, as every
@@ -894,13 +896,16 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           </span>
         </FoldTitle>
         {todoOpen &&
-          todo.map((t) =>
-            taskRow(
-              t,
-              <RowButton title={L("派出去：交给 agent 开始做", "Hand out: give it to an agent to start")} onClick={() => move(t, "running")}>
-                <Play className="size-3.5" />
-              </RowButton>,
+          taskWindow(
+            todo.map((t) =>
+              taskRow(
+                t,
+                <RowButton title={L("派出去：交给 agent 开始做", "Hand out: give it to an agent to start")} onClick={() => move(t, "running")}>
+                  <Play className="size-3.5" />
+                </RowButton>,
+              ),
             ),
+            currentRow,
           )}
       </Drop>
 
@@ -950,13 +955,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         </FoldTitle>
         {/* Shown with the group folded too: they are the reason to look (in 按时间 order nothing is shown ahead of the
             rest, so the group folded shows nothing) */}
-        {!byTime && sorted(youTasks, youOwn)}
-        {activeOpen && (
-          <>
-            {sorted(activeTasks, activeOwn, byTime)}
-            {!you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{L("没有进行中的", "Nothing in progress")}</div>}
-          </>
-        )}
+        {taskWindow([
+          ...(!byTime ? sorted(youTasks, youOwn) : []),
+          ...(activeOpen ? sorted(activeTasks, activeOwn, byTime) : []),
+        ], currentRow)}
+        {activeOpen && !you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{L("没有进行中的", "Nothing in progress")}</div>}
       </Drop>
 
       {/* Always listed, empty ones too: each is where a row is dragged to */}
@@ -966,7 +969,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
             {youHint(reviewOpen, review)}
             {busyHint(reviewOpen, review, reviewOwn)}
           </FoldTitle>
-          {reviewOpen && sorted(review, reviewOwn)}
+          {reviewOpen && taskWindow(sorted(review, reviewOwn), currentRow)}
         </Drop>
         <Drop to="done" onMove={onMove}>
           <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={L("已完成 {n}", "Done {n}", { n: done.length + doneOwn.length })}>
@@ -974,7 +977,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
                 go and answer — it lit the folded group for a task nobody needs to look at again */}
             {busyHint(doneOpen, done, doneOwn)}
           </FoldTitle>
-          {doneOpen && sorted(done, doneOwn)}
+          {doneOpen && taskWindow(sorted(done, doneOwn), currentRow)}
         </Drop>
       </>
       {other.length > 0 && (
