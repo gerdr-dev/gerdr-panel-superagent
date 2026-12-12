@@ -779,7 +779,7 @@ export function remarkOf(t: Task) {
 }
 
 export async function start(
-  input: { id: string; prompt?: string; repo?: string; agent?: string; model?: string; effort?: string; mode?: string; reply?: string; /** A conversation its worker carries on (local/import.ts): its chat comes along, and nothing is sent to it now */ continueFrom?: string; /** With continueFrom: a fork the person asked for (local/blank.ts): the same engine copies the agent's session, and the original may still be running */ fork?: boolean; forkText?: boolean; /** With fork: forked from a reply, the fork ends right before this user message (the one after that reply) */ forkBefore?: string; /** Nothing sent: the person types the first message themselves (local/blank.ts) */ quiet?: boolean },
+  input: { id: string; agentPlugins?: string; prompt?: string; repo?: string; agent?: string; model?: string; effort?: string; mode?: string; reply?: string; /** A conversation its worker carries on (local/import.ts): its chat comes along, and nothing is sent to it now */ continueFrom?: string; /** With continueFrom: a fork the person asked for (local/blank.ts): the same engine copies the agent's session, and the original may still be running */ fork?: boolean; forkText?: boolean; /** With fork: forked from a reply, the fork ends right before this user message (the one after that reply) */ forkBefore?: string; /** Nothing sent: the person types the first message themselves (local/blank.ts) */ quiet?: boolean },
   ctx: Ctx,
 ) {
   setLang(ctx);
@@ -820,7 +820,7 @@ export async function start(
     // What it makes that isn't committed goes in the task's folder (Gerdr names it in the worker's prompt and lets its
     // sandbox write there)
     artifactsDir: folder({ id: t.id }, ctx)?.path,
-    tags: { task: t.id },
+    tags: { task: t.id, ...(input.agentPlugins ? { agentPlugins: input.agentPlugins } : {}) },
     ...(input.continueFrom ? { continueFrom: input.continueFrom, ...(input.fork ? { fork: true, forkText: !!input.forkText, ...(input.forkBefore ? { forkBefore: input.forkBefore } : {}) } : {}) } : {}),
     // Followed on the board (its drawer shows the chat), not in Code: no tab of it appears there
     workspace: "none",
