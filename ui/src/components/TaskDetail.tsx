@@ -1207,6 +1207,10 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
 }
 
 
+// The bubble's words, read or edited, at one size: the chat's own message size (Gerdr's --gerdr-font), as the worker's
+// chat will draw them. 16px on an iPhone, both ways: below it WebKit zooms into the box being edited
+const bubbleSize = "text-[length:var(--gerdr-font,14px)] max-md:supports-[-webkit-touch-callout:none]:text-[16px]";
+
 /** Gerdr's showInCodeView with `inPane` (a Gerdr before it ignores the option and opens the conversation as usual). */
 const putInPane = (session: string, pane?: string) =>
   (core as unknown as { showInCodeView?: (s: string, r?: string, o?: { inPane?: string }) => void }).showInCodeView?.(session, undefined, pane ? { inPane: pane } : undefined);
@@ -1368,12 +1372,14 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                       if (e.key === "Escape") return void (e.preventDefault(), setEdit(null));
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return void (e.preventDefault(), void doneEditing());
                     }}
-                    className={`block w-full resize-none bg-transparent ${txt} leading-[1.5] text-foreground outline-none`}
+                    className={`block w-full resize-none bg-transparent ${bubbleSize} leading-[1.5] text-foreground outline-none`}
                   />
                 ) : (
                   <>
                     <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
-                      <Md>{bubbleText}</Md>
+                      <Md chat className={bubbleSize}>
+                        {bubbleText}
+                      </Md>
                     </div>
                     {(cut || open) && (
                       <button className={clsx("mt-1 text-[12px] underline-offset-2 hover:underline", sent !== null ? "text-white/80" : "text-muted-foreground")} onClick={() => setOpen(!open)}>
