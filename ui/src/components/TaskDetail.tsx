@@ -406,9 +406,11 @@ function outside(t: Task) {
   return (t.waits ?? []).filter((w) => w.kind === "reply" || w.kind === "check" || w.kind === "time");
 }
 
+const assigningText = () => L("Superagent 正在派发任务", "Superagent is assigning the task");
+
 function liveText(t: Task) {
   const l = t.live;
-  if (!l) return t.status === "todo" ? (t.routing ? L("Superagent 在派", "Superagent is assigning") : L("还没派出去", "Not assigned yet")) : t.session ? `${L("会话已关闭", "Conversation closed")} · ${ago(t.updatedAt)}` : "";
+  if (!l) return t.status === "todo" ? (t.routing ? assigningText() : L("还没派出去", "Not assigned yet")) : t.session ? `${L("会话已关闭", "Conversation closed")} · ${ago(t.updatedAt)}` : "";
   if (l.status === "running") return `${L("在跑", "Running")} · ${since(l.turnStartedAt)}`;
   if (l.status === "waiting") return `${L("等审批 / 回答", "Awaiting approval / answer")} · ${since(l.waitingSince)}`;
   if (l.status === "error") return L("出错：{e}", "Error: {e}", { e: l.error ?? "" });
@@ -1343,11 +1345,18 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     }
   };
   const bubbleText = sent ?? brief;
+  // tasks.start routes a missing repo through Superagent. Show that even before routing reaches the list,
+  // otherwise the first frame incorrectly announces a worker. Keep one status until the chat takes over.
+  const progress = t.status !== "todo" ? null
+    : t.reroute ? L("秘书在按你的意见重排：", "The secretary is reassigning per your feedback: ") + t.reroute.feedback
+    : t.routing || (sent !== null && !t.repo?.trim()) ? assigningText()
+    : sent !== null ? L("正在启动 worker", "Starting the worker")
+    : null;
   const header = (toggle: React.ReactNode) => (
     // One line over the chat's column, so the bubble sits where the worker's chat will draw its first message
     <div className="flex items-center gap-2 px-3 py-1.5">
       <div className="min-w-0 flex-1">
-        <Meta compact t={t} byId={byId} extra={<span>· {liveText(t)}</span>} />
+        <Meta compact t={t} byId={byId} extra={progress ? null : <span>· {liveText(t)}</span>} />
       </div>
       {toggle}
       <TaskMenu t={t} act={act} />
@@ -1410,10 +1419,17 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               )}
             </div>
           )}
-          {sent !== null && (
-            <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" />
-              {L("worker 在起…", "Starting the worker…")}
+          {progress && (
+            <p role="status" className="flex h-5 items-center gap-2 text-[13px] text-brand">
+              <core.PixelLoader />
+              <span className="min-w-0 flex-1 truncate" title={t.reroute?.feedback}>
+                {progress}
+              </span>
+              {t.reroute?.router && (
+                <button className="shrink-0 hover:underline" onClick={() => openChat(t.reroute!.router!)}>
+                  {L("看它的对话", "See its conversation")}
+                </button>
+              )}
             </p>
           )}
           {t.summary && <Md>{t.summary}</Md>}
@@ -1436,19 +1452,6 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               />
             </label>
           )}
-          {(t.routing || (t.reroute && t.status === "todo")) && (
-            <p className="flex items-center gap-1.5 text-[12px] text-brand">
-              <Loader2 className="size-3.5 shrink-0 animate-spin" />
-              <span className="min-w-0 flex-1 truncate" title={t.reroute?.feedback}>
-                {t.reroute ? L("秘书在按你的意见重排：", "The secretary is reassigning per your feedback: ") + t.reroute.feedback : L("Superagent 在派", "Superagent is assigning")}
-              </span>
-              {t.reroute?.router && (
-                <button className="shrink-0 hover:underline" onClick={() => openChat(t.reroute!.router!)}>
-                  {L("看它的对话", "See its conversation")}
-                </button>
-              )}
-            </p>
-          )}
           {err && (
             <p role="alert" className="text-[12px] text-bad">
               {err}
@@ -1456,14 +1459,13 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
           )}
         </div>
       </div>
-      {foot && !t.reroute && (
+      {foot && !progress && (
         <div className="mx-auto w-full max-w-[800px] shrink-0 px-3 pb-3">
           <div className="gerdr-composer rounded-2xl">
             <textarea
               ref={composerRef}
               rows={1}
               value={text}
-              disabled={sent !== null}
               onChange={(e) => setText(e.target.value)}
               onBlur={() => void save()}
               onKeyDown={(e) => {
@@ -1503,7 +1505,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                 onClick={() => void start()}
                 className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity disabled:opacity-25"
               >
-                {busy === "start" || sent !== null ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-4" />}
+                <ArrowUp className="size-4" />
               </button>
             </div>
           </div>
