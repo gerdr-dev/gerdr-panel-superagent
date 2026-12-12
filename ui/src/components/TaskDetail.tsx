@@ -1343,7 +1343,9 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
         <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
           {bubbleText && (
             <div className={clsx("flex flex-col items-end gap-1 transition-opacity duration-500", sent !== null && "opacity-60")}>
-              <div className={clsx("min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
+              {/* Grey while it hasn't gone out, told apart from the person's sent messages (the person, 2026-12-12); the
+                  chat's own colour once sent, as the worker's conversation will draw it */}
+              <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] transition-colors duration-300", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
                 {edit !== null ? (
                   <textarea
                     ref={(el) => {
@@ -1359,7 +1361,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                       if (e.key === "Escape") return void (e.preventDefault(), setEdit(null));
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return void (e.preventDefault(), void doneEditing());
                     }}
-                    className={`block w-full resize-none bg-transparent ${txt} leading-[1.5] text-white outline-none placeholder:text-white/60`}
+                    className={`block w-full resize-none bg-transparent ${txt} leading-[1.5] text-foreground outline-none`}
                   />
                 ) : (
                   <>
@@ -1367,7 +1369,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                       <Md>{bubbleText}</Md>
                     </div>
                     {(cut || open) && (
-                      <button className="mt-1 text-[12px] text-white/80 underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
+                      <button className={clsx("mt-1 text-[12px] underline-offset-2 hover:underline", sent !== null ? "text-white/80" : "text-muted-foreground")} onClick={() => setOpen(!open)}>
                         {open ? L("收起", "Show less") : L("展开全部", "Show all")}
                       </button>
                     )}
