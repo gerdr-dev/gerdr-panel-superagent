@@ -147,6 +147,15 @@ export function memoryOf(ctx: Ctx, name: string, repo?: string) {
 // format is Gerdr's: one fact per .md with frontmatter, MEMORY.md the index. The panel writes it; Gerdr injects it.
 
 export const PANEL_MEMORY = `${USER}/panel-memory`;
+
+/**
+ * Whether this Gerdr keeps the panel memory and puts it into the board's conversations (ctx.panelMemory). On an older
+ * one the general memory stays user/memory/_general.md and the panel injects it as before: moving it there would
+ * leave every agent without the rules (nothing lost, but nothing delivered) until Gerdr is updated.
+ */
+export function hasPanelMemory(ctx: Ctx) {
+  return !!(ctx as any).panelMemory?.dir;
+}
 const INDEX = `${PANEL_MEMORY}/MEMORY.md`;
 const LINE = /^- \[(.+?)\]\(([^)]+)\)(?:\s+—\s+(.*))?$/;
 
@@ -154,6 +163,7 @@ type Fact = { text: string; file: string; line: string };
 
 /** The panel memory's entries, one per index line, as the text the 记忆 page and remember work with. */
 export function facts(ctx: Ctx): Fact[] {
+  if (!hasPanelMemory(ctx)) return [];
   migrateGeneral(ctx);
   if (!ctx.fs.stat(INDEX)) return [];
   return ctx.fs

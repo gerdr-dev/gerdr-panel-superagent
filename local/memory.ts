@@ -2,7 +2,7 @@
 // gets, the 记忆 page's reads and writes, and the text the code puts in a worker's and the router's first message.
 
 import { workflow } from "./_config";
-import { addFact, addLine, editMemory, facts, GENERAL, generalText, MEMORY, memoryOf, MID, nameOf, pathOf, readMemory, removeFacts, repoStore, stamp } from "./_memory";
+import { addFact, addLine, editMemory, facts, GENERAL, generalText, hasPanelMemory, MEMORY, memoryOf, MID, nameOf, pathOf, readMemory, removeFacts, repoStore, stamp } from "./_memory";
 import { load } from "./_store";
 import { skillFile } from "./_user";
 import { eventCard } from "./_cards";
@@ -68,11 +68,12 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
   const mine = callerRepo(ctx);
   const repo = (input?.repo ?? "").trim() || (mine ? mine.repo : "");
   if (!repo) throw new Error('说清记在哪个仓库：repo 写仓库的绝对路径，对所有仓库都成立的写 "general"');
-  if (repo === "general") return rememberGeneral(ctx, text, old, mine);
-  const name = nameOf(repo);
+  const general = repo === "general";
+  if (general && hasPanelMemory(ctx)) return rememberGeneral(ctx, text, old, mine);
+  const name = general ? GENERAL : nameOf(repo);
   // A repository's notes are Gerdr's (local/_memory.ts): every session there gets them, not only this panel's workers
-  const mem = memoryOf(ctx, name, repo);
-  const where = L("记在 {r} 的记忆里", "Kept in {r}'s memory", { r: nameOf(repo) });
+  const mem = memoryOf(ctx, name, general ? undefined : repo);
+  const where = general ? L("记在所有仓库通用的记忆里", "Kept in the memory for all repositories") : L("记在 {r} 的记忆里", "Kept in {r}'s memory", { r: nameOf(repo) });
   const line = text && `${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
   if (!old) {
     if (mem.read().split("\n").some((l) => l.replace(/（[^（）]*）\s*$/, "").replace(/^- /, "").trim() === text)) return { ok: true, note: "已经记着这一条了" };
@@ -244,8 +245,10 @@ export function list(input: unknown, ctx: Ctx): Entry[] {
     const st = ctx.fs.stat(pathOf(name));
     return st ? { text: ctx.fs.read(pathOf(name)), etag: st.etag } : { text: "" };
   };
-  const all = generalText(ctx);
-  out.set(GENERAL, { name: GENERAL, label: L("通用", "General"), text: all, etag: stamp(all) });
+  if (hasPanelMemory(ctx)) {
+    const all = generalText(ctx);
+    out.set(GENERAL, { name: GENERAL, label: L("通用", "General"), text: all, etag: stamp(all) });
+  } else out.set(GENERAL, { name: GENERAL, label: L("通用", "General"), ...of(GENERAL) });
   out.set(MID, { name: MID, label: L("中期", "Mid-term"), ...of(MID) });
   const store = repoStore(ctx);
   // Gerdr's notes: the settings' working directories, then any other repository that has some
@@ -281,7 +284,7 @@ export function save(input: { name: string; repo?: string; text: string; etag?: 
     const n = store.write(input.repo, input.text.trim());
     return { etag: n.text ? stamp(n.text) : undefined };
   }
-  if (input.name === GENERAL) return saveGeneral(input, ctx);
+  if (input.name === GENERAL && hasPanelMemory(ctx)) return saveGeneral(input, ctx);
   const p = pathOf(input.name);
   const st = ctx.fs.stat(p);
   if (st && input.etag && st.etag !== input.etag) throw new Error(L("这份记忆在别处被改过了（可能是 agent 刚记了一条）：重新打开再改", "This memory changed elsewhere (an agent may have just added a line): open it again and redo the change"));
@@ -317,12 +320,14 @@ export function forWorker(ctx: Ctx, repo: string) {
   const name = nameOf(repo);
   // Gerdr puts the repository's own notes into every session there itself ("Repository memory")
   const own = repoStore(ctx) ? "" : readMemory(ctx, name);
-  // and the board's general memory, its panel memory ("Panel memory")
-  if (!own) return "";
+  // and the board's general memory, its panel memory ("Panel memory"); on an older Gerdr, the panel's file
+  const all = hasPanelMemory(ctx) ? "" : readMemory(ctx, GENERAL);
+  if (!own && !all) return "";
   return (
     `\nThe user's memory for this board — what earlier tasks learned from them; follow it like their rules, and correct it ` +
     `with the remember tool when they say otherwise (when: their superagent-panel skill, ${skillFile(ctx, "superagent-panel/references/memory.md")}):\n` +
-    `\n### ${name}\n${own}\n`
+    (own ? `\n### ${name}\n${own}\n` : "") +
+    (all ? `\n### 所有仓库\n${all}\n` : "")
   );
 }
 
@@ -332,7 +337,12 @@ export function forWorker(ctx: Ctx, repo: string) {
  */
 export function forRouter(ctx: Ctx) {
   // Gerdr puts the board's general memory (its panel memory) into the secretary's prompt itself; this moves the old
-  // file there before the first brief
-  facts(ctx);
-  return "";
+  // file there before the first brief. On an older Gerdr, the panel's file as before.
+  if (hasPanelMemory(ctx)) {
+    facts(ctx);
+    return "";
+  }
+  setLang(ctx);
+  const all = readMemory(ctx, GENERAL);
+  return all ? `## 用户的记忆（所有仓库通用，之前的任务从用户那里学到的）\n${all}` : "";
 }
