@@ -2,7 +2,7 @@
 // deleted 2026-11-27): a task's detail for one not handed out yet (Drawer: what was asked and by whom, repository and
 // agent, 备注, 回复对方, hand it out, give it up), an ask's own panel (AskDrawer: a secret, an expired link) and the
 // new-task form, all opened from Code's list (CodeSection).
-import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleDotDashed, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Send, Undo2, X } from "lucide-react";
+import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleDotDashed, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Pencil, Send, Undo2, X } from "lucide-react";
 import { EditableTitle } from "../components/EditableTitle";
 import clsx from "clsx";
 import { type KeyboardEvent as ReactKeyEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -1227,10 +1227,17 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     if (t.session && t.status !== "todo") putInPane(t.session, pane);
   }, [t.session, t.status]);
   const editable = t.status === "todo" && !t.routing && !t.session && !t.reroute;
-  // A message from outside: its text is the sender's, the bubble; the box is the person's own notes (remark), sent
-  // after it. Written by the person: the box is what to do, as a new conversation's composer holds the first message
+  // What it's about is the bubble, whoever wrote it; the box under it is the person's notes (remark), sent after it
+  // (local/tasks.ts start: prompt + remarkOf). The person's own words were the box itself once, as a new
+  // conversation's composer holds its first message: a long one filled half a phone with a box and left the page
+  // above it empty (the person, 2026-12-12). A sender's words stay as they came; the person's own can be edited in
+  // the bubble (编辑)
   const quoted = !!t.origin && !t.assigned;
-  const [text, setText] = useState(quoted ? (t.remark ?? "") : (t.prompt ?? t.title));
+  const brief = t.prompt ?? t.title;
+  const canEdit = editable && !quoted;
+  const [text, setText] = useState(t.remark ?? "");
+  // The bubble being edited: its words, or null
+  const [edit, setEdit] = useState<string | null>(null);
   const [reply, setReply] = useState(t.replyDraft ?? "");
   // What was sent, drawn as the bubble until the worker's conversation takes the pane
   const [sent, setSent] = useState<string | null>(null);
@@ -1245,56 +1252,64 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [t.prompt, open, sent]);
+  }, [t.prompt, open, sent, edit === null]);
   const box = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
+  const grow = (el: HTMLTextAreaElement | null, share: number) => {
     if (!el) return;
     el.style.height = "auto";
-    const max = Math.round(window.innerHeight * 0.4);
+    const max = Math.round(window.innerHeight * share);
     el.style.height = `${Math.min(el.scrollHeight, max)}px`;
     el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
-  }, [text]);
-  const saved = quoted ? (t.remark ?? "") : (t.prompt ?? t.title);
-  const dirty = editable && text.trim() !== saved.trim();
+  };
+  useLayoutEffect(() => grow(box.current, 0.3), [text]);
+  const editBox = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => grow(editBox.current, 0.6), [edit]);
+  const remarkDirty = editable && text.trim() !== (t.remark ?? "").trim();
+  const briefDirty = canEdit && edit !== null && !!edit.trim() && edit.trim() !== brief.trim();
   const saving = useRef<Promise<boolean> | null>(null);
   const save = () => {
     if (saving.current) return saving.current;
     const v = text.trim();
+    const e = edit?.trim() ?? "";
     const p = (async () => {
-      if (!dirty || (!quoted && !v)) return true;
-      return !!(await go("edit", "edit", quoted ? { id: t.id, remark: v } : { id: t.id, title: firstLine(v) || t.title, prompt: v }));
+      if (!remarkDirty && !briefDirty) return true;
+      return !!(await go("edit", "edit", { id: t.id, ...(remarkDirty ? { remark: v } : {}), ...(briefDirty ? { title: firstLine(e) || t.title, prompt: e } : {}) }));
     })().finally(() => (saving.current = null));
     saving.current = p;
     return p;
   };
-  // Closed with the words not saved yet (⌘W, the pane's ×: a focused box taken out of the page gets no blur): saved
-  // as it goes, so ⇧⌘T or opening it again finds them. Not after it was handed out (sent): they went with it
-  const last = useRef({ text, dirty, sent, id: t.id, quoted });
-  last.current = { text, dirty, sent, id: t.id, quoted };
+  const doneEditing = async () => {
+    if (await save()) setEdit(null);
+  };
+  // Closed with words not saved yet (⌘W, the pane's ×: a focused box taken out of the page gets no blur): saved as it
+  // goes, so ⇧⌘T or opening it again finds them. Not after it was handed out (sent): they went with it
+  const last = useRef({ text, edit, remarkDirty, briefDirty, sent, id: t.id, title: t.title });
+  last.current = { text, edit, remarkDirty, briefDirty, sent, id: t.id, title: t.title };
   useEffect(
     () => () => {
       const x = last.current;
-      const v = x.text.trim();
-      if (!x.dirty || x.sent !== null || (!x.quoted && !v)) return;
-      void act("edit", x.quoted ? { id: x.id, remark: v } : { id: x.id, title: firstLine(v), prompt: v }).catch(() => {});
+      if (x.sent !== null || (!x.remarkDirty && !x.briefDirty)) return;
+      const e = x.edit?.trim() ?? "";
+      void act("edit", { id: x.id, ...(x.remarkDirty ? { remark: x.text.trim() } : {}), ...(x.briefDirty ? { title: firstLine(e) || x.title, prompt: e } : {}) }).catch(() => {});
     },
     [],
   );
   const foot = t.status === "todo" && !t.routing && t.assigned?.state !== "ask";
   const stepBusy = busy !== "" && busy !== "edit";
-  const canStart = foot && !t.reroute && !stepBusy && sent === null && (quoted || !!t.assigned || !editable || !!text.trim());
+  const canStart = foot && !t.reroute && !stepBusy && sent === null && (edit === null || !!edit.trim());
   const start = async () => {
     if (!canStart || !(await save())) return;
-    const words = quoted ? [t.prompt ?? t.title, text.trim()].filter(Boolean).join("\n\n") : text.trim() || (t.prompt ?? t.title);
-    setSent(words);
+    // As the worker's first message will read (local/tasks.ts start: the brief, then remarkOf)
+    const note = text.trim();
+    setSent((edit?.trim() || brief) + (note ? `\n\n## ${L("我的备注", "My notes")}\n${note}` : ""));
+    setEdit(null);
     setText("");
     let out: unknown;
     try {
       out = await act("start", { id: t.id, ...(t.canReply ? { reply } : {}) });
     } catch (e: any) {
       setSent(null);
-      setText(quoted ? text : words);
+      setText(note);
       toastError?.(String(e?.message ?? e));
       return;
     }
@@ -1306,11 +1321,11 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     const v = text.trim();
     if (!v || stepBusy) return;
     if (await go("reroute", "reroute", { id: t.id, feedback: v })) {
-      setText(quoted ? "" : (t.prompt ?? t.title));
-      if (quoted && t.remark) void act("edit", { id: t.id, remark: "" });
+      setText("");
+      if (t.remark) void act("edit", { id: t.id, remark: "" });
     }
   };
-  const bubbleText = sent ?? (quoted || !editable ? (t.prompt ?? t.title) : "");
+  const bubbleText = sent ?? brief;
   const header = (toggle: React.ReactNode) => (
     // One line over the chat's column, so the bubble sits where the worker's chat will draw its first message
     <div className="flex items-center gap-2 px-3 py-1.5">
@@ -1327,17 +1342,57 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
           {bubbleText && (
-            <div className={clsx("flex justify-end transition-opacity duration-500", sent !== null && "opacity-60")}>
-              <div className="w-fit max-w-[max(80%,280px)] min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50">
-                <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
-                  <Md>{bubbleText}</Md>
-                </div>
-                {(cut || open) && (
-                  <button className="mt-1 text-[12px] text-white/80 underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
-                    {open ? L("收起", "Show less") : L("展开全部", "Show all")}
-                  </button>
+            <div className={clsx("flex flex-col items-end gap-1 transition-opacity duration-500", sent !== null && "opacity-60")}>
+              <div className={clsx("min-w-0 rounded-[22px] bg-brand px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
+                {edit !== null ? (
+                  <textarea
+                    ref={(el) => {
+                      editBox.current = el;
+                      if (el && document.activeElement !== el && !el.dataset.focused) {
+                        el.dataset.focused = "1";
+                        el.focus({ preventScroll: true });
+                      }
+                    }}
+                    value={edit}
+                    onChange={(e) => setEdit(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") return void (e.preventDefault(), setEdit(null));
+                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return void (e.preventDefault(), void doneEditing());
+                    }}
+                    className={`block w-full resize-none bg-transparent ${txt} leading-[1.5] text-white outline-none placeholder:text-white/60`}
+                  />
+                ) : (
+                  <>
+                    <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
+                      <Md>{bubbleText}</Md>
+                    </div>
+                    {(cut || open) && (
+                      <button className="mt-1 text-[12px] text-white/80 underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
+                        {open ? L("收起", "Show less") : L("展开全部", "Show all")}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
+              {canEdit && sent === null && (
+                <div className="flex items-center gap-1 text-[12px] text-muted-foreground">
+                  {edit !== null ? (
+                    <>
+                      <button className="rounded-md px-2 py-1 hover:bg-muted hover:text-foreground" onClick={() => setEdit(null)}>
+                        {L("取消", "Cancel")}
+                      </button>
+                      <button className="rounded-md px-2 py-1 text-foreground hover:bg-muted" disabled={!edit.trim() || busy === "edit"} onClick={() => void doneEditing()}>
+                        {busy === "edit" ? <Loader2 className="inline size-3.5 animate-spin" /> : L("完成", "Done")}
+                      </button>
+                    </>
+                  ) : (
+                    <button className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground" onClick={() => setEdit(brief)}>
+                      <Pencil className="size-3.5" />
+                      {L("编辑", "Edit")}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {sent !== null && (
@@ -1405,13 +1460,9 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                 void start();
               }}
               placeholder={
-                quoted
-                  ? touch
-                    ? L("补充你的判断和约束", "Your take and constraints")
-                    : L("补充你的判断和约束（接在上面这段后面），回车派出去", "Your take and constraints (sent after the text above); Enter assigns")
-                  : touch
-                    ? L("要 agent 做什么", "What should the agent do")
-                    : L("要 agent 做什么，回车派出去", "What should the agent do; Enter assigns")
+                touch
+                  ? L("补充你的判断和约束", "Your take and constraints")
+                  : L("补充你的判断和约束（接在上面这段后面），回车派出去", "Your take and constraints (sent after the text above); Enter assigns")
               }
               className={`block w-full resize-none bg-transparent px-4 pt-3 pb-1 ${txt} leading-relaxed outline-none`}
             />
