@@ -419,7 +419,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       toast?.error?.(String(e?.message ?? e));
     }
   };
-  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, onSelect: fn });
+  // In the warning red, like 放弃任务: it sets aside everything waiting on the person at once (the person, 2026-12-14)
+  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, danger: true, onSelect: fn });
   // A row dragged onto a group (Code's row: by its conversation; ours: by the task's id), or 移到… in a menu: it takes
   // that status. Only the person moves things (DESIGN.md), and this is them doing it. A task and a conversation of
   // their own move alike; only where it's written differs
@@ -943,7 +944,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               <DropdownMenu.Portal>
                 <DropdownMenu.Content align="end" sideOffset={4} className="pointer-events-auto visible z-50 min-w-40 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu.Item
-                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none select-none data-[highlighted]:bg-accent max-md:py-2.5 max-md:text-[15px] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-bad outline-none select-none data-[highlighted]:bg-accent max-md:py-2.5 max-md:text-[15px] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-bad"
                     onSelect={() => void ignoreAll(running.filter(needsPerson))}
                   >
                     <X /> {L("忽略所有", "Ignore all")}
