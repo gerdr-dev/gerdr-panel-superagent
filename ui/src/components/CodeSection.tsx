@@ -103,7 +103,7 @@ function ago(ms: number) {
 }
 
 type Main = { id: string; status: string; waiting?: string } | null;
-type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
+type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; personSaid?: { at?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };
 /** What the functions last answered, for the next mount to start from. */
 type SecOpen = { id: string; title: string; session?: string };
 /** A draft the secretary holds for the person (local/_secout.ts): ref "sec~o1" is its card's. */
@@ -646,7 +646,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // running now first, then by when each last moved, newest first. "Moved" is when its turn started, not its last
   // output (as Code sorts its rows): a row mustn't climb with every line its agent prints. Before this the tasks came first and the person's own followed in Code's
   // order, workspace by workspace, which read as no order at all once the workspaces weren't shown.
-  const at = (id?: string) => (id && byId[id] ? (byId[id].turn?.startedAt ?? byId[id].updatedAt ?? 0) : 0);
+  // "Moved" is the latest of three (the person, 2026-12-13: 这一轮开始、这一轮结束、用户最新一个问题，谁更新就在前面):
+  // the running turn's start, the last turn's end (an idle conversation's updatedAt is its last event, its turn's end),
+  // and the person's newest message — which counts mid-turn too: a message slipped into a running turn (steer) moved
+  // nothing before, as the turn had started earlier. None of them is a line of output, so rows still don't creep.
+  const at = (id?: string) => {
+    const s = id ? byId[id] : undefined;
+    if (!s) return 0;
+    return Math.max(s.turn?.startedAt ?? s.updatedAt ?? 0, s.personSaid?.at ?? 0);
+  };
   const busy = (id?: string) => !!id && byId[id]?.status === "running";
   // Where each of the secretary's questions is seen: in the chat it was asked in, else (asked in the main conversation,
   // or in a chat since closed) in the main one. 秘书's row said 等你 2 for two asked in 练习英语, and its pane had none
