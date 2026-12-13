@@ -98,8 +98,8 @@ export default function MemoryPage() {
         <h1 className="text-[22px] font-semibold tracking-tight">{L("记忆", "Memory")}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {L(
-            "每个工作目录的具体情况：走不走 MR、谁来合、发布找谁批。worker 做事时从你的话里学到、你确认过的，会一条条记在这里，以后派到这个工作目录的 worker 一开始就带着。「通用」是对所有工作目录都成立的，秘书派活时也看。「中期」是眼下的事和人（谁在等什么、谁在跟你对接什么），agent 自己记、了结了就删，秘书靠它把消息对上任务。错了直接改，一行一条；只存在你这里，不随面板分享。",
-            "How each working folder works: MR or not, who merges, who approves a release. What workers learn from you and you confirm is noted here line by line, and later workers in that folder start with it. “General” holds for every folder, and the secretary reads it when assigning. “Mid-term” is the people and things in play now (who waits for what, who works with you on what): agents note it and delete it once settled, and the secretary uses it to match messages to tasks. Fix anything wrong right here, one per line; it stays with you and isn't shared with the panel.",
+            "这块板用到的记忆。「项目通用」是这个项目里都成立的规矩，就是 Gerdr 设置 → 记忆里这个项目的那一份；下面每个仓库的是它的规矩（走不走 MR、谁来合、发布找谁批），所有项目共用，在这个仓库干活的对话都带着。「中期」是眼下的事和人（谁在等什么、谁在跟你对接什么），agent 自己记、了结了就删。错了直接改，一行一条；只存在你这台电脑上，不随面板分享。",
+            "The memory this board uses. “Project-wide” holds across this project: the same as this project's in Gerdr's Settings → Memory. Each repository below has its rules (MR or not, who merges, who approves a release), shared by all projects and given to every conversation working there. “Mid-term” is the people and things in play now: agents note it and delete it once settled. Fix anything wrong right here, one per line; it stays on this computer and isn't shared with the panel.",
           )}
         </p>
       </header>
