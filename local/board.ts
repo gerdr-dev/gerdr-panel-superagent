@@ -180,7 +180,10 @@ export function instructions(input: unknown, ctx: Ctx) {
     `with the brief your first message gave you (brief): after /clear or a compaction, read it again there instead of guessing what the task was. ` +
     `Your questions and steps for the user have ids (a5, a5#1) for your tools only: the panel doesn't show them, so to ` +
     `the user name the question itself ("套餐商品配置那个问题"), never "卡片 a5" or "a5#1". ` +
-    ((ctx as any).repoMemory && (ctx as any).panelMemory
+    ((ctx as any).projectMemory
+      ? `What the user's memory says about this repository and about this project (all the board's work) is in your system prompt ` +
+        `("# Memory" section, kept by Gerdr). Add to it with remember (repo "general" for what holds for all the board's work, kept in the project memory) `
+      : (ctx as any).repoMemory && (ctx as any).panelMemory
       ? `What the user's memory says about this repository and about all the board's work is in your system prompt ` +
         `(Repository memory, kept by Gerdr for every session there; Panel memory, this board's, for all its conversations). ` +
         `Add to either with remember (repo "general" for the board's) `

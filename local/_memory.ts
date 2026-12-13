@@ -138,33 +138,92 @@ export function memoryOf(ctx: Ctx, name: string, repo?: string) {
   };
 }
 
-// ---- what holds for all the board's work: Gerdr's panel memory since 2026-12-12 ----
+// ---- what holds for all the board's work: the project's memory (2026-12-14), the panel memory before ----
 //
 // The user's rules for every repository (_general) apply to everything this board runs: the secretary, every worker,
-// their helpers. Gerdr now keeps a panel's own memory (user/panel-memory, its docs/dev/MEMORY.md) and puts its index
-// into every conversation the panel starts and their helpers, which the panel's own injection never reached. Kept per
-// install, so two boards in one project don't mix their ways (the user, choosing panel over project memory). The
-// format is Gerdr's: one fact per .md with frontmatter, MEMORY.md the index. The panel writes it; Gerdr injects it.
+// their helpers. Where they live depends on the Gerdr the panel runs on (other people run older ones):
+// 1. ctx.projectMemory (Gerdr since 2026-12-14): the project's memory, which Gerdr puts into every conversation of the
+//    project, so the panel doesn't inject it. Gerdr dropped the panel memory and moves user/panel-memory there itself
+//    at start-up: the panel never touches user/panel-memory then. The user chose project over panel memory.
+// 2. ctx.panelMemory (Gerdr 2026-12-12..14): the panel's own memory (user/panel-memory), given by Gerdr to every
+//    conversation the panel starts.
+// 3. Neither: user/memory/_general.md, which the panel puts into its workers' and the router's first messages.
+// The first two share a format (one fact per .md with frontmatter, MEMORY.md the index) and a GeneralStore here;
+// the third is the plain file (null). A leftover _general.md moves into the store once.
 
-export const PANEL_MEMORY = `${USER}/panel-memory`;
+export type Fact = { text: string; file: string; line: string };
+
+/** Where the general memory lives on this Gerdr (case 1 or 2 above); null on an older one: user/memory/_general.md. */
+export type GeneralStore = { kind: "project" | "panel"; list(): Fact[]; add(text: string): void; remove(gone: Fact[]): void };
+
+type ProjectMemory = { dir: string; list(): Fact[]; add(text: string, type?: string): { path: string; added: boolean }; remove(file: string): void };
+
+/** The general memory's store, after moving the old _general.md into it; null when the panel's file is it. */
+export function generalStore(ctx: Ctx): GeneralStore | null {
+  const pm = (ctx as any).projectMemory as ProjectMemory | undefined;
+  if (pm) {
+    const store: GeneralStore = {
+      kind: "project",
+      list: () => pm.list() ?? [],
+      add: (text) => void pm.add(text, "feedback"),
+      remove: (gone) => gone.forEach((f) => pm.remove(f.file)),
+    };
+    migrateGeneral(ctx, store);
+    return store;
+  }
+  if (hasPanelMemory(ctx)) {
+    const store: GeneralStore = { kind: "panel", list: () => panelFacts(ctx), add: (text) => addFact(ctx, text), remove: (gone) => removeFacts(ctx, gone) };
+    migrateGeneral(ctx, store);
+    return store;
+  }
+  return null;
+}
+
+/** The general memory as "- " lines. */
+export function generalText(store: GeneralStore) {
+  return store
+    .list()
+    .map((f) => `- ${f.text}`)
+    .join("\n");
+}
+
+/** The old user/memory/_general.md, one fact per line, then kept as _general.md.migrated. */
+function migrateGeneral(ctx: Ctx, store: GeneralStore) {
+  const old = pathOf(GENERAL);
+  if (!ctx.fs.stat(old)) return;
+  try {
+    const have = new Set(store.list().map((f) => f.text));
+    for (const l of ctx.fs.read(old).split("\n")) {
+      const t = l.trim().replace(/^- /, "").trim();
+      // Every line counts, "- " or not: the user wrote some by hand (设置 → 记忆) without one
+      if (t && !l.trim().startsWith("#") && !have.has(t)) {
+        store.add(t);
+        have.add(t);
+      }
+    }
+    ctx.fs.move(old, ctx.fs.stat(`${old}.migrated`) ? `${old}.migrated-${Date.now()}` : `${old}.migrated`);
+  } catch (e: any) {
+    ctx.log(`把通用记忆挪进${store.kind === "project" ? "项目记忆" : "面板记忆"}失败：${e?.message ?? e}`);
+  }
+}
+
+// ---- case 2: the panel memory (user/panel-memory), only on a Gerdr with ctx.panelMemory and no ctx.projectMemory ----
+
+const PANEL_MEMORY = `${USER}/panel-memory`;
 
 /**
  * Whether this Gerdr keeps the panel memory and puts it into the board's conversations (ctx.panelMemory). On an older
  * one the general memory stays user/memory/_general.md and the panel injects it as before: moving it there would
  * leave every agent without the rules (nothing lost, but nothing delivered) until Gerdr is updated.
  */
-export function hasPanelMemory(ctx: Ctx) {
+function hasPanelMemory(ctx: Ctx) {
   return !!(ctx as any).panelMemory?.dir;
 }
 const INDEX = `${PANEL_MEMORY}/MEMORY.md`;
 const LINE = /^- \[(.+?)\]\(([^)]+)\)(?:\s+—\s+(.*))?$/;
 
-type Fact = { text: string; file: string; line: string };
-
 /** The panel memory's entries, one per index line, as the text the 记忆 page and remember work with. */
-export function facts(ctx: Ctx): Fact[] {
-  if (!hasPanelMemory(ctx)) return [];
-  migrateGeneral(ctx);
+function panelFacts(ctx: Ctx): Fact[] {
   if (!ctx.fs.stat(INDEX)) return [];
   return ctx.fs
     .read(INDEX)
@@ -173,13 +232,6 @@ export function facts(ctx: Ctx): Fact[] {
       const m = LINE.exec(line.trim());
       return m ? [{ text: m[3] ? `${m[1]} — ${m[3]}` : m[1], file: m[2], line: line.trim() }] : [];
     });
-}
-
-/** The general memory as "- " lines. */
-export function generalText(ctx: Ctx) {
-  return facts(ctx)
-    .map((f) => `- ${f.text}`)
-    .join("\n");
 }
 
 function editIndex(ctx: Ctx, edit: (text: string) => string) {
@@ -196,7 +248,7 @@ function editIndex(ctx: Ctx, edit: (text: string) => string) {
 }
 
 /** Adds one fact: its file and its index line. */
-export function addFact(ctx: Ctx, text: string) {
+function addFact(ctx: Ctx, text: string) {
   const slug = `rule-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
   const one = text.replace(/\s+/g, " ").trim();
   // Its name is what lists show as the title (设置 → 记忆): the rule's start, not the file's slug
@@ -206,7 +258,7 @@ export function addFact(ctx: Ctx, text: string) {
 }
 
 /** Removes the facts whose index line is in lines: their files and lines. */
-export function removeFacts(ctx: Ctx, gone: Fact[]) {
+function removeFacts(ctx: Ctx, gone: Fact[]) {
   if (!gone.length) return;
   const lines = new Set(gone.map((f) => f.line));
   editIndex(ctx, (cur) =>
@@ -218,22 +270,5 @@ export function removeFacts(ctx: Ctx, gone: Fact[]) {
   for (const f of gone) {
     const p = `${PANEL_MEMORY}/${f.file}`;
     if (!f.file.includes("/") && ctx.fs.stat(p)) ctx.fs.trash(p);
-  }
-}
-
-/** The old user/memory/_general.md, one fact per line, then kept as _general.md.migrated. */
-function migrateGeneral(ctx: Ctx) {
-  const old = pathOf(GENERAL);
-  if (!ctx.fs.stat(old)) return;
-  try {
-    const have = new Set(ctx.fs.stat(INDEX) ? ctx.fs.read(INDEX).split("\n").map((l) => LINE.exec(l.trim())?.[1]) : []);
-    for (const l of ctx.fs.read(old).split("\n")) {
-      const t = l.trim().replace(/^- /, "").trim();
-      // Every line counts, "- " or not: the user wrote some by hand (设置 → 记忆) without one
-      if (t && !l.trim().startsWith("#") && !have.has(t)) addFact(ctx, t);
-    }
-    ctx.fs.move(old, ctx.fs.stat(`${old}.migrated`) ? `${old}.migrated-${Date.now()}` : `${old}.migrated`);
-  } catch (e: any) {
-    ctx.log(`把通用记忆挪进面板记忆失败：${e?.message ?? e}`);
   }
 }

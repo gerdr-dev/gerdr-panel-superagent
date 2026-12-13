@@ -830,7 +830,7 @@ for its id.
   标题和 `onSettings`（怎么打开面板设置）。齿轮去哪是 bot 自己的设置（intake 的 `settings`：panel / bot / 不写就没有齿轮，
   2026-12-11 用户定的），秘书的写成 panel。面板里其他 bot 画在它下面（`BotGroups`，排除秘书）。
   Gerdr 给每个 bot 一份自己的记忆（面板 `user/bots/<id>/memory`，索引进它的每个对话），秘书也有：只放秘书自己学到的
-  （怎么分拣、怎么和用户说话）。这块板所有活都要守的规矩是面板记忆，见「记忆」里的「通用的归 Gerdr 的面板记忆」。
+  （怎么分拣、怎么和用户说话）。这块板所有活都要守的规矩在项目记忆里，见「记忆」里的「通用的归项目记忆」。
 - 展开后是聊天会话，按最近活动排序；一周没动静的收进「更早 N」（只是折叠，会话还在，点开照样接着聊）。
 - 还没说过话的聊天会话不列出来（除非正开着）：+ 和侧栏电话都会先用它，不会一直多出空会话。
 - **不在这一行加专用按钮**。用户：「以后有第二个、第三个入口，总不能在那一行加 5 个按钮。」以后再有新的用法，也只是这一组里多一条会话。
@@ -1011,7 +1011,7 @@ Gerdr 的会话列表却是所有项目共用的，按 `superagent: chat` 去捞
   要用户亲手做的事怎么交给他。
 - **两边都要的**放在设置里，只有一份，代码把它写进给 agent 的消息：调度会话的第一条消息里有仓库（带说明）和 worker 的默认模型。
   agent 不读设置文件。
-- **某个仓库的具体情况**是「记忆」（`user/memory/<仓库文件夹名>.md`，对所有仓库成立的在 `_general.md`，`local/memory.ts`）：
+- **某个仓库的具体情况**是「记忆」（某个仓库的在 Gerdr 的仓库记忆，对所有仓库成立的在 Gerdr 的项目记忆；Gerdr 太旧时是 `user/memory/` 里的文件，`local/memory.ts`）：
   走不走 MR、谁来合、发布找谁批。见下面「记忆」。
 
 ## 记忆
@@ -1052,6 +1052,22 @@ Gerdr 有了 bot 记忆以后，先想把 `_general` 挪进秘书的 bot 记忆�
 和它们开的帮手（顺着 reportTo 找到这块板），面板不再自己往 worker 第一条消息、秘书说明里贴。`remember` 的 `"general"` 写到那里
 （`local/_memory.ts` 的 `addFact` / `removeFacts`），「记忆」页的「通用」照旧一行一条地改，存的时候对成文件；旧的
 `user/memory/_general.md` 第一次读到时一行一条挪过去，留 `.migrated`。
+
+### 通用的归项目记忆（2026-12-14）
+
+Gerdr 把记忆简化成按「在哪成立」分的三层：全局、Gerdr 项目的（`<GERDR_DIR>/projects/<id>/memory`，一条一个 .md，MEMORY.md 是索引，
+Gerdr 放进这个项目的每个对话）、仓库的（`ctx.repoMemory`，不变）。面板记忆这一层没了（`ctx.panelMemory`、`user/panel-memory`）：
+Gerdr 启动时自己把每个面板 `user/panel-memory` 里的挪进它项目的记忆，所以面板**不碰** `user/panel-memory`。
+用户定的：`remember` 的 `"general"`（这块板所有活都要守的）记进项目记忆。别人的 Gerdr 版本不一样，三种都要能用，按顺序看
+（`local/_memory.ts` 的 `generalStore`）：
+
+1. 有 `ctx.projectMemory`（新 Gerdr）：通用的就是项目记忆，`add(text, "feedback")` / `remove(file)`。Gerdr 放进提示词，
+   面板不往 worker 第一条消息、秘书说明里贴。还剩着旧的 `user/memory/_general.md` 的话，一行一条挪过去（已有同样文字的跳过），留 `.migrated`。
+   「记忆」页那一项叫「项目通用」。
+2. 没有它但有 `ctx.panelMemory`（2026-12-12..14 的 Gerdr）：照上一节，面板记忆。
+3. 都没有：照旧 `user/memory/_general.md`，面板自己贴。
+
+1 和 2 格式一样（一条一个 .md 加索引），代码里是同一个 `GeneralStore`（list / add / remove），`remember`、「记忆」页读写都走它。
 
 ## 中期记忆
 

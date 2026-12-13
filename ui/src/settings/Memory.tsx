@@ -7,7 +7,8 @@ import { useUnsaved } from "../components/unsaved";
 import { L } from "../lib/i18n";
 
 // 记忆: what the agents learned from the user about each repository (MR or straight push, who merges, who approves a
-// release), one file per repository plus one for all of them (local/memory.ts, user/memory/). The agents add lines
+// release), one per repository plus one for all of them (local/memory.ts: Gerdr's repository and project memory,
+// or user/memory/ on an older Gerdr). The agents add lines
 // with their remember tool; here the user reads them, fixes a wrong one, or writes their own. Plain text, as the
 // agents get it: one line per fact. 中期 (_mid) is the mid-term memory: what is going on now and who it involves, written
 // by agents on their own (note tool), looked up rather than handed out, deleted once settled.
@@ -138,7 +139,10 @@ export default function MemoryPage() {
                   "People and things in play now: agents note and edit them, and delete them once settled; the brackets say the day, the task, until when and who noted it. Every morning the ones whose task ended or that expired go to the secretary to tidy.",
                 )
               ) : cur.name === "_general" ? (
-                L("对所有工作目录都成立的；没单独写的工作目录照这里做。", "Holds for every working folder; a folder with nothing of its own follows this.")
+                <>
+                  {L("对所有工作目录都成立的；没单独写的工作目录照这里做。", "Holds for every working folder; a folder with nothing of its own follows this.")}
+                  {cur.note && <> {cur.note}</>}
+                </>
               ) : (
                 L("这个工作目录不在「设置 → 工作目录」里了，记忆还留着。", "This folder is no longer in Settings → Working folders; its memory is kept.")
               )}
