@@ -272,8 +272,13 @@ export function list(input: unknown, ctx: Ctx): Entry[] {
     const name = nameOf(r.path);
     if (!out.has(name)) out.set(name, { name, label: name, repo: r.path, note: r.note, ...(store ? ofRepo(r.path) : of(name)) });
   }
+  // Then the repositories this board's tasks worked in. Not every repository Gerdr has notes for: those are shared by
+  // all projects, and once the agents' old memories were moved there (2026-12-14) an lb board listed the person's own
+  // side projects as if they were its (seen in Settings → Memory, where all of them belong)
+  const mine = new Set(load(ctx).store.tasks.map((t) => (t.repo ?? "").replace(/\/+$/, "")).filter(Boolean));
   if (store)
     for (const n of store.list()) {
+      if (!mine.has(n.repo.replace(/\/+$/, ""))) continue;
       const name = nameOf(n.repo);
       if (![...out.values()].some((e) => e.repo === n.repo)) out.set(out.has(name) ? n.repo : name, { name: out.has(name) ? n.repo : name, label: name, repo: n.repo, text: n.text, etag: stamp(n.text) });
     }
