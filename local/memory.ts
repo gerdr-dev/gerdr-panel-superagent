@@ -4,20 +4,19 @@
 import { workflow } from "./_config";
 import { addLine, editMemory, GENERAL, generalStore, generalText, type GeneralStore, MEMORY, memoryOf, MID, nameOf, pathOf, readMemory, repoStore, stamp } from "./_memory";
 import { load } from "./_store";
-import { mine as mine_, skillFile } from "./_user";
+import { skillFile } from "./_user";
 import { eventCard } from "./_cards";
 import { L, setLang } from "./_i18n";
 
 export const tools = {
   remember: {
     description:
-      "Remember what the user told or confirmed (their 记住…), where it holds: a fact about a repository (ships through an MR or not, who merges, who approves a release, a pitfall) or about all the board's work (repo \"general\"), or how this board should do its work — a step of its process (flow: the file of the superagent-panel skill it changes, the user's 流程 page, their own copy). Every later worker gets it. Only what the user said or confirmed, never your own guess. When to remember and how to word it: the superagent-panel skill, references/memory.md.",
+      "Write down something the user's later tasks must know about a repository (or about all of them), in the user's own memory for this board: whether it ships through an MR or straight to the target branch, who merges, who approves a release and where, a pitfall they told you about. Every later worker in that repository starts with it. Only what the user said or confirmed, never your own guess. When to remember and how to word it: the superagent-panel skill, references/memory.md.",
     input: {
       type: "object",
       properties: {
         text: { type: "string", description: "The fact in one sentence, as the user would say it (billing-service 发布要在发布平台发审批，找张三批). Empty with replaces: forget that line" },
         repo: { type: "string", description: "Absolute path of the repository it is about, or \"general\" when it holds for all of the board's work (kept in this project's memory, which every conversation of the project gets; on an older Gerdr, the board's own). Left out: your task's repository" },
-        flow: { type: "string", description: "Instead of repo, for how the board works: the skill file it belongs to, as in the skill's index (superagent-panel/references/deliver.md, …/mr.md, …/dispatch.md, …/routing.md, or superagent-panel/SKILL.md for what fits none). text is added there as a \"- \" line under 「我的补充」, or replaces the line holding replaces" },
         replaces: { type: "string", description: "A few words of the line it corrects (the user changed their mind): that line is replaced rather than a second, contradicting one added" },
       },
       required: ["text"],
@@ -61,13 +60,12 @@ function today() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function remember(input: { text?: string; repo?: string; flow?: string; replaces?: string }, ctx: Ctx) {
+export function remember(input: { text?: string; repo?: string; replaces?: string }, ctx: Ctx) {
   setLang(ctx);
   const text = (input?.text ?? "").replace(/\s+/g, " ").trim();
   const old = (input?.replaces ?? "").trim();
   if (!text && !old) throw new Error("text 是空的：写下要记的事");
   const mine = callerRepo(ctx);
-  if ((input?.flow ?? "").trim()) return rememberFlow(ctx, input.flow!.trim(), text, old, mine);
   const repo = (input?.repo ?? "").trim() || (mine ? mine.repo : "");
   if (!repo) throw new Error('说清记在哪个仓库：repo 写仓库的绝对路径，对所有仓库都成立的写 "general"');
   const general = repo === "general";
@@ -97,38 +95,6 @@ export function remember(input: { text?: string; repo?: string; flow?: string; r
   const gerdrCard = eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body: text ? where + L("，换掉了「{o}」", ", replacing \"{o}\"", { o: old ?? "" }) : where });
   if (found > 1) return { ok: true, gerdrCard, note: `「${old}」对上了 ${found} 行，都换掉了：去文件里看一眼对不对（${mem.file}）` };
   return { ok: true, file: mem.file, gerdrCard };
-}
-
-/**
- * How the board works goes in its process, the superagent-panel skill as this person has it (the 流程 page): their
- * copy of the file (user/skills/…, made from the panel's on the first change, so a panel update never overwrites it).
- * A new rule is a "- " line under 「我的补充」 at the end of the file, where the person sees what was added; a
- * correction replaces the line it names wherever it is. The person, 2026-12-14: each person's process differs, and
- * it should be as easy as memory — 记住 and the agent puts it there.
- */
-function rememberFlow(ctx: Ctx, flow: string, text: string, old: string, mine: { repo: string; id: string } | "") {
-  const rel = flow.replace(/^skills\//, "");
-  if (!/^[\w\u4e00-\u9fff-]+(\/[\w\u4e00-\u9fff.-]+)*\.md$/.test(rel) || rel.split("/").includes("..")) throw new Error(`flow 不对：写 skill 里的文件，比如 superagent-panel/references/deliver.md（${flow}）`);
-  const shared = `skills/${rel}`;
-  const own = mine_(shared);
-  const from = ctx.fs.stat(own) ? own : ctx.fs.stat(shared) ? shared : null;
-  if (!from) throw new Error(`没有这个流程文件：${rel}（看 ${skillFile(ctx, "superagent-panel/SKILL.md")} 的索引）`);
-  const cur = ctx.fs.read(from);
-  const line = text && `- ${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
-  let next = cur;
-  if (old) {
-    const lines = cur.split("\n");
-    const hit = lines.filter((l) => l.includes(old)).length;
-    if (!hit) throw new Error(`「${old}」不在 ${rel} 里：先读一下原文（${ctx.fs.root}/${from}）`);
-    next = lines.flatMap((l) => (l.includes(old) ? (line ? [line] : []) : [l])).join("\n");
-  } else {
-    if (cur.includes(text)) return { ok: true, note: "流程里已经有这一条了" };
-    const head = "## 我的补充";
-    next = cur.includes(head) ? cur.replace(/\n*$/, "") + "\n" + line + "\n" : cur.replace(/\n*$/, "") + `\n\n${head}\n\n${line}\n`;
-  }
-  ctx.fs.write(own, next);
-  const where = L("记在流程里（{f}，你自己的那份）", "Kept in the process ({f}, your own copy)", { f: rel });
-  return { ok: true, file: `${ctx.fs.root}/${own}`, gerdrCard: eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body: where }) };
 }
 
 /**
