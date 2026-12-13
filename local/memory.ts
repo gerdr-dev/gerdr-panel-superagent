@@ -275,12 +275,17 @@ export function list(input: unknown, ctx: Ctx): Entry[] {
   // Then the repositories this board's tasks worked in. Not every repository Gerdr has notes for: those are shared by
   // all projects, and once the agents' old memories were moved there (2026-12-14) an lb board listed the person's own
   // side projects as if they were its (seen in Settings → Memory, where all of them belong)
-  const mine = new Set(load(ctx).store.tasks.map((t) => (t.repo ?? "").replace(/\/+$/, "")).filter(Boolean));
+  // A path may be written ~/… (the settings) or in full (Gerdr's notes): the same repository either way
+  const same = (a = "", b = "") => {
+    const [x, y] = [a.replace(/\/+$/, ""), b.replace(/\/+$/, "")];
+    return x === y || (x.startsWith("~/") && y.endsWith(x.slice(1))) || (y.startsWith("~/") && x.endsWith(y.slice(1)));
+  };
+  const mine = load(ctx).store.tasks.map((t) => t.repo ?? "").filter(Boolean);
   if (store)
     for (const n of store.list()) {
-      if (!mine.has(n.repo.replace(/\/+$/, ""))) continue;
+      if (!mine.some((r) => same(r, n.repo))) continue;
       const name = nameOf(n.repo);
-      if (![...out.values()].some((e) => e.repo === n.repo)) out.set(out.has(name) ? n.repo : name, { name: out.has(name) ? n.repo : name, label: name, repo: n.repo, text: n.text, etag: stamp(n.text) });
+      if (![...out.values()].some((e) => same(e.repo, n.repo))) out.set(out.has(name) ? n.repo : name, { name: out.has(name) ? n.repo : name, label: name, repo: n.repo, text: n.text, etag: stamp(n.text) });
     }
   for (const f of ctx.fs.list(MEMORY)) {
     const name = f.path.slice(MEMORY.length + 1).replace(/\.md$/, "");
