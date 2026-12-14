@@ -130,9 +130,50 @@ const reqPath = "user/data/reqs/";
 type Row = Omit<Task, "ready"> & { cards?: Record<string, unknown>; activityAt: number; userActivityAt: number; answeredAt: number };
 type Parts = Record<string, Row[]>;
 type Helper = Pick<CoreSession, "id" | "title" | "status" | "waiting" | "waitingKind" | "waitingSince" | "reportTo" | "parent" | "tags">;
-type TaskView = { parts: Parts; project: string };
+type TaskView = { parts: Parts; project: string; doneCount?: number };
 type Move = { status: Task["status"]; at: number; writtenAt?: number };
-let lastParts: Parts | null = null;
+
+const CACHE_KEY = `gerdr-panel-superagent.tasks.v1.${project}`;
+
+function isDoneOnlyRows(rows: Row[]) {
+  return rows.length > 0 && rows.every((t) => t.status === "done" || t.status === "dropped");
+}
+
+function readCache(): { parts: Parts | null; doneCount?: number } {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return { parts: null };
+    const parsed = JSON.parse(raw) as { parts?: Parts; doneCount?: number };
+    if (parsed && parsed.parts && typeof parsed.parts === "object") {
+      return { parts: parsed.parts, doneCount: parsed.doneCount };
+    }
+  } catch {}
+  return { parts: null };
+}
+
+function writeCache(parts: Parts | null, doneCount?: number) {
+  if (!parts) return;
+  try {
+    // Keep all active parts plus at most the 30 newest done-only parts so the snapshot stays compact and fast to parse.
+    const active: [string, Row[]][] = [];
+    const done: [string, Row[], number][] = [];
+    for (const [file, rows] of Object.entries(parts)) {
+      if (isDoneOnlyRows(rows)) {
+        const ts = Math.max(0, ...rows.map((r) => r.doneAt ?? r.updatedAt ?? 0));
+        done.push([file, rows, ts]);
+      } else {
+        active.push([file, rows]);
+      }
+    }
+    done.sort((a, b) => b[2] - a[2]);
+    const slimParts: Parts = Object.fromEntries([...active, ...done.slice(0, 30).map(([f, r]) => [f, r] as const)]);
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ parts: slimParts, doneCount }));
+  } catch {}
+}
+
+const initialCache = readCache();
+let lastParts: Parts | null = initialCache.parts;
+let lastDoneCount: number | undefined = initialCache.doneCount;
 
 function reflectsWrite(row: Row | undefined, move: Move) {
   return !!row && (row.status === move.status || (move.writtenAt !== undefined && row.updatedAt >= move.writtenAt));
@@ -186,8 +227,11 @@ function taskRows(parts: Parts, moves: ReadonlyMap<string, Move>): Task[] {
   });
 }
 
-export function useTasks() {
+export function useTasks(opts?: { needDone?: boolean }) {
+  const needDone = !!opts?.needDone;
   const [parts, setParts] = useState<Parts | null>(lastParts);
+  const [doneCount, setDoneCount] = useState<number | undefined>(lastDoneCount);
+  const [doneLoaded, setDoneLoaded] = useState(false);
   const [moves, setMoves] = useState(new Map<string, Move>());
   const tasks = useMemo(() => parts && taskRows(parts, moves), [parts, moves]);
   const visible = usePanelVisible();
@@ -196,11 +240,17 @@ export function useTasks() {
   const currentParts = useRef(parts);
   currentParts.current = parts;
   const request = useRef<(files?: string[]) => void>(() => {});
+  const loadDoneRef = useRef<() => void>(() => {});
+  const doneLoadedRef = useRef(false);
   const helpersByPart = useRef(new Map<string, Helper[]>());
 
   useEffect(() => {
     lastParts = parts;
-  }, [parts]);
+    lastDoneCount = doneCount;
+    if (!parts) return;
+    const t = setTimeout(() => writeCache(parts, doneCount), 300);
+    return () => clearTimeout(t);
+  }, [parts, doneCount]);
 
   useEffect(() => {
     if (!moves.size) return;
@@ -236,12 +286,21 @@ export function useTasks() {
       dirty.clear();
       busy = true;
       try {
-        const r = await withDeadline(run<TaskView>("tasks.view", snapshot ? {} : { parts: files, helpers }), 30_000);
+        const includeDone = doneLoadedRef.current;
+        const r = await withDeadline(
+          run<TaskView>("tasks.view", snapshot ? { includeDone } : { parts: files, helpers }),
+          30_000,
+        );
         if (!alive) return;
         const rows = Object.values(r.parts).flat();
         fileCardStates(r.project, rows);
+        if (r.doneCount !== undefined) setDoneCount(r.doneCount);
         setParts((previous) => {
-          const next: Parts = snapshot ? {} : { ...previous };
+          const next: Parts = snapshot
+            ? includeDone
+              ? {}
+              : Object.fromEntries(Object.entries(previous ?? {}).filter(([, entries]) => isDoneOnlyRows(entries)))
+            : { ...previous };
           for (const [file, entries] of Object.entries(r.parts)) {
             if (entries.length) next[file] = entries;
             else delete next[file];
@@ -269,6 +328,34 @@ export function useTasks() {
       }
     };
 
+    let loadingDone = false;
+    const loadDone = async () => {
+      if (doneLoadedRef.current || loadingDone) return;
+      loadingDone = true;
+      try {
+        const r = await withDeadline(run<TaskView>("tasks.view", { onlyDone: true }), 30_000);
+        if (!alive) return;
+        const rows = Object.values(r.parts).flat();
+        fileCardStates(r.project, rows);
+        if (r.doneCount !== undefined) setDoneCount(r.doneCount);
+        doneLoadedRef.current = true;
+        setDoneLoaded(true);
+        setParts((previous) => {
+          // Replace any stale cached done-only parts with the fresh server list while preserving active parts.
+          const next: Parts = Object.fromEntries(Object.entries(previous ?? {}).filter(([, entries]) => !isDoneOnlyRows(entries)));
+          for (const [file, entries] of Object.entries(r.parts)) {
+            if (entries.length) next[file] = entries;
+          }
+          return next;
+        });
+      } catch {
+        // Retry on next expand or mount
+      } finally {
+        loadingDone = false;
+      }
+    };
+    loadDoneRef.current = () => void loadDone();
+
     const enqueue = (files?: string[]) => {
       if (files) for (const file of files) dirty.add(file);
       else full = true;
@@ -280,15 +367,25 @@ export function useTasks() {
       else if (path.startsWith(reqPath) && path.endsWith(".json")) enqueue([path]);
     });
     enqueue();
+    // Backfill done tasks in the background once idle so ⌘K search finds them without delaying initial paint.
+    const idleDone = setTimeout(() => {
+      if (alive && !doneLoadedRef.current) void loadDone();
+    }, 1500);
     const fallback = onPanelFiles ? undefined : setInterval(() => enqueue(), 5000);
     return () => {
       alive = false;
       stop?.();
       clearTimeout(timer);
+      clearTimeout(idleDone);
       clearInterval(fallback);
       request.current = () => {};
+      loadDoneRef.current = () => {};
     };
   }, [visible]);
+
+  useEffect(() => {
+    if (visible && needDone && !doneLoadedRef.current) loadDoneRef.current();
+  }, [visible, needDone]);
 
   // Code already receives live summaries. Use them to identify only the task files whose worker or helper changed.
   const index = useMemo(() => {
@@ -406,7 +503,7 @@ export function useTasks() {
       });
     return result;
   };
-  return { tasks, act };
+  return { tasks, act, doneCount, doneLoaded };
 }
 
 const JUST_NOW = L("刚刚", "just now");

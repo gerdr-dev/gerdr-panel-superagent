@@ -266,7 +266,7 @@ function needReplyPolicy(ctx: Ctx, tasks: Task[]) {
   return tasks.some(awaitsDispatch) ? workflow(ctx) : undefined;
 }
 
-function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpers>, ack?: ReturnType<typeof workflow>, store?: Store) {
+function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpers>, ack?: ReturnType<typeof workflow>, store?: Store, light = false) {
   const halted = stopped(t, sess);
   const idle = sess && (sess.status === "idle" || sess.status === "error");
   return {
@@ -278,8 +278,10 @@ function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpe
     column: column(t, sess),
     stopped: halted || undefined,
     stopWhy: halted ? stopWhy(t, sess, store) : undefined,
-    said: idle && halted ? lastWords(String(sess.reply ?? "")) || undefined : undefined,
-    latest: t.status !== "done" && t.status !== "dropped" && t.session ? newest(ctx, t.session) || undefined : undefined,
+    said: idle && halted ? lastWords(String(sess.reply ?? sess.lastText ?? "")) || undefined : undefined,
+    latest: t.status !== "done" && t.status !== "dropped" && t.session
+      ? (light ? lastWords(String(sess?.lastText ?? "")) : newest(ctx, t.session)) || undefined
+      : undefined,
     ...(awaitsDispatch(t) && ack?.ack === "dispatch"
       ? {
           canReply: true,
@@ -307,29 +309,50 @@ function readPart(ctx: Ctx, file: string): PartFile | null {
   }
 }
 
-/** Read-only view for Code's sidebar. A snapshot carries all parts; live changes ask for only the parts that moved. */
+/** Read-only view for Code's sidebar. A snapshot carries all parts (or only active / only done parts); live changes ask for only the parts that moved. */
 /** view, its stored texts as sentences in the caller's language (_i18n.ts). */
-export function view(input: { parts?: string[]; helpers?: LiveSession[] } | null, ctx: Ctx) {
+export function view(input: { parts?: string[]; helpers?: LiveSession[]; includeDone?: boolean; onlyDone?: boolean } | null, ctx: Ctx) {
   return sayAll(viewRaw(input, ctx));
 }
 
-function viewRaw(input: { parts?: string[]; helpers?: LiveSession[] } | null, ctx: Ctx) {
+function isDoneOnlyPart(p: PartFile | null) {
+  const tasks = p?.tasks ?? [];
+  return tasks.length > 0 && tasks.every((t) => t.status === "done" || t.status === "dropped");
+}
+
+function viewRaw(input: { parts?: string[]; helpers?: LiveSession[]; includeDone?: boolean; onlyDone?: boolean } | null, ctx: Ctx) {
   setLang(ctx);
   const files = input?.parts ?? ctx.fs.list(PARTS).filter((f) => !f.dir).map((f) => f.path);
-  const parts = [...new Set(files)].filter(isPart)
+  const allParts = [...new Set(files)].filter(isPart)
     .map((f) => [f, readPart(ctx, f)] as const);
+  let doneCount: number | undefined;
+  let parts = allParts;
+  if (!input?.parts && (input?.includeDone === false || input?.onlyDone)) {
+    doneCount = 0;
+    for (const [, p] of allParts) {
+      for (const t of p?.tasks ?? []) {
+        if (t.status === "done" && !t.team) doneCount++;
+      }
+    }
+    parts = input?.onlyDone
+      ? allParts.filter(([, p]) => isDoneOnlyPart(p))
+      : allParts.filter(([, p]) => !isDoneOnlyPart(p));
+  }
   const ack = needReplyPolicy(ctx, parts.flatMap(([, p]) => p?.tasks ?? []));
   const candidates = input?.parts ? input.helpers ?? [] : ctx.sessions.list() as LiveSession[];
   const summary = input?.parts ? undefined : new Map(candidates.map((s) => [s.id, s]));
+  // Newer Gerdr exposes stopReason / stopError / lastText directly on sessions.list() summaries so we don't have to
+  // call sessions.get() + sessions.read() for every active task (which loaded 160+ MB of .jsonl logs on every reload).
+  const light = !!summary && candidates.some((s: any) => s.lastText !== undefined || s.stopReason !== undefined);
   const rows = Object.fromEntries(parts.map(([file, p]) => [file, (p?.tasks ?? []).map((t) => {
     const sess: any = t.session && t.status !== "dropped"
-      ? t.status === "done" && summary ? summary.get(t.session) : ctx.sessions.get(t.session)
+      ? (light || t.status === "done") && summary ? summary.get(t.session) : ctx.sessions.get(t.session)
       : null;
     const kids = t.status !== "done" && t.status !== "dropped" ? liveHelpers(t, candidates, sess) : [];
     const newName = String(sess?.title ?? "").trim();
     const previousName = t.sessionTitle?.session === t.session ? t.sessionTitle?.title : undefined;
     const shown = newName && (t.autoTitle || (previousName !== undefined && previousName !== newName)) ? { ...t, title: newName } : t;
-    const row = taskRow(ctx, shown, sess, kids, ack);
+    const row = taskRow(ctx, shown, sess, kids, ack, undefined, light);
     let activityAt = 0;
     let userActivityAt = 0;
     let answeredAt = 0;
@@ -342,7 +365,7 @@ function viewRaw(input: { parts?: string[]; helpers?: LiveSession[] } | null, ct
     }
     return { ...slim(row), activityAt, userActivityAt, answeredAt };
   })]));
-  return { parts: rows, project: ctx.workspace.project };
+  return { parts: rows, project: ctx.workspace.project, ...(doneCount !== undefined ? { doneCount } : {}) };
 }
 
 /**
@@ -475,6 +498,7 @@ function repliedLast(s: Store, t: Task) {
 function stopWhy(t: Task, sess: any, s?: Store): Text {
   if (sess?.status === "error") return sess.error ? T("superagent.stop.errorSaid", { e: String(sess.error) }) : T("superagent.stop.error");
   if (sess?.stopReason === "cancelled") {
+    if (sess.stopError) return String(sess.stopError);
     const err = String(sess.reply ?? "").split(/\n\s*\n/).reverse().find((p) => /^(出错：|Error: )/.test(p.trim()));
     return err ? err.trim().replace(/^(出错：|Error: )/, "") : T("superagent.stop.youStopped");
   }
@@ -482,7 +506,7 @@ function stopWhy(t: Task, sess: any, s?: Store): Text {
   if (!sess) return T("superagent.stop.closed");
   // Never had a turn: a conversation the person opened themselves (local/blank.ts, a fork) starts quiet and waits for
   // their first message; it hasn't stopped anything (the row said 停下了 the moment it was opened, 2026-11-25)
-  if (!sess.stopReason && !String(sess.reply ?? "").trim() && !sess.personSaid) return T("superagent.stop.notStarted");
+  if (!sess.stopReason && !String(sess.reply ?? sess.lastText ?? "").trim() && !sess.personSaid) return T("superagent.stop.notStarted");
   if (s && repliedLast(s, t)) return T("superagent.stop.replied");
   // ui/src/lib/tasks.ts compares this one ("停下了" / "Stopped"): keep both exact
   return T("superagent.stop.stopped");

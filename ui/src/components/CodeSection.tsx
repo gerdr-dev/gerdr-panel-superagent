@@ -115,16 +115,29 @@ const NO_CHATS = { listed: [], recent: [], older: [], working: false };
 const BotGroup: ((p: Record<string, unknown>) => any) | undefined = (core as any).BotGroup;
 const BotGroups: ((p: { panel: string; exclude?: string[] }) => any) | undefined = (core as any).BotGroups;
 const useBotChats: (key: string) => { listed: any[]; recent: any[]; older: any[]; working: boolean } = (core as any).useBotChats ?? (() => NO_CHATS);
-const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = {
-  main: null,
-  asks: 0,
-  secOpen: [],
-  standing: {},
-  agents: [],
-  agent: "",
-  worker: "",
-  repos: [],
-  runningOrder: "waiting-first",
+const META_CACHE_KEY = `gerdr-panel-superagent.meta.v1.${project}`;
+const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = (() => {
+  const def = {
+    main: null as Main,
+    asks: 0,
+    secOpen: [] as SecOpen[],
+    standing: {} as Record<string, "review" | "done">,
+    agents: [] as AgentOpt[],
+    agent: "",
+    worker: "",
+    repos: [] as { path: string; color?: string }[],
+    runningOrder: "waiting-first" as "waiting-first" | "recent",
+  };
+  try {
+    const raw = localStorage.getItem(META_CACHE_KEY);
+    if (raw) return { ...def, ...JSON.parse(raw) };
+  } catch {}
+  return def;
+})();
+const saveMeta = () => {
+  try {
+    localStorage.setItem(META_CACHE_KEY, JSON.stringify(last));
+  } catch {}
 };
 type Status = "todo" | "running" | "review" | "done";
 const LABEL: Record<Status, string> = { todo: L("待办", "To do"), running: L("进行中", "In progress"), review: L("待验收", "To review"), done: L("已完成", "Done") };
@@ -153,7 +166,8 @@ export function CodeSection() {
 
 /** The panel's working part, around CodeView: follows the tasks and the panes, gives Code's menus and pages our items, and draws the list. */
 export function Fusion({ children }: { children: React.ReactNode }) {
-  const { tasks, act } = useTasks();
+  const [doneOpen, foldDone] = useFold("done");
+  const { tasks, act, doneCount, doneLoaded } = useTasks({ needDone: doneOpen });
   const cur = useCodeSession();
   const switching = useRef(new Set<string>());
   const rows = useCodeRows();
@@ -177,6 +191,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           setMain(last.main);
           setAsks(last.asks);
           setSecOpen(last.secOpen);
+          saveMeta();
         },
         () => {},
       ),
@@ -217,7 +232,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Where the person's own conversations stand (local/own.ts); a move shows at once, the file follows
   const [standing, setStanding0] = useState<Record<string, "review" | "done">>(last.standing);
   const setStanding = (f: Record<string, "review" | "done"> | ((cur: Record<string, "review" | "done">) => Record<string, "review" | "done">)) =>
-    setStanding0((cur) => (last.standing = typeof f === "function" ? f(cur) : f));
+    setStanding0((cur) => {
+      const next = (last.standing = typeof f === "function" ? f(cur) : f);
+      saveMeta();
+      return next;
+    });
   useRefresh(
     () =>
       run<{ standing: Record<string, "review" | "done"> }>("own.get").then(
@@ -259,7 +278,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           setRepos((last.repos = r.settings.repos ?? [])),
           setAgent((last.agent = r.settings.router.agent ?? "")),
           setWorkerAgent((last.worker = r.settings.worker?.agent ?? "")),
-          setRunningOrder((last.runningOrder = r.settings.runningOrder === "recent" ? "recent" : "waiting-first"))
+          setRunningOrder((last.runningOrder = r.settings.runningOrder === "recent" ? "recent" : "waiting-first")),
+          saveMeta()
         ),
         () => {},
       ),
@@ -304,7 +324,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Open by default (the person, 2026-11-25): a message the secretary just put in 待办 is what to look at next, and a
   // folded group hid it. Folding it still sticks (localStorage)
   const [todoOpen, foldTodo] = useFold("todo", true);
-  const [doneOpen, foldDone] = useFold("done");
   const [otherOpen, foldOther] = useFold("other", true);
   const [chatsOpen, foldChats] = useFold("chats", true);
 
@@ -977,7 +996,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           ...(!byTime ? sorted(youTasks, youOwn) : []),
           ...(activeOpen ? sorted(activeTasks, activeOwn, byTime) : []),
         ], currentRow)}
-        {activeOpen && !you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{L("没有进行中的", "Nothing in progress")}</div>}
+        {activeOpen && tasks !== null && !you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{L("没有进行中的", "Nothing in progress")}</div>}
       </Drop>
 
       {/* Always listed, empty ones too: each is where a row is dragged to */}
@@ -990,7 +1009,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           {reviewOpen && taskWindow(sorted(review, reviewOwn), currentRow)}
         </Drop>
         <Drop to="done" onMove={onMove}>
-          <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={L("已完成 {n}", "Done {n}", { n: done.length + doneOwn.length })}>
+          <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={L("已完成 {n}", "Done {n}", { n: (!doneLoaded && doneCount !== undefined ? Math.min(doneCount, 30) : done.length) + doneOwn.length })}>
             {/* No 等你 here (the person, 2026-12-07): a finished task's question left open is moot, not something to
                 go and answer — it lit the folded group for a task nobody needs to look at again */}
             {busyHint(doneOpen, done, doneOwn)}
