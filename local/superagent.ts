@@ -545,11 +545,15 @@ function threadsRaw(input: { q?: string }, ctx: Ctx) {
             ].filter((n): n is string => !!n),
           ),
         ];
+        // Shown for a conversation with nothing left in the log, instead of its bare key
+        const remembered = tasks
+          .flatMap((y) => [...threadsOf(y).filter((h) => h.source === c.source && h.key === c.key).map((h) => (h as { where?: string }).where), ...(y.waits ?? []).filter((w) => w.on?.source === c.source && at(w.on.key)).map((w) => w.where)])
+          .find(Boolean);
         const r = routeOf(ctx, tasks, c);
         v = {
           source: c.source,
           key: c.key,
-          place: ev ? placeOf(ev) || c.key : c.key,
+          place: (ev ? placeOf(ev) : remembered) || c.key,
           url: ev?.url,
           lastAt: seen?.at,
           last: seen ? firstLine(seen.event.text || seen.event.title || "") : undefined,
