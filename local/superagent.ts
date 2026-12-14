@@ -100,7 +100,7 @@ async function one(d: Decision, ctx: Ctx) {
           const x = find(s, t.id);
           const th = x.threads ?? (x.origin?.key ? [{ source: x.origin.source, key: x.origin.key }] : []);
           if (th.some((y) => y.source === e.source && y.key === e.key)) return false;
-          x.threads = [...th, { source: e.source, key: e.key! }];
+          x.threads = [...th, { source: e.source, key: e.key!, ...(e.me ? {} : { where: placeOf(e) }) }];
           return true;
         });
       // told: the task already has it (the secretary asked the user first, then made the task itself): only linked,
@@ -531,7 +531,20 @@ function threadsRaw(input: { q?: string }, ctx: Ctx) {
         // A thread nobody spoke in lately (only its key, "D09…/1796…") still carries the names of the chat it is in
         const top = c.key.split("/")[0];
         const outer = top !== c.key ? s.items.filter((x) => x.event.source === c.source && x.event.key === top) : [];
-        const names = [...new Set([...here, ...outer].map((x) => [x.event.who, x.event.place].filter(Boolean).join(" ")).filter(Boolean))];
+        const at = (k: string) => k === c.key || k === top;
+        const names = [
+          ...new Set(
+            [
+              ...[...here, ...outer].map((x) => [x.event.who, x.event.place].filter(Boolean).join(" ")),
+              // What the tasks themselves remember of it: past the log's window these are the only names left
+              ...tasks.flatMap((y) => [
+                ...threadsOf(y).filter((h) => h.source === c.source && at(h.key)).map((h) => (h as { where?: string }).where),
+                ...(y.waits ?? []).filter((w) => w.on?.source === c.source && at(w.on.key)).map((w) => w.where),
+                y.origin?.source === c.source && y.origin.key && at(y.origin.key) ? placeOf(y.origin as any) : undefined,
+              ]),
+            ].filter((n): n is string => !!n),
+          ),
+        ];
         const r = routeOf(ctx, tasks, c);
         v = {
           source: c.source,

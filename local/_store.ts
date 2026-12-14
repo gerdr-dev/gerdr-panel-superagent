@@ -242,7 +242,7 @@ export type Task = {
    * The conversations it follows (source + key): its origin's, and any the Superagent attached since. A message in
    * one goes straight to this task's worker, without Eval (_main.ts subscribers). Unset on older tasks: the origin's.
    */
-  threads?: { source: string; key: string }[];
+  threads?: { source: string; key: string; /** The place in words when it was attached ("slack-me · 私聊 · Liber"): 去向's log keeps only the latest messages, so a quiet DM's name is gone from there */ where?: string }[];
   /** Everything it waits on, open and lately ended (_waits.ts): where it stands follows from these. */
   waits?: Wait[];
   origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: { kind: string; data?: unknown }; /** The sender, as the event named them: who the reply goes to */ who?: string };
