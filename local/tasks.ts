@@ -355,8 +355,10 @@ function viewRaw(input: { parts?: string[]; helpers?: LiveSession[] } | null, ct
 function slim<T extends Task>(t: T) {
   // activity: the page doesn't show it (teams() has already taken its newest time); notes: only a finished card's view
   const { activity, notes, ...card } = t;
-  // Only replies still waiting are shown (待发送); a sent / skipped one's card asks outbox.status
-  const pending = t.outbox?.filter((o) => o.state === "pending");
+  // Only replies still waiting are shown (待发送); a sent / skipped one's card asks outbox.status. The person's own
+  // replies from the to-do page (tasks.reply, mine) stay: the page lists them (they were cut here, so a sent reply
+  // showed nowhere, 2026-12-14)
+  const pending = t.outbox?.filter((o) => o.state === "pending" || o.mine);
   const rest = { ...card, outbox: pending?.length ? pending : undefined };
   if (t.status !== "done" && t.status !== "dropped") return rest;
   return {

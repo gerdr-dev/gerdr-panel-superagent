@@ -1525,7 +1525,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
           <Links t={t} />
           {t.assigned?.state === "ask" && <AssignBox t={t} act={act} save={save} />}
           {t.assigned && t.assigned.state !== "ask" && !t.session && <ReplyBox t={t} act={act} />}
-          <SentReplies t={t} />
+          {!replyOpen && <SentReplies t={t} />}
           {!inComposer && replyBox}
           {err && (
             <p role="alert" className="text-[12px] text-bad">
@@ -1626,6 +1626,7 @@ function ReplyArea({ t, act, to, bare, text, setText, on, setOn, onSent }: { t: 
         <span className="min-w-0 truncate" title={t.origin?.title}>
           {L("回复 {who}", "Reply to {who}", { who: to })}
         </span>
+        <SentTip t={t} />
         {t.replyByAi && !!text.trim() && t.replyDraft === text && (
           <span className="shrink-0 rounded-full bg-brand/10 px-1.5 text-[11px] text-brand">{L("秘书拟", "Drafted")}</span>
         )}
@@ -1670,6 +1671,37 @@ function ReplyArea({ t, act, to, bare, text, setText, on, setOn, onSent }: { t: 
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * How many replies went out from the reply strip, the replies themselves in a bubble on hover (a tap on a touch
+ * screen): where to look back at what was sent, without a list taking the page (the person, 2026-12-14).
+ */
+function SentTip({ t }: { t: Task }) {
+  const mine = (t.outbox ?? []).filter((o) => o.mine);
+  const [open, setOpen] = useState(false);
+  if (!mine.length) return null;
+  return (
+    <span className="group relative shrink-0" onMouseLeave={() => setOpen(false)}>
+      <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1 rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground hover:text-foreground">
+        <Check className="size-3" />
+        {L("已回复 {n}", "Replied {n}", { n: mine.length })}
+      </button>
+      <div
+        className={clsx(
+          "absolute bottom-full left-0 z-50 mb-1.5 w-72 max-w-[80vw] space-y-2 rounded-lg border bg-popover p-2.5 text-popover-foreground shadow-md",
+          open ? "block" : "hidden group-hover:block",
+        )}
+      >
+        {mine.map((o) => (
+          <div key={o.id} className="space-y-0.5">
+            <div className="text-[11px] text-muted-foreground">{L("{at} 发给 {who}", "To {who} · {at}", { who: o.where, at: ago(o.doneAt ?? o.at) })}</div>
+            <div className="text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{o.text}</div>
+          </div>
+        ))}
+      </div>
+    </span>
   );
 }
 
