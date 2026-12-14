@@ -1382,6 +1382,24 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     : t.routing || (sent !== null && !t.repo?.trim()) ? assigningText()
     : sent !== null ? L("正在启动 worker", "Starting the worker")
     : null;
+  // Above the composer, with what goes out on 派出去 (the person, 2026-12-14: under the brief it sat apart from the
+  // box that sends it); in the column when there is no composer
+  const replyBox = t.canReply && !t.routing && sent === null && (
+    <label className="block space-y-1.5">
+      <span className="block text-[12px] text-muted-foreground">
+        {L("派出去时回复", "When assigned, reply to")}
+        {t.origin?.title ? <span title={t.origin.title}> {t.origin.title.split(/[:：]/)[0].slice(0, 40)} </span> : L("对方", " the sender")}
+        <span className="opacity-70">{L(" · 留空就不回", " · leave empty to not reply")}</span>
+      </span>
+      <textarea
+        rows={2}
+        value={reply}
+        onChange={(e) => setReply(e.target.value)}
+        placeholder={L("派出去时发给发消息的人", "Sent to the person who wrote, when assigned")}
+        className={`w-full resize-y rounded-md border bg-background px-3 py-2 ${txt} leading-relaxed outline-none focus:ring-2 focus:ring-ring`}
+      />
+    </label>
+  );
   const header = (toggle: React.ReactNode) => (
     // One line over the chat's column, so the bubble sits where the worker's chat will draw its first message
     <div className="flex items-center gap-2 px-3 py-1.5">
@@ -1461,22 +1479,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
           <Links t={t} />
           {t.assigned?.state === "ask" && <AssignBox t={t} act={act} save={save} />}
           {t.assigned && t.assigned.state !== "ask" && !t.session && <ReplyBox t={t} act={act} />}
-          {t.canReply && !t.routing && sent === null && (
-            <label className="block space-y-1.5">
-              <span className="block text-[12px] text-muted-foreground">
-                {L("派出去时回复", "When assigned, reply to")}
-                {t.origin?.title ? <span title={t.origin.title}> {t.origin.title.split(/[:：]/)[0].slice(0, 40)} </span> : L("对方", " the sender")}
-                <span className="opacity-70">{L(" · 留空就不回", " · leave empty to not reply")}</span>
-              </span>
-              <textarea
-                rows={2}
-                value={reply}
-                onChange={(e) => setReply(e.target.value)}
-                placeholder={L("派出去时发给发消息的人", "Sent to the person who wrote, when assigned")}
-                className={`w-full resize-y rounded-md border bg-background px-3 py-2 ${txt} leading-relaxed outline-none focus:ring-2 focus:ring-ring`}
-              />
-            </label>
-          )}
+          {!(foot && !progress) && replyBox}
           {err && (
             <p role="alert" className="text-[12px] text-bad">
               {err}
@@ -1485,7 +1488,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
         </div>
       </div>
       {foot && !progress && (
-        <div className="mx-auto w-full max-w-[800px] shrink-0 px-3 pb-3">
+        <div className="mx-auto w-full max-w-[800px] shrink-0 space-y-2 px-3 pb-3">
+          {replyBox && <div className="px-1">{replyBox}</div>}
           <div className="gerdr-composer rounded-2xl">
             <textarea
               ref={composerRef}

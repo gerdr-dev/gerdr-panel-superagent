@@ -756,6 +756,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       (core as unknown as { inboxItemShown?: (key: string, id: string) => void }).inboxItemShown?.(project, id);
     } else setDetail(id);
   };
+  // A 待办 is a page, never the drawer, on a Gerdr that has pages. A notification or the inbox can come before the
+  // page opener is ready (the panel just switched to, its Code not hosted yet) or before the task list has loaded, and
+  // openDetail then fell back to setDetail: the old drawer popped up (the person, 2026-12-14). So the drawer stays
+  // shut for a 待办 and the task moves to its page once both are there
+  const hasPages = !!(core as unknown as { useOpenPage?: unknown }).useOpenPage;
+  const todoHeld = hasPages && detailTask?.status === "todo";
+  useEffect(() => {
+    if (todoHeld && openPage) openDetail(detailTask!.id);
+  }, [todoHeld, detailTask?.id, !!openPage]);
   // ⌘K finds any task (finished ones too, not only those listed), and opens it like a click on its row: its worker's
   // conversation, or the card of one not handed out. This lived in the board (BoardPage), which isn't drawn since the
   // panel hosts Code, so ⌘K had lost the tasks (2026-11-26). Same rows as the list, in its order (等你, 进行中 by
@@ -846,7 +855,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const overlays = (
     <WholeWindow>
       {/* The last task shown stays while the drawer closes, so it slides out instead of vanishing */}
-      {shownTask && (
+      {shownTask && !(hasPages && shownTask.status === "todo") && (
         <TaskDetail t={shownTask} open={!!detailTask} byId={byTask} act={act} onClose={() => setDetail("")} onGo={setDetail} onSession={(id) => (setDetail(""), showInCode(id))} />
       )}
       {ask && <AskDialog id={ask} tasks={all} act={act} onClose={() => setAsk("")} onGo={(id) => (/^a\d/.test(id) ? openAsk(id) : (setAsk(""), setDetail(id)))} />}
