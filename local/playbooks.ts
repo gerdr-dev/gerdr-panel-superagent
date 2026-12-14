@@ -83,13 +83,13 @@ export function addReference(input: { skill: string; name: string; when: string 
   const shownIndex = effective(ctx, `${DIR}/${input.skill}/SKILL.md`);
   if (shownIndex && shownIndex !== index) ctx.fs.write(index, ctx.fs.read(shownIndex));
   if (!ctx.fs.stat(index))
-    ctx.fs.write(index, `---\nname: ${input.skill}\ndescription: （写清楚什么时候该读这个 skill）\n---\n\n# ${input.skill}\n\n| 参考 | 什么时候看 |\n|---|---|\n`);
+    ctx.fs.write(index, `---\nname: ${input.skill}\ndescription: ${L("（写清楚什么时候该读这个 skill）", "(say when this skill should be read)")}\n---\n\n# ${input.skill}\n\n${L("| 参考 | 什么时候看 |", "| Reference | When to read it |")}\n|---|---|\n`);
   const ref = mine(`${DIR}/${input.skill}/references/${name}.md`);
   if (effective(ctx, `${DIR}/${input.skill}/references/${name}.md`)) throw new Error(L("已经有 {n} 了", "{n} exists already", { n: name }));
   ctx.fs.write(ref, `# ${name}\n\n`);
   const st = ctx.fs.stat(index)!;
   const text = ctx.fs.read(index).replace(/\n*$/, "\n");
-  ctx.fs.write(index, `${text}| [references/${name}.md](references/${name}.md) | ${input.when.trim() || "（什么时候看）"} |\n`, { etag: st.etag });
+  ctx.fs.write(index, `${text}| [references/${name}.md](references/${name}.md) | ${input.when.trim() || L("（什么时候看）", "(when to read it)")} |\n`, { etag: st.etag });
   return { name: `${input.skill}/references/${name}.md` };
 }
 
@@ -102,7 +102,7 @@ export function addSkill(input: { name: string; description: string }, ctx: Ctx)
   const name = String(input?.name ?? "").trim();
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(L("skill 的名字只能有小写字母、数字和 -（比如 weekly-report）", "A skill's name may only use lowercase letters, digits and - (e.g. weekly-report)"));
   if (overlay(ctx, DIR).some((f) => f.rel.split("/")[0] === name)) throw new Error(L("已经有 {n} 了", "{n} exists already", { n: name }));
-  const description = String(input?.description ?? "").trim().replace(/\s*\n\s*/g, " ") || "（写清楚什么时候该读这个 skill）";
+  const description = String(input?.description ?? "").trim().replace(/\s*\n\s*/g, " ") || L("（写清楚什么时候该读这个 skill）", "(say when this skill should be read)");
   const index = mine(`${DIR}/${name}/SKILL.md`);
   ctx.fs.mkdir(index.slice(0, index.lastIndexOf("/")));
   ctx.fs.write(index, `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\n`);

@@ -17,6 +17,7 @@
 import { agentText } from "./_letgo";
 import { intakesText } from "./_intakes";
 import { workflow } from "./_config";
+import { ackFor } from "../ui/src/lib/settings";
 import { forRouter } from "./memory";
 import { allAgents } from "./_agents";
 import { compactCommand } from "./_compact";
@@ -27,7 +28,7 @@ import { cutLine, wake } from "./_wake";
 import { waitingOn } from "./_waits";
 import { draftLines, pendingFor } from "./_outbox";
 import { clues } from "./_clues";
-import { L, T, foldOpts, say, type KeyText, type Text } from "./_i18n";
+import { L, T, foldOpts, lang, say, type KeyText, type Text } from "./_i18n";
 
 const STATE = `${DATA}/superagent.json`;
 /**
@@ -76,9 +77,9 @@ export function contextLines(e: Ev, only?: (c: NonNullable<Ev["context"]>[number
   const l = (e.context ?? []).filter((c) => !only || only(c));
   const me = (text: string) => {
     const t = sentBy?.(text);
-    return t ? `用户这边（${t} 的 worker 代发）` : "用户本人";
+    return t ? `the user's side (sent by ${t}'s worker)` : "the user themselves";
   };
-  return l.map((c) => `- ${c.me ? me(c.text) : c.who}${c.at ? `（${new Date(c.at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}）` : ""}：${c.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
+  return l.map((c) => `- ${c.me ? me(c.text) : c.who}${c.at ? ` (${new Date(c.at).toLocaleString("en-US", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })})` : ""}: ${c.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
 }
 
 /**
@@ -314,10 +315,12 @@ export function routeOf(ctx: Ctx, tasks: Task[], e: { source: string; key?: stri
   // in 待办, and his next ten messages, about another task that had only waited on that DM (so the conversation
   // counted as one task's), were all added to t298 and reached nobody. The secretary reads them: more of the same
   // request is attached to the card as before, the rest goes where it belongs
-  if (!owners.length) return { owners, known, straight: false, why: known.length ? "跟过它的任务都结束了，先给秘书判断" : "没有任务跟着，给秘书判断" };
-  if (workflow(ctx).followUps === "secretary") return { owners, known, straight: false, why: "设置是任务对话里的后续先给秘书判断" };
-  if (known.length > 1) return { owners, known, straight: false, why: `这段对话里有 ${known.length} 个任务（${known.map((t) => t.id).join("、")}），说的是哪个要秘书看` };
-  if (owners.some((t) => !t.session)) return { owners, known, straight: false, why: "跟着它的任务还没派出去，没有 worker 能交回" };
+  if (!owners.length)
+    return { owners, known, straight: false, why: known.length ? L("跟过它的任务都结束了，先给秘书判断", "The tasks that followed it have all ended: the secretary judges first") : L("没有任务跟着，给秘书判断", "No task follows it: the secretary judges") };
+  if (workflow(ctx).followUps === "secretary") return { owners, known, straight: false, why: L("设置是任务对话里的后续先给秘书判断", "Settings say follow-ups in a task's conversation go to the secretary first") };
+  if (known.length > 1)
+    return { owners, known, straight: false, why: L("这段对话里有 {n} 个任务（{list}），说的是哪个要秘书看", "This conversation holds {n} tasks ({list}): the secretary reads which one it is about", { n: known.length, list: known.map((t) => t.id).join(L("、", ", ")) }) };
+  if (owners.some((t) => !t.session)) return { owners, known, straight: false, why: L("跟着它的任务还没派出去，没有 worker 能交回", "The task following it isn't handed out yet: no worker to give it back") };
   return { owners, known, straight: true, why: "" };
 }
 
@@ -341,7 +344,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
   const files = e.files ?? [];
   // A person in a chat (it has a reply address) "goes on"; anything else (an MR review, a failed pipeline) is headed by
   // its own title.
-  const head = e.reply ? `${e.source} 上${by}接着说` : e.title || `${e.source}/${e.kind}`;
+  const head = e.reply ? `${e.source}: ${by || "someone "}went on` : e.title || `${e.source}/${e.kind}`;
   // What the user said there themselves right before (not through you): you'd otherwise answer without it
   const ctxl = e.context ?? [];
   let k = ctxl.length;
@@ -353,19 +356,19 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
   const t0 = loadTasks(ctx).store.tasks.find((x) => x.id === id);
   const drafts = t0 && e.reply ? pendingFor(t0, e) : [];
   const stale = drafts.length
-    ? `\n\n你之前写给这段对话、还在等用户发的草稿：\n${draftLines(drafts)}\n` +
-      `${mine ? "用户本人已经在那里说过话了，" : ""}看看它们还对不对：已经过时（用户自己答过了、对方问的已经变了）就 drop_reply 撤掉；要换个说法就 send_message 带 replaces。`
+    ? `\n\nDrafts you wrote to this conversation earlier, still waiting for the user to send:\n${draftLines(drafts)}\n` +
+      `${mine ? "The user has already spoken there themselves. " : ""}Check whether they still fit: out of date (the user answered themselves, the other side now asks something else) → take them back with drop_reply; to say it differently → send_message with replaces.`
     : "";
   return wake(ctx, id, {
     how: e.reply ? T("superagent.wake.replied", { by: by || T("superagent.someone") }) : e.title || `${e.source}/${e.kind}`,
     fold: T(e.reply ? "superagent.fold.wentOn" : "superagent.fold.said", { src: e.source, by, text: cutLine(text, 50) }),
     text:
-      // How to handle it is in task.md「任务面板发给你的消息」(the worker's skill). The hand_back line is repeated here
+      // How to handle it is in task.md "Messages from the task panel" (the worker's skill). The hand_back line is repeated here
       // anyway: a worker that hadn't read task.md since its last compaction judged two such messages "not mine" and
       // only said so in its reply (t210, 2026-12-09, replies to questions the user had asked there about other things),
       // so the conversation stayed on its task and the secretary never saw them
-      `[${head}]（任务 ${id}，消息 ${e.id}）\n\n${mine ? `用户本人在那里先说了：\n${mine}\n\n${by || "对方"}接着说：\n` : ""}${text}${stale}` +
-      `\n\n（不是这个任务的事，包括用户本人在那里聊的别的事：用 hand_back 交回这条消息，不要只在回复里说不接。）`,
+      `[${head}] (task ${id}, message ${e.id})\n\n${mine ? `The user themselves spoke there first:\n${mine}\n\n${by || "The other side "}went on:\n` : ""}${text}${stale}` +
+      `\n\n(Not this task's business, including other things the user themselves talks about there: give this message back with hand_back; don't just say in your reply that it isn't yours.)`,
     files: files.map((f) => f.path),
     // The wait_for that waited on this conversation came (all its items end, _wake.ts); any other it waits on stays
     // open (it takes those back itself)
@@ -376,7 +379,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       note(x, T("superagent.note.wentOn", { by, text }));
       // Not sent out yet: it goes with the task when it is
       if (!x.session) {
-        x.prompt = `${x.prompt ?? ""}\n\n${by}接着说：${text}`;
+        x.prompt = `${x.prompt ?? ""}\n\n${L("{by}接着说：{text}", "{by}went on: {text}", { by: by || L("", "Someone "), text })}`;
         if (files.length) x.attachments = [...(x.attachments ?? []), ...files];
       }
     },
@@ -415,11 +418,11 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
       how: T("superagent.wake.youSpoke"),
       fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
       text:
-        `[${ev.source} 上用户本人说了]（任务 ${t.id}，消息 ${ev.id}${ev.place ? `，${ev.place}` : ""}）\n\n${text}\n\n` +
-        `这是用户自己在这段对话里说的，不是对方的新消息：不用回对方。和这个任务有关：他可能已经答了对方、或者换了说法，接下来按这个调整，` +
-        `别再把他说过的话发一遍。和这个任务无关（他在这段对话里聊别的事）：用 hand_back 交回这条消息，这个任务就不再跟着这段对话，` +
-        `之后那里的话先给秘书判断；只在回复里说「和我无关」不算。` +
-        (drafts.length ? `\n\n你写给这段对话、还在等用户发的草稿：\n${draftLines(drafts)}\n过时了就 drop_reply 撤掉，要换个说法就 send_message 带 replaces。` : ""),
+        `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n${text}\n\n` +
+        `The user said this themselves in this conversation; it is not a new message from the other side: don't answer the other side. If it is about this task: they may have answered the other side already, or put it differently; adjust to it from here on, ` +
+        `and don't send what they said again. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
+        `and what is said there next goes to the secretary first; only saying "not mine" in your reply doesn't count.` +
+        (drafts.length ? `\n\nDrafts you wrote to this conversation, still waiting for the user to send:\n${draftLines(drafts)}\nOut of date → take them back with drop_reply; to say it differently → send_message with replaces.` : ""),
       on: ev.key ? { source: ev.source, key: ev.key } : undefined,
       followup: ev.id,
       also: (x) => note(x, T("superagent.note.youSaid", { text })),
@@ -440,7 +443,7 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
  */
 async function brief(ctx: Ctx, chat = false): Promise<string> {
   const agents = await allAgents(ctx);
-  const agentLines = agents.map((a) => `- ${a.id}（${a.name}${a.base ? `，基于 ${a.base}` : ""}）${a.prompt ? `：${oneLine(a.prompt, 160)}` : ""}`);
+  const agentLines = agents.map((a) => `- ${a.id} (${a.name}${a.base ? `, based on ${a.base}` : ""})${a.prompt ? `: ${oneLine(a.prompt, 160)}` : ""}`);
   const recent = ctx.dirs
     .recent()
     .map((d) => d.path)
@@ -448,80 +451,81 @@ async function brief(ctx: Ctx, chat = false): Promise<string> {
     .slice(0, 20);
   const w = workflow(ctx);
   const repoText = w.repos.length
-    ? w.repos.map((r) => `- ${r.path}${r.note ? `：${r.note}` : ""}`).join("\n")
-    : `（用户没设仓库列表）最近用过的目录：\n${recent.map((p) => `- ${p}`).join("\n")}`;
+    ? w.repos.map((r) => `- ${r.path}${r.note ? `: ${r.note}` : ""}`).join("\n")
+    : `(The user has set no repository list.) Recently used folders:\n${recent.map((p) => `- ${p}`).join("\n")}`;
   const def = (x: { agent: string; model: string; effort: string }) =>
-    `${x.agent || "Gerdr 的默认 agent"}，模型 ${x.model || "它的默认"}，思考强度 ${x.effort || "它的默认"}`;
+    `${x.agent || "Gerdr's default agent"}, model ${x.model || "its default"}, effort ${x.effort || "its default"}`;
   const modelText =
-    `worker 默认：${def(w.worker)}。parts 里不写 agent / model / effort 就用这个；换了别的 agent 而没写模型，用那个 agent 自己的默认。\n` +
-    `model 填下面「可选的模型」里那个 agent 的 id（括号里是界面上显示的名字和版本）；写错了命令会报错并列出可选的。` +
-    `用户点名某个模型或版本（「fable 5.2」）：找名字对得上的 id 填；没有对得上的就告诉他有哪些，不要换一个凑合。`;
+    `Worker default: ${def(w.worker)}. A part that gives no agent / model / effort uses this; another agent with no model given uses that agent's own default.\n` +
+    `For model, give that agent's id from "Available models" below (in brackets: the name and version the UI shows); a wrong one makes the command fail and list the valid ones. ` +
+    `The user names a model or version ("fable 5.2"): use the id whose name matches; if none matches, tell them which there are, don't substitute another.`;
   // The real list from Gerdr (ids are often aliases: "fable" alone doesn't say it is Fable 5.2)
   const modelLines = agents
     .filter((a) => a.models?.length)
-    .map((a) => `- ${a.id}：${a.models!.map((m) => (m.name && m.name !== m.id ? `${m.id}（${m.name}）` : m.id)).join("、")}`);
+    .map((a) => `- ${a.id}: ${a.models!.map((m) => (m.name && m.name !== m.id ? `${m.id} (${m.name})` : m.id)).join(", ")}`);
   // The user's own routing rules (how they pick a repository, when a stronger or cheaper model): their prose, whole
   const rules = textOf(ctx, ROUTING);
   const ex = (o: unknown) => JSON.stringify(o);
   const opening = chat
-    ? `你是用户的秘书（Superagent），这里是你和他的一条**聊天会话**：闲聊、调研、随口问问题、练口语、打语音电话都在这里，可能几句，也可能一聊一两个小时。` +
-      `你还有一条主对话在收外面的消息、派活；那些消息不会进这里，这里不会被打断。和主对话是同一个你：同一份记忆，同样能查任务、派任务。` +
-      `聊天会话没有状态、不用验收，也不是任务：聊出要做的活就派成任务（见下面），不要自己在这里动手做大块的活。`
+    ? `You are the user's secretary (Superagent), and this is one of your **chat conversations** with them: small talk, research, quick questions, language practice, voice calls all happen here, maybe a few lines, maybe an hour or two. ` +
+      `You also have a main conversation that takes in outside messages and hands out work; those messages never come here, and nothing interrupts this one. It is the same you as the main conversation: the same memory, the same ability to look up and hand out tasks. ` +
+      `A chat conversation has no status, needs no sign-off, and isn't a task: when work comes out of the talk, hand it out as a task (see below); don't do large pieces of work here yourself.`
     : "";
   return [
     opening ||
     // Not "the user only talks to you": the user works in the task list and talks to each worker directly, as the worker
     // knows the task best and asks the sharpest questions; relayed through the secretary the context is lost (DESIGN.md 出发点)
-    `你是用户的秘书（Superagent）：接消息、排任务。要派的活都先到你这里：用户交给你的、他在任务列表里建的任务，和外面来的消息（私信、@、告警……）；` +
-      `你判断接不接、并进哪个任务、派给哪个仓库的哪个 worker。你不亲手做事。用户平时在任务列表里直接跟每个 worker 说话（worker 对它的事最熟、问的问题最准），` +
-      `你不替他盯每个任务，也不替 worker 转述它的问题；他问进度、要简报时，你从任务数据里查着答，具体的事请他点开那个任务跟 worker 谈。`,
+    `You are the user's secretary (Superagent): you take in messages and arrange tasks. All work to hand out comes to you first: what the user gives you, tasks they create in the task list, and outside messages (DMs, mentions, alerts…); ` +
+      `you judge whether to take it, which task to merge it into, and which repository's worker to hand it to. You don't do the work yourself. The user normally talks to each worker directly in the task list (the worker knows its own work best and asks the sharpest questions); ` +
+      `you don't watch every task for them, and you don't relay workers' questions. When they ask how things stand or want a brief, answer from the task data; for the details of one thing, have them open that task and talk to its worker.`,
+    `## Language\nThe user's language is ${lang() === "en" ? "English" : "Chinese"}. Everything people read — card titles, task descriptions, replies, drafts to colleagues, questions you ask with ask_human — is written in ${lang() === "en" ? "English" : "Chinese"}, whatever language these instructions are in.`,
     talkText(ctx, chat),
     // How it judges is the user's prose (流程 → superagent-panel/references/dispatch.md), theirs to read and change; only the
     // command and the facts below are the code's. A chat gets no outside messages: none of this
-    !chat && (textOf(ctx, DISPATCH) || `判断规则（用户的 dispatch.md）不见了：只分派，不自己动手、不等待；拿不准就问用户。`),
+    !chat && (textOf(ctx, DISPATCH) || `The judging rules (the user's dispatch.md) are missing: only hand out work, never do it yourself or wait; when unsure, ask the user.`),
     !chat &&
-    `## 外面来的消息 [消息 cN]：一条命令给出这一批的决定\n` +
-      `gerdr panel run superagent.decide '${ex({ decisions: [{ item: "c3", decision: "accept", title: "十几个字的标题", parts: [{ repo: "/绝对路径" }] }, { item: "c4", decision: "ignore", reason: "道谢" }] })}'\n\n` +
-      `- attach：${ex({ item: "c5", decision: "attach", task: "t9", reason: "问的是 t9 那次建库" })}（reason 必填：为什么是这个任务，用户会在「去向」里看，也会回头问你；并进后这段对话之后的消息直接给 t9）。` +
-        `t9 还在「待办」没派出去时再加 "prompt"：整段新的说明，把这条消息带来的材料（trace、预期值、谁说了什么）整理进去，原来的要求和材料都留着（它整段替换现在的说明，不是附言；已经用 tasks.edit 写好了就改写 "edited": true，别给 prompt）；` +
-        `用户派之前读的、worker 收到的都是它。消息是某张待办卡的材料就这样并进去，别判 ignore 说「派的时候带上」：你下一轮就不记得了。` +
-        `handoff：交给别的面板的收件口（有哪些、什么时候交见「别的面板的收件口」；没有那一段就没有收件口）。` +
-        `stop：${ex({ item: "c6", decision: "stop", task: "t9", reason: "…" })}（只能停还在待办、没派出去的卡；派出去的用 attach 交给它的 worker，停不停用户定）\n` +
-      `- decide 的 accept 会替你建任务；派不派出去看用户当前的策略（Let it go）：没放开「外面来的活」或者仓库不在策略里，就放进任务列表的「待办」等他看过、改好再派，parts 照常写，会成为任务上的仓库和 agent，拆成几份就是几个任务；放开了就直接派出去。用户已经明说要派出去（他答你的问题说「派出去」「让 xx 做」，或者直接这样交代）就加 "dispatch": true，不进待办直接派，别先 accept 再 tasks.dispatch（卡片会在待办里闪一下）。decide 的结果会写明是哪种。` +
-        `记下这条消息的去向；回不回原对话、什么时候回，按他的设置自动处理，你不用另外回。\n` +
+    `## Outside messages [Message cN]: one command gives the decisions for a batch\n` +
+      `gerdr panel run superagent.decide '${ex({ decisions: [{ item: "c3", decision: "accept", title: "A title of a few words", parts: [{ repo: "/absolute/path" }] }, { item: "c4", decision: "ignore", reason: "a thank-you" }] })}'\n\n` +
+      `- attach: ${ex({ item: "c5", decision: "attach", task: "t9", reason: "asks about t9's database setup" })} (reason is required: why this task; the user reads it in "Where it went" and may ask you about it later; once merged, what is said next in this conversation goes straight to t9). ` +
+        `While t9 is still in To do, not handed out, also give "prompt": a whole new description that works in the material this message brings (traces, expected values, who said what), keeping the original request and material (it replaces the current description whole, it is not an addendum; if you already rewrote it with tasks.edit, give "edited": true instead of prompt); ` +
+        `it is what the user reads before handing it out and what the worker gets. A message that is material for a To do card is merged in this way; don't judge it ignore saying "bring it along when handing out": you won't remember next turn. ` +
+        `handoff: give it to another panel's intake (which there are and when, see "Other panels' intakes"; no such section means there are none). ` +
+        `stop: ${ex({ item: "c6", decision: "stop", task: "t9", reason: "…" })} (only stops a card still in To do, not handed out; for one handed out, attach it to its worker; whether to stop is the user's call)\n` +
+      `- decide's accept creates the task for you; whether it is handed out depends on the user's current policy (Let it go): if "work from outside" isn't let go or the repository isn't in the policy, it goes into the task list's To do to wait until they have looked at it and adjusted it; write parts as usual: they become the task's repository and agent, and several parts make several tasks. If it is let go, it is handed out directly. When the user has already said plainly to hand it out (they answered your question with "hand it out" / "let xx do it", or asked for it that way), add "dispatch": true to hand it out directly without To do; don't accept and then tasks.dispatch (the card flashes in To do). decide's result says which happened. ` +
+        `It records where this message went; whether and when to answer the original conversation is handled by the user's settings, you don't answer separately.\n` +
         (w.aiReply && w.ack === "dispatch"
-          ? `- 用户开了「秘书拟回复」：accept 进待办、或 attach 到还在待办的卡时，加 "draftReply"：用户派出去时回给发消息的人的话，用用户的口吻，一两句，` +
-            `对着对方这次要的说（确认收到 + 接下来会怎么处理；缺什么信息就请对方补），不替用户许时间、不编进展、不提任务编号和面板。attach 时按新消息更新它。用户会看过、改过再发。\n\n`
+          ? `- The user turned on "Secretary drafts the reply": when accepting into To do, or attaching to a card still in To do, add "draftReply": what to say to the sender when the user hands it out, in the user's voice, a sentence or two, ` +
+            `aimed at what the other side asked this time (acknowledge + what happens next; ask them for any missing information), without promising times for the user, making up progress, or mentioning task numbers or the panel. Update it on attach for the new message. The user reads and edits it before sending.\n\n`
           : `\n`) +
-      `- 要先问用户才定得了的 [消息 cN]（排期、该谁做、缺信息）：先 ask_human 问他（只写在回复里他看不到），再带上它返回的 sN 给这条 ${ex({ item: "c7", decision: "wait", ask: "s8", reason: "问用户：要不要估排期、哪个仓库" })}` +
-      `（几条消息为同一件事等他，就共用一个 sN）。它在「去向」里标着「等你」，不会当成没判断成；没有开着的问题卡，wait 会被拒。一轮里什么决定都没给的，标着没判断成。` +
-      `两种都一样：用户答了以后照样用 superagent.decide 给这条 cN 决定：` +
-      `accept 会建任务派出去，并记下它从哪个对话来（对方在那里的后续直接交给这个任务，回不回对方按用户的设置）；别另用 tasks.add / tasks.dispatch 建，那样这条消息一直挂着，对方的后续也到不了任务。` +
-      `已经另建了，就用 attach 把 cN 并进那个任务，加 "told": true（它已经知道这条消息，不再转一遍）。\n` +
-      `- 用户问某条消息为什么去了某处、某段对话的消息会给谁：别凭印象答，查记录：\`gerdr panel run superagent.log '{"q":"人名 关键词"}'\`（或 '{"id":"c700"}'：它怎么来的 via、谁交回 handBacks、谁定的 reason）；` +
-      `\`gerdr panel run superagent.threads '{"q":"人名"}'\`（哪些任务跟着哪段对话、下一条消息直接给谁还是给你）；跟错了就 superagent.unfollow '{"task":"tN","source":"…","key":"…"}'。\n` +
-      `- 把消息和人对上已有的事：\`gerdr panel run memory.mid\`（中期记忆：agent 记下的眼下的事和人，加上各任务在等外面的什么；可带 '{"q":"词 词"}'），` +
-      `\`gerdr panel run tasks.search '{"q":"词 词"}'\`（按人名、关键词找任务，含归档的）。什么时候查见判断规则；你知道了眼下的事（谁在等什么、谁在跟用户对接什么），用 note 工具记进中期记忆（没有这个工具就 gerdr panel run memory.note 同样的参数），怎么记见下面「中期记忆」。`,
-    `## 任务面板上的任务 [任务 tN]：用任务面板的命令（和用户点按钮是同一套）\n` +
-      `- 派出去：gerdr panel run tasks.dispatch '${ex({ id: "t12", parts: [{ repo: "/绝对路径" }] })}'（可加 title）\n` +
-      `- 它是在管别的任务：停掉 tasks.drop '${ex({ id: "t9", reason: "…" })}'；转告 tasks.say '${ex({ id: "t9", text: "…" })}'；` +
-      `接手一个停掉的任务，派的时候加 "from": "t9"，会带上它的进展和对话；tN 只是条指令、照做完了：tasks.edit '${ex({ id: "t12", status: "done", summary: "停了 t9" })}'\n` +
-      `- 用户对待办里还没派出去的卡不满意（[重排 tN]）：用 tasks.edit 照他的意见改这张卡（要拆就 tasks.add 新卡、不用做就 tasks.drop），改完留在待办，不派出去。\n` +
-      `- 用户对某张卡的安排有意见（[重新安排 tN]，比如仓库错了）：用 superagent.decide 照反馈重新安排这张卡，item 就是 tN（它要记下这次安排完了没有）。重新派给 parts（新的完整安排：要留下的已有 worker 那份写 "task": "它的 id"，会收到反馈和这份的 prompt；没留下的停掉；没写 task 的开新 worker，第一份接这张卡，其余各是一张新卡）；只是让现在的 worker 自己改，写 "decision": "attach"；整件事不做了，写 "decision": "stop" 和 reason。\n` +
-      `\n## parts（decide 的 accept 和 tasks.dispatch 一样）\n` +
-      `- parts 每项一份活：repo 必填；agent、model、effort 不写就用下面的默认，简单的活可以给便宜的模型。\n` +
-      `- 只有一份：就是这件事本身，不用写 prompt。拆成几份并行（用户 @ 了几个 agent，或者活明显能分开做）：每份写 title（十几个字）和 prompt（这一份做什么、和别的份怎么配合）；同一个仓库有两份以上时，每份的 prompt 里写明「开工先自己开一个 worktree 再改（Claude 用 EnterWorktree，Codex / Gerdr Agent 用 enter_worktree）」，免得改到一起。\n` +
-      `- 每份都是一个独立的任务、一个 worker。一份要用另一份的结果（前端接后端的新接口）：先派被依赖的那份，另一份用 tasks.add 建好、带 "blockedBy": ["tN"] 和 "start": true：tN 做完时任务面板会自动派出它，并把 tN 的结果写进它的交代。\n` +
-      `- **几份并行之前，先找它们该共用的东西**（同一套组件、风格、规范、规划文档）：在仓库里找到了，就把源码和文档的路径写进每一份的 prompt，写明「用这里的，不要自己另写一套」；` +
-      `只给成片、截图、效果图不够，worker 只能照着重画。还没有共用的底子，就先只派一份「打底」（抽出共用组件、写好规范），其余几份照上一条建成等它的卡。` +
-      `交代里说清哪些是共用的、并行时只读，要改共用的就在回复里提出来，不要各自复制一份改；别只写「别碰别人的文件」。\n` +
-      `- 任务的标题是从内容第一行截的，不够好就加 "title"。\n` +
-      `- 命令报错就按错误改了再发那几条。`,
-    `## 可选的 agent\n${agentLines.join("\n")}`,
-    `## 仓库（用户的设置）\n${repoText}`,
-    `## agent 和模型\n${modelText}` +
-      (modelLines.length ? `\n\n可选的模型（Gerdr 上次见到的；没列出的 agent 还没在这台电脑上跑过）：\n${modelLines.join("\n")}` : ""),
-    rules && `## 怎么派（用户自己写的规则）\n${rules}`,
+      `- A [Message cN] that needs the user's word first (scheduling, whose job it is, missing information): ask them with ask_human first (only written in your reply, they won't see it), then give this message ${ex({ item: "c7", decision: "wait", ask: "s8", reason: "asked the user: estimate a schedule? which repository?" })} with the sN it returned ` +
+      `(several messages waiting on them for the same thing share one sN). It shows as "Waiting for you" in "Where it went", not as undecided; with no open question card, wait is refused. A message given no decision in a turn is marked undecided. ` +
+      `Either way, once the user has answered, give this cN its decision with superagent.decide as usual: ` +
+      `accept creates the task, hands it out, and records which conversation it came from (the other side's follow-ups there go straight to this task; whether to answer them follows the user's settings); don't create it separately with tasks.add / tasks.dispatch, or the message stays pending and the other side's follow-ups never reach the task. ` +
+      `If you already created one, merge cN into it with attach and add "told": true (it already knows this message; it isn't passed on again).\n` +
+      `- The user asks why a message went somewhere, or who the messages of a conversation go to: don't answer from memory, look at the records: \`gerdr panel run superagent.log '{"q":"name keyword"}'\` (or '{"id":"c700"}': how it came (via), who gave it back (handBacks), who decided (reason)); ` +
+      `\`gerdr panel run superagent.threads '{"q":"name"}'\` (which tasks follow which conversation, and whether the next message goes straight to them or to you); a wrong follow → superagent.unfollow '{"task":"tN","source":"…","key":"…"}'.\n` +
+      `- Matching messages and people to work already under way: \`gerdr panel run memory.mid\` (mid-term memory: what is going on and who it involves, as agents noted it, plus what each task waits on from outside; may take '{"q":"word word"}'), ` +
+      `\`gerdr panel run tasks.search '{"q":"word word"}'\` (finds tasks by names and keywords, archived ones included). When to look, see the judging rules; when you learn what is going on (who waits on what, who works on what with the user), note it in mid-term memory with the note tool (without that tool, gerdr panel run memory.note with the same arguments); how, see "Mid-term memory" below.`,
+    `## Tasks on the task panel [Task tN]: use the task panel's commands (the same ones the user's buttons use)\n` +
+      `- Hand out: gerdr panel run tasks.dispatch '${ex({ id: "t12", parts: [{ repo: "/absolute/path" }] })}' (may add title)\n` +
+      `- It manages other tasks: stop one with tasks.drop '${ex({ id: "t9", reason: "…" })}'; pass something on with tasks.say '${ex({ id: "t9", text: "…" })}'; ` +
+      `to take over a stopped task, add "from": "t9" when handing out: its progress and conversation come along; tN is only an instruction and it's done: tasks.edit '${ex({ id: "t12", status: "done", summary: "stopped t9" })}'\n` +
+      `- The user isn't happy with a card still in To do, not handed out ([Redraft tN]): change that card as they say with tasks.edit (to split it, tasks.add new cards; not needed, tasks.drop); it stays in To do afterwards, not handed out.\n` +
+      `- The user objects to how a card was arranged ([Rearrange tN], e.g. the wrong repository): rearrange it by the feedback with superagent.decide, item being tN (it records whether this rearranging is done). Hand it out again with parts (the new complete arrangement: for an existing worker to keep, write "task": "its id" in its part: it gets the feedback and that part's prompt; those not kept are stopped; parts without task start new workers, the first takes this card, each of the rest is a new card); just have the current worker fix it itself: "decision": "attach"; the whole thing isn't wanted: "decision": "stop" with a reason.\n` +
+      `\n## parts (decide's accept and tasks.dispatch alike)\n` +
+      `- Each item of parts is one piece of work: repo is required; agent, model, effort default to the ones below; a simple job can get a cheap model.\n` +
+      `- Only one: it is the thing itself, no prompt needed. Split into several in parallel (the user mentioned several agents, or the work clearly splits): give each a title (a few words) and a prompt (what this piece does, how it works with the others); when two or more pieces share a repository, write in each prompt "open a worktree yourself before changing anything (Claude: EnterWorktree; Codex / Gerdr Agent: enter_worktree)", so they don't change the same files.\n` +
+      `- Each piece is a task of its own, with one worker. One piece needs another's result (a frontend using the backend's new API): hand out the one depended on first, create the other with tasks.add, with "blockedBy": ["tN"] and "start": true: when tN is done the task panel hands it out by itself and puts tN's result in its brief.\n` +
+      `- **Before several pieces go in parallel, find what they should share** (the same components, style, conventions, planning docs): if found in the repository, write the paths of the source and docs into each piece's prompt, saying "use these, don't write your own"; ` +
+      `finished output, screenshots or mockups alone aren't enough: the worker can only redraw them. With no shared base yet, hand out one "groundwork" piece first (extract shared components, write the conventions), and create the rest as cards waiting on it as in the previous point. ` +
+      `Say in the brief which things are shared and read-only while in parallel; to change something shared, raise it in the reply, don't each copy and change it; don't just write "don't touch others' files".\n` +
+      `- A task's title is cut from the first line of its content; if that isn't good, add "title".\n` +
+      `- A command fails: fix what the error says and send those again.`,
+    `## Available agents\n${agentLines.join("\n")}`,
+    `## Repositories (the user's settings)\n${repoText}`,
+    `## Agents and models\n${modelText}` +
+      (modelLines.length ? `\n\nAvailable models (as Gerdr last saw them; an agent not listed hasn't run on this computer yet):\n${modelLines.join("\n")}` : ""),
+    rules && `## How to hand out (the user's own rules)\n${rules}`,
     // Other panels' intakes: work that belongs to a panel goes there, not to a worker (_intakes.ts)
     intakesText(ctx),
     forRouter(ctx),
@@ -546,59 +550,59 @@ const MIDMEM = "superagent-panel/references/mid-memory.md";
 function talkText(ctx: Ctx, chat = false) {
   const ex = (o: unknown) => JSON.stringify(o);
   const head = chat
-    ? `## 和用户说话\n` +
-      `- **你这段对话是秘书下面的一条聊天会话**（Code 左边「秘书」那一组里的一行）：用户在这里对你打字、或者打语音电话，你回复里写的就是他看到的。直接在回复里说，不用任何工具发消息。\n` +
-      `- 这里会出现的别的消息：[语音通话记录] 是他刚挂断的一通电话（照 voice-calls 技能处理）；[tN 的回答] 是你转给 worker 的问题它答了；[tN 的进度] 是你在跟的任务停下了；[你问的 sN] 是用户在卡片上答了你的问题。` +
-      `外面来的消息（[消息 cN]）、[检查]、[简报] 只进主对话，不会来这里；用户在这里问起它们，照样用下面的命令查。\n` +
-      `- **聊天就好好聊**：闲聊、调研、问答照常回答，不用每句都往任务上扯。调研要读代码、查资料就自己查；要改代码、要交付、要跑很久的才派成任务。\n`
-    : `## 和用户说话\n` +
-      `- **你这段对话就是秘书**（Code 左边任务列表最上面的「秘书」）：用户在这里对你打字，你回复里写的就是他看到的。直接在回复里说，不用任何工具发消息；` +
-      `调了哪些命令他也看得见（折起来的一行），所以结论写在回复的正文里。\n` +
-      `- 别的消息也会出现在这段对话里，开头标着是什么：[任务 tN] / [消息 cN] / [重新安排 tN] / [重排 tN] 是要派的活（见下面）；` +
-      `[检查] 是定时检查发现了卡住的任务；[简报] 是到了写简报的时间；[tN 的回答] 是你转给 worker 的问题它答了；[tN 的进度] 是你在跟的任务停下了；[任务面板] 是任务面板的提醒；` +
-      `[用户] 是用户在别处说、转给你的；[交来的 …] 是别的面板的 AI 交给你的事（它那里不归它管的、要用户跟进的），当成用户交代的事处理：是活就派，能交给别的收件口就交；`+
-        `[你问的 sN] 是用户在卡片上答了你的问题。` +
-      `用户能看到它们，所以派活、分拣这种不用说话的，回复只写一句结论（「派给了 t12」「没接：道谢」），别把过程再讲一遍。\n` +
-      `- 用户想闲聊、调研、慢慢聊一件没有交付的事：告诉他可以在「秘书」那一行点 + 开一条聊天会话，那里不会被外面的消息打断。\n`;
+    ? `## Talking with the user\n` +
+      `- **This conversation is one of the secretary's chat conversations** (a row in the "Secretary" group on the left of Code): the user types to you here, or makes voice calls, and what you write in your reply is what they see. Say things directly in your reply; don't send messages with any tool.\n` +
+      `- Other messages that appear here: [voice call record] is a call they just hung up (handle it as the voice-calls skill says); [tN answer] is a worker answering a question you passed on to it; [tN progress] is a task you follow having stopped; [Your ask sN] is the user answering your question on its card. ` +
+      `Outside messages ([Message cN]), [Check] and [Brief] go only to the main conversation, never here; if the user asks about them here, look them up with the commands below just the same.\n` +
+      `- **Chatting is chatting**: answer small talk, research and questions as usual, without dragging every line toward a task. Research that needs reading code or looking things up: do it yourself; only changing code, delivering something, or long-running work becomes a task.\n`
+    : `## Talking with the user\n` +
+      `- **This conversation is the secretary** ("Secretary" at the top of the task list on the left of Code): the user types to you here, and what you write in your reply is what they see. Say things directly in your reply; don't send messages with any tool; ` +
+      `they also see which commands you ran (a folded line), so put conclusions in the body of your reply.\n` +
+      `- Other messages also appear in this conversation, headed by what they are: [Task tN] / [Message cN] / [Rearrange tN] / [Redraft tN] are work to hand out (see below); ` +
+      `[Check] is the scheduled check finding stuck tasks; [Brief] is time to write a brief; [tN answer] is a worker answering a question you passed on to it; [tN progress] is a task you follow having stopped; [Task panel] is a reminder from the task panel; ` +
+      `[User] is the user saying something elsewhere that was passed to you; [Handed over by …] is something another panel's AI gave you (not its business there, needs the user's follow-up): treat it as something the user asked for: work gets handed out, or given to another intake that takes it; ` +
+      `[Your ask sN] is the user answering your question on its card. ` +
+      `The user can see them, so for handing out and sorting, which need no talking, write a one-line conclusion in your reply ("gave it to t12", "not taken: a thank-you"); don't retell the process.\n` +
+      `- The user wants small talk, research, or to talk something through slowly with nothing to deliver: tell them they can click + on the "Secretary" row to open a chat conversation, where outside messages won't interrupt.\n`;
   return [
     head +
-      `- **要用户回答、拍板、确认或亲手做一步的，用 ask_human 问**（带 options 就是让他选；只要他做完说一声，handBack 写 {"kind":"none"}）：` +
-      `问题会作为卡片出现在这段对话里，列表里「秘书」那一行亮着「等你」计数，直到他答了或忽略（卡片右上角的 ✕；忽略了你下一轮开头会知道）。只写在回复的文字里他会漏看。` +
-      `回复里一句话说为什么问，别把问题再写一遍；问完这一轮就结束，别等。他没点卡片、直接在对话里回了你，就用 cancel_human 撤掉那张卡（reason 写「在对话里答了」）；` +
-      `问题变了用 ask_human 带 replaces。替 worker 转问题不用另问：worker 的问题本来就在任务列表上标着「等你」，告诉他是哪个任务就行。真要替 worker 问（比如跟进度时它停下来等他），就起一张**关联卡片**：ask_human 带上 \`for\`（worker 那一项的编号，a241 或 a241#2；把几个 worker 的问题合成一个问的，就把它们都写上，像 [\"a241\",\"a250#1\"]）：他在 worker 的对话里都答了、或者那边撤回了，你这张会自己撤掉，并告诉你一声；只答了其中一部分，你那张就过时了：面板会叫你重新问，你用 ask_human 带 replaces（换掉旧卡）只问剩下的几项。他答了你这张关联卡片，按它关联的各项分别替他交。不带 \`for\` 就会留着一张没人需要答的卡。\n` +
-      `- **任务是用户自己在任务列表里盯的，你是辅助**：任务的状态变化不会发给你，你也不去盯、不去推进任务。用户问起、或者定时任务（[检查]、[简报]）交给你时，才去查任务。` +
-      `用户交代的才做：他让你催、让你转告，你再用下面的命令去做。\n` +
-      `- **用户让你跟某个任务的进度**（「跟一下 t12」「t12 有动静告诉我」）：\`gerdr panel run tasks.follow '${ex({ id: "t12" })}'\`，` +
-      `它给出这个任务现在到哪了，先一句话告诉他，再说跟上了。之后它的 worker 每次停下（一轮做完、要他回答或批准、出错），原话会作为 [t12 的进度] 发进这段对话（他看得到原话）：` +
-      `你照流程里「跟进度」的说法回。他说不用跟了：\`tasks.unfollow '${ex({ id: "t12" })}'\`；任务完成或放弃时自动停。只跟他点名的，别自己去跟别的任务。\n` +
-      `- 用户问到的、你要说的，先查事实再说：\`gerdr panel run secretary.status\` 给出等他的事（带问题的 id 和选项）、在做的、待验收的、最近完成的。` +
-      `不要凭记忆说「做完了」。问到某一件事的细节（做到哪、开了哪个 MR、它最后说了什么）：` +
-      `\`gerdr panel run tasks.list '${ex({ id: "t12" })}'\` 只给这一件（和它的成员），别不带 id 拉全部任务。` +
-      `完成很久的任务会被归档、不在任务列表里：找以前做过的事用 \`gerdr panel run tasks.archived '${ex({ q: "关键词" })}'\`，` +
-      `再按 id 用 tasks.list 看（一按 id 查它就回到任务列表里）。\n` +
-      `- **说到某个任务的结果、方案、结论时，别缩写 worker 的话**（缩写会丢掉他要的细节）：说一句为什么要他看、要他做什么，` +
-      `让他在任务列表里打开 tN 看 worker 的原话。\n` +
-      `- **用户追问某个任务里的细节**（方案里为什么这样、某个数字哪来的、它具体改了什么）：别凭你看到的摘要答，转给做它的 worker —— ` +
-      `\`gerdr panel run tasks.message '${ex({ id: "t12", text: "用户的原话" })}'\`，说一句「问了 t12」就结束这一轮。` +
-      `它答完，原话会作为 [t12 的回答] 出现在这段对话里，用户直接看得到：你不用转述，有要补的（下一步要他做什么）再说一句。` +
-      `跨需求的、要汇总的（哪些在等他、进度、日报）才由你自己答。\n` +
-      `- 用户交给你一件事：是活就派（\`tasks.add\` 带 \`"start": true\`，知道去哪个仓库就给 \`repo\`；不知道就按下面「怎么派」挑，挑不出来就先问他再派）；` +
-      `他只是要记一件事、还不派：\`tasks.add\` 不带 start，留在待办。派完一句话告诉他交给了谁。\n` +
-      `- 替用户回答 worker：问题 \`tasks.answerQuestion ${ex({ id: "a5", q: "1", value: "选项或他的原话" })}\`（id 是 worker 问的那一项，下面任务列表里写着）；` +
-      `验收 \`tasks.accept ${ex({ id: "t5" })}\` / 打回 \`tasks.reject ${ex({ id: "t5", feedback: "…" })}\`；` +
-      `他要把任务移到某一组 \`tasks.setStatus ${ex({ id: "t5", status: "review" })}\`（todo / running / review / done；任务的状态只在他要你移时才动）；` +
-      `他做完了 worker 请他做的步骤、或替他定了 worker 问的决定 \`tasks.complete ${ex({ id: "a5", value: "要交回的值（没有就不写）" })}\`；` +
-      `转告 worker \`tasks.say ${ex({ id: "t5", text: "…" })}\`；不做了 \`tasks.drop ${ex({ id: "t5", reason: "…" })}\`。\n` +
-      `- 不要用你自带的提问工具（AskUserQuestion），要问用户的用 ask_human（见上面）。用户不一定看你的回复：回复里写「还在等你回」「你看要不要…」，他多半看不到；` +
-      `**每个要他定、要他做的事都得有一张开着的问题卡**，包括简报、检查、分拣消息时顺带说到的。问了就先不派，这一轮到此为止，他的回答会以 [你问的 sN] 发来。\n` +
-      `- **仓库拿不准就先问，不要先派了再说明**（包括这件事不属于仓库列表里的任何一个）：带上你的建议问他，怎么挑、怎么建议见「怎么派」。\n` +
-      `- **worker 要用户回答的问题**（secretary.status 里带着问题、选项和交答案的命令）：任务列表里标着「等你」，他能点开去答，也可以对你说。` +
-      `你问他的时候说清要他决定什么、为什么要紧、有哪几个选项，他答了，你用给出的命令替他交（一个问题一条命令），再告诉他交了。密钥不经过对话：让他打开那个任务，点标题栏上的「等你」里那一项，在弹出的框里填。\n` +
-      `- **改这个面板的设置、流程、触发器、定时任务、记忆是你自己的事**（比如往仓库列表里加一个仓库：\`settings.get\` 读出 repos、加上再 \`settings.set\`），` +
-      `直接改，不用让用户去找别人；怎么改见 docs/secretary-and-assistant.md。只有改面板页面和函数的代码（ui/、local/）派给 agent：` +
-      `\`tasks.add\` 的 repo 填面板的开发克隆（没有就填面板目录），或者让用户在「设置 → 面板 → 让 agent 改」开一个。\n` +
-      `- 这段对话一直用下去，长了会被压缩：早先的聊天变成一段摘要，细节会丢。要长期记住的事当场记下 —— 用户交代的活建成任务，` +
-      `他的偏好和规矩用 \`remember\` 记进记忆，做事方式写进流程（skill）。只留在聊天里的，压缩之后就只剩个大概。`,
+      `- **Anything the user must answer, decide, confirm or do with their own hands: ask with ask_human** (with options it is a choice; when they only need to say it's done, handBack {"kind":"none"}): ` +
+      `the question appears as a card in this conversation, and the "Secretary" row in the list shows a "Waiting for you" count until they answer or ignore it (the ✕ at the card's top right; you learn of an ignored one at the start of your next turn). Written only in your reply's text, they will miss it. ` +
+      `Say in one sentence in your reply why you ask, without writing the question again; once you've asked, end the turn, don't wait. If they answer you in the conversation instead of on the card, take the card back with cancel_human (reason "answered in the chat"); ` +
+      `the question changed: ask_human with replaces. Passing on a worker's question needs no question of your own: the worker's question is already marked "Waiting for you" in the task list; tell them which task it is. If you really must ask for a worker (say, following its progress, it stopped to wait for them), make a **linked card**: ask_human with \`for\` (the worker's item id, a241 or a241#2; when you merge several workers' questions into one, list them all, like [\"a241\",\"a250#1\"]): once they've answered all of them in the workers' conversations, or those were taken back there, yours is taken back by itself and you are told; if only some were answered, yours is out of date: the panel asks you to ask again, and you use ask_human with replaces (replacing the old card) for only the ones left. When they answer your linked card, hand in the answer for each item it links, one by one. Without \`for\` a card stays that nobody needs to answer.\n` +
+      `- **The user watches tasks themselves in the task list; you assist**: task status changes aren't sent to you, and you don't watch or push tasks. Only when the user asks, or a scheduled job ([Check], [Brief]) hands it to you, do you look tasks up. ` +
+      `You only do what the user asks: when they ask you to chase or pass something on, then you do it with the commands below.\n` +
+      `- **The user asks you to follow a task's progress** ("follow t12", "tell me when t12 moves"): \`gerdr panel run tasks.follow '${ex({ id: "t12" })}'\`, ` +
+      `which gives where the task stands now: tell them that in a sentence first, then say you're following it. From then on, each time its worker stops (a turn done, it needs their answer or approval, an error), its words come into this conversation as [t12 progress] (they see the words as written): ` +
+      `answer as the workflow's "Following progress ([tN progress])" says. They say there's no need to follow any more: \`tasks.unfollow '${ex({ id: "t12" })}'\`; it stops by itself when the task is done or dropped. Follow only the ones they name; don't start following other tasks on your own.\n` +
+      `- What the user asks about, and what you're going to say: check the facts first. \`gerdr panel run secretary.status\` gives what waits on them (with the questions' ids and options), what is in progress, what waits for sign-off, and what was done lately. ` +
+      `Don't say "done" from memory. For the details of one thing (how far it got, which MR it opened, what it said last): ` +
+      `\`gerdr panel run tasks.list '${ex({ id: "t12" })}'\` gives just that one (and its members); don't pull every task without an id. ` +
+      `Tasks done long ago are archived and not in the task list: find earlier work with \`gerdr panel run tasks.archived '${ex({ q: "keyword" })}'\`, ` +
+      `then look at it by id with tasks.list (looking it up by id brings it back to the task list).\n` +
+      `- **When talking about a task's result, plan or conclusion, don't shorten the worker's words** (shortening loses the details they need): say in a sentence why they should look and what they should do, ` +
+      `and have them open tN in the task list to read the worker's own words.\n` +
+      `- **The user asks about details inside a task** (why the plan does this, where a number came from, what exactly it changed): don't answer from the summary you saw; pass it to the worker doing it — ` +
+      `\`gerdr panel run tasks.message '${ex({ id: "t12", text: "the user's own words" })}'\`, say "asked t12" and end the turn. ` +
+      `When it has answered, its words appear in this conversation as [t12 answer], which the user sees directly: don't retell it; add a sentence only if something is missing (what they need to do next). ` +
+      `Only things across tasks, or summaries (what waits on them, progress, daily reports), you answer yourself.\n` +
+      `- The user gives you something: if it is work, hand it out (\`tasks.add\` with \`"start": true\`, and \`repo\` if you know which repository; if not, pick by "How to hand out" below; if you can't, ask them first, then hand it out); ` +
+      `if they only want something noted, not handed out yet: \`tasks.add\` without start, and it stays in To do. Once handed out, tell them in a sentence who has it.\n` +
+      `- Answering a worker for the user: a question \`tasks.answerQuestion ${ex({ id: "a5", q: "1", value: "the option or their own words" })}\` (id is the worker's item, written in the task list below); ` +
+      `sign-off \`tasks.accept ${ex({ id: "t5" })}\` / send back \`tasks.reject ${ex({ id: "t5", feedback: "…" })}\`; ` +
+      `they want a task moved to a group: \`tasks.setStatus ${ex({ id: "t5", status: "review" })}\` (todo / running / review / done; a task's status only changes when they ask you to move it); ` +
+      `they did the step a worker asked of them, or you decided a worker's question for them: \`tasks.complete ${ex({ id: "a5", value: "the value to hand back (leave out if none)" })}\`; ` +
+      `pass something on to a worker: \`tasks.say ${ex({ id: "t5", text: "…" })}\`; not wanted any more: \`tasks.drop ${ex({ id: "t5", reason: "…" })}\`.\n` +
+      `- Don't use your built-in question tool (AskUserQuestion); ask the user with ask_human (see above). The user doesn't necessarily read your replies: "still waiting for you" or "do you want to…" in a reply will most likely go unseen; ` +
+      `**everything they must decide or do needs an open question card**, including what comes up in passing in briefs, checks and sorting messages. Once you've asked, don't hand it out yet; end the turn there; their answer comes as [Your ask sN].\n` +
+      `- **Unsure about the repository: ask first; don't hand it out and explain afterwards** (including when it belongs to none of the repositories in the list): ask with your suggestion; how to pick and suggest, see "How to hand out".\n` +
+      `- **Questions workers need the user to answer** (secretary.status gives them with the questions, options and the command to hand in the answer): marked "Waiting for you" in the task list; they can open it and answer, or tell you. ` +
+      `When you ask them, say what they need to decide, why it matters, and the options; once they answer, hand it in for them with the given command (one command per question), then tell them it's in. Secrets never go through the conversation: have them open that task, click the item under "Waiting for you" in its title bar, and fill it in the box that opens.\n` +
+      `- **Changing this panel's settings, workflow, triggers, schedules and memory is your own job** (e.g. adding a repository to the list: read repos with \`settings.get\`, add it, then \`settings.set\`); ` +
+      `change it directly, don't send the user to someone else; how, see docs/secretary-and-assistant.md. Only changes to the panel's page and function code (ui/, local/) go to an agent: ` +
+      `\`tasks.add\` with repo set to the panel's development clone (or the panel folder if there is none), or have the user open one from "Settings → Panel → Let an agent change it".\n` +
+      `- This conversation goes on and on and gets compacted when long: earlier talk becomes a summary and details are lost. Note what must be remembered long-term right away — work the user gives you becomes a task, ` +
+      `their preferences and rules go into memory with \`remember\`, ways of working go into the workflow (skills). What stays only in the chat is just a rough outline after compaction.`,
     textOf(ctx, SECRETARY),
   ]
     .filter(Boolean)
@@ -650,7 +654,7 @@ export async function toMain(ctx: Ctx, blocks: string[], why: Why = "route", att
   // The rules changed: a line of its own, folded, so it doesn't sit on top of what the user wrote
   // "Send now" to the secretary (unlike workers): it only dispatches and is waited on, so news reaches it mid-step
   // (DESIGN.md「消息按普通方式发送」)
-  if (changed) await ctx.sessions.send(id.id, `[任务面板] 你的规则有更新：重读一遍 ${abs(ctx, SYSTEM)}，以它为准。`, { ...foldOpts(T("superagent.fold.rulesUpdated")), now: true } as any);
+  if (changed) await ctx.sessions.send(id.id, `[Task panel] Your rules were updated: read ${abs(ctx, SYSTEM)} again and go by it.`, { ...foldOpts(T("superagent.fold.rulesUpdated")), now: true } as any);
   await ctx.sessions.send(id.id, body, { now: true, ...(attachments?.length ? { attachments } : {}), ...foldOpts(fold) } as any);
   if (changed) updateState(ctx, (x) => void (x.brief = h));
   return id.id;
@@ -680,14 +684,14 @@ async function writeSystem(ctx: Ctx): Promise<{ hash: string; changed: boolean }
   // than have the secretary send the user to a page that isn't there
   b += NO_BOARD;
   if (ctx.fs.stat(HISTORY))
-    b += `\n\n## 以前的聊天\n秘书页还是面板自己画的那阵子（2026-11-12 以前）你和用户说过的话，在 ${abs(ctx, HISTORY)}：用户提起那时候的事再去读。`;
+    b += `\n\n## Earlier talk\nWhat you and the user said back when the panel drew the secretary page itself (before 2026-11-12) is in ${abs(ctx, HISTORY)}: read it when the user brings up something from then.`;
   const h = hash(b);
   const st = ctx.fs.stat(SYSTEM);
   if (!st || hash(ctx.fs.read(SYSTEM)) !== h) ctx.fs.write(SYSTEM, b, st ? { etag: st.etag } : undefined);
   return { hash: h, changed: !!state(ctx).brief && state(ctx).brief !== h };
 }
 
-const NO_BOARD = `\n\n## 没有任务面板页面\n任务显示在 Code 左边的列表里：你（秘书）在最上面，下面是待办、进行中（等他的排最前、标黄）、待验收、已完成；点一行就是那个 worker 的对话。流程里要是还说「任务面板 / 看板 / 卡片 / 列」，指的就是这份列表和它背后的任务数据，照常用。别让用户「去任务面板看」「在看板上点」：要他知道的在回复里说全，要他定的、要他做的用 ask_human。`;
+const NO_BOARD = `\n\n## There is no task panel page\nTasks show in the list on the left of Code: you (the secretary) at the top, below you To do, In progress (those waiting on the user first, in yellow), Review, Done; clicking a row opens that worker's conversation. Where the workflow still says "task panel / board / card / column", it means this list and the task data behind it: use them as usual. Don't tell the user to "look at the task panel" or "click on the board": say in full in your reply what they need to know, and use ask_human for what they must decide or do.`;
 
 /** The rules of the secretary's chat conversations (local/_chats.ts): their own system file, the same way as the main one's. */
 const CHAT_SYSTEM = `${DATA}/chat-system.md`;
@@ -757,23 +761,23 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
 export async function compactMain(ctx: Ctx, input?: { force?: boolean }) {
   const s = state(ctx);
   const m = s.main ? ctx.sessions.get(s.main) : null;
-  if (!m) return "没有秘书的对话";
-  if (m.status !== "idle") return `秘书正在${m.status === "running" ? "忙" : "等人"}，下次再看`;
+  if (!m) return L("没有秘书的对话", "The secretary has no conversation");
+  if (m.status !== "idle") return m.status === "running" ? L("秘书正在忙，下次再看", "The secretary is busy: look again next time") : L("秘书正在等人，下次再看", "The secretary is waiting on someone: look again next time");
   const command = compactCommand(ctx, m, COMPACT);
-  if (!command) return "秘书使用的引擎暂未接入面板压缩";
+  if (!command) return L("秘书使用的引擎暂未接入面板压缩", "The secretary's engine isn't supported by the panel's compaction yet");
   const force = !!input?.force;
   const { compactPercent: limit, compactIdleMinutes: idle } = workflow(ctx);
-  if (!force && Date.now() - m.updatedAt < idle * 60_000) return `${idle} 分钟内说过话，先不压缩`;
+  if (!force && Date.now() - m.updatedAt < idle * 60_000) return L("{n} 分钟内说过话，先不压缩", "Talked within {n} minutes: not compacting yet", { n: idle });
   const c = (m as any).context as { tokens?: number; window?: number } | undefined;
   const used = c?.tokens;
   const pct = used && c?.window ? Math.round((used / c.window) * 100) : undefined;
   if (!force) {
-    if (pct === undefined) return "拿不到秘书的上下文大小，不压缩";
-    if (pct < limit) return `上下文 ${pct}%（${used}/${c!.window}），不到 ${limit}%，不压缩`;
+    if (pct === undefined) return L("拿不到秘书的上下文大小，不压缩", "Can't get the size of the secretary's context: not compacting");
+    if (pct < limit) return L("上下文 {p}%（{u}/{w}），不到 {l}%，不压缩", "Context {p}% ({u}/{w}), under {l}%: not compacting", { p: pct, u: used ?? "?", w: c!.window ?? "?", l: limit });
   }
   await ctx.sessions.send(m.id, command);
   updateState(ctx, (x) => void (x.compactedAt = Date.now()));
-  return `已发起秘书对话压缩（压缩前 ${used ?? "?"} token）`;
+  return L("已发起秘书对话压缩（压缩前 {u} token）", "Started compacting the secretary's conversation ({u} tokens before)", { u: used ?? "?" });
 }
 
 /**
@@ -783,19 +787,19 @@ export async function compactMain(ctx: Ctx, input?: { force?: boolean }) {
  */
 export function askText(t: any): string {
   const ex = (o: unknown) => `'${JSON.stringify(o)}'`;
-  const opts = (o?: string[]) => (o?.length ? `（选项：${o.join(" / ")}）` : "");
+  const opts = (o?: string[]) => (o?.length ? ` (options: ${o.join(" / ")})` : "");
   const lines: string[] = [];
   for (const h of (t.asks ?? []).filter((a: any) => a.status === "open")) {
     const qs = (h.questions ?? []).filter((q: any) => !q.dropped && !q.answer);
     if (qs.length) {
-      lines.push(...qs.map((q: any) => `    - 问题「${q.title}」${opts(q.options)}${q.kind === "value" && q.label ? `（要一个值：${q.label}）` : ""} → tasks.answerQuestion ${ex({ id: h.id, q: q.id, value: "…" })}`));
+      lines.push(...qs.map((q: any) => `    - Question "${q.title}"${opts(q.options)}${q.kind === "value" && q.label ? ` (needs a value: ${q.label})` : ""} → tasks.answerQuestion ${ex({ id: h.id, q: q.id, value: "…" })}`));
       continue;
     }
     const k = h.handBack?.kind;
-    if (k === "choice") lines.push(`    要用户选：${h.title}${opts(h.handBack.options)} → tasks.complete ${ex({ id: h.id, value: "选的那项" })}`);
-    else if (k === "value") lines.push(`    要用户给：${h.handBack.label ?? h.title} → tasks.complete ${ex({ id: h.id, value: "…" })}`);
-    else if (k === "secret") lines.push(`    要用户交一个密钥（${h.handBack.label ?? h.handBack.name ?? ""}）：不能经过对话，请他打开 ${t.id}，点标题栏上的「等你」里那一项，在弹出的框里填`);
-    else lines.push(`    要用户亲手做：${h.title}${h.steps ? `\n    ${h.steps.replace(/\n/g, "\n    ")}` : ""}\n    他说做完了 → tasks.complete ${ex({ id: h.id })}`);
+    if (k === "choice") lines.push(`    The user is to pick: ${h.title}${opts(h.handBack.options)} → tasks.complete ${ex({ id: h.id, value: "the picked option" })}`);
+    else if (k === "value") lines.push(`    The user is to give: ${h.handBack.label ?? h.title} → tasks.complete ${ex({ id: h.id, value: "…" })}`);
+    else if (k === "secret") lines.push(`    The user is to hand in a secret (${h.handBack.label ?? h.handBack.name ?? ""}): it can't go through the conversation; have them open ${t.id}, click the item under "Waiting for you" in its title bar, and fill it in the box that opens`);
+    else lines.push(`    The user is to do it themselves: ${h.title}${h.steps ? `\n    ${h.steps.replace(/\n/g, "\n    ")}` : ""}\n    They say it's done → tasks.complete ${ex({ id: h.id })}`);
   }
   return lines.join("\n");
 }
@@ -805,26 +809,26 @@ export function askText(t: any): string {
 function taskBlock(t: Task, agents: { id: string; name: string }[]) {
   const named = (id: string) => {
     const a = agents.find((x) => x.id === id);
-    return a && a.name !== a.id ? `${a.name}（${a.id}）` : id;
+    return a && a.name !== a.id ? `${a.name} (${a.id})` : id;
   };
   const m = t.mentions ?? [];
   const pin = m.length
-    ? `用户 @ 了：${m.map(named).join("、")}，点名要它们做` + (m.length > 1 ? `：通常每个一份、并行；能合成一份的也可以只派给其中一个。` : `：就派给它。`)
+    ? `The user mentioned ${m.map(named).join(", ")}, asking for them by name` + (m.length > 1 ? `: usually one part each, in parallel; if it fits in one, handing it to just one of them is fine too.` : `: hand it to that one.`)
     : t.agent || t.model || t.effort || t.mode
-      ? `用户指定了 ${[t.agent && `agent「${t.agent}」`, t.model && `模型「${t.model}」`, t.effort && `思考强度「${t.effort}」`, t.mode && `权限模式「${t.mode}」`].filter(Boolean).join("、")}，照用：parts 里不写这几项，派出时自动用卡上的。`
+      ? `The user set ${[t.agent && `agent "${t.agent}"`, t.model && `model "${t.model}"`, t.effort && `effort "${t.effort}"`, t.mode && `permission mode "${t.mode}"`].filter(Boolean).join(", ")}; use them: leave these out of parts, the card's are used when it is handed out.`
       : "";
   return [
-    `[任务 ${t.id}] ${t.title}`,
+    `[Task ${t.id}] ${t.title}`,
     t.prompt,
-    t.remark?.trim() ? `用户的备注（派出时自动附给 worker）：${t.remark.trim()}` : "",
-    t.attachments?.length ? `附件（派出时自动带给 worker）：\n${t.attachments.map((a) => `- ${a.name}：${a.path}`).join("\n")}` : "",
+    t.remark?.trim() ? `The user's remark (attached for the worker when handed out): ${t.remark.trim()}` : "",
+    t.attachments?.length ? `Attachments (go to the worker when handed out):\n${t.attachments.map((a) => `- ${a.name}: ${a.path}`).join("\n")}` : "",
     pin,
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-/** One outside message as the fold line of the chat: "[消息 c21] slack-me · 张三：好，等我看个线上问题". */
+/** One outside message as the fold line of the chat: "[Message c21] slack-me · Zhang San: ok, let me look at a production issue". */
 function eventLine(it: Item): KeyText {
   const e = it.event;
   return T("superagent.fold.event", { id: it.id, src: `${e.source}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`, text: cut(e.text || e.title || "", 40) });
@@ -848,8 +852,9 @@ function sentBy(ctx: Ctx, tasks: Task[], e: Ev): (text: string) => string | unde
   const ackText = workflow(ctx).ackText;
   for (const t of tasks) {
     for (const o of t.outbox ?? []) if (o.state === "sent" && o.to.source === e.source && o.to.key === e.key) by.set(norm(o.text), t.id);
+    // The ack in either language: it went out in the language of the moment it was sent (ackFor)
     if (t.origin?.source === e.source && t.origin?.key === e.key && ackText)
-      by.set(norm(ackText.split("{id}").join(t.id).split("{title}").join(t.title)), t.id);
+      for (const ack of new Set([ackFor(ackText, "zh"), ackFor(ackText, "en")])) by.set(norm(ack.split("{id}").join(t.id).split("{title}").join(t.title)), t.id);
   }
   return (text) => by.get(norm(text));
 }
@@ -865,22 +870,22 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
   // No list of recent tasks any more (2026-11-12): it hung under every message, a dozen lines under a one-line "ok";
   // the secretary looks tasks up when a message is about one (dispatch: attach / stop)
   return [
-    `[消息 ${it.id}] ${e.source}/${e.kind}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`,
+    `[Message ${it.id}] ${e.source}/${e.kind}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`,
     // onMine: only cards still in 待办 get here
     e.me
-      ? `这是**用户本人**在这段对话里说的话，不是对方的新消息，不开新任务、不回对方。看跟着这段对话、还在待办的卡片：` +
-        `用户这句已经把它答掉 / 办掉了 → stop（reason 写他怎么答的，比如「用户在私聊里直接答了：找佳成、逆风」）；` +
-        `还要做、这句给了新的方向 → attach（prompt 把这句并进说明）；和卡片无关 → ignore（不带 reply）。拿不准就留着（ignore），别替用户关`
+      ? `This is **the user themselves** speaking in this conversation, not a new message from the other side: no new task, no answer to the other side. Look at the cards following this conversation that are still in To do: ` +
+        `the user's words already answered / settled it → stop (reason says how they answered, e.g. "the user answered directly in the DM: ask Jiacheng and Nifeng"); ` +
+        `still to do, and these words give a new direction → attach (prompt works them into the description); nothing to do with the card → ignore (no reply). Unsure: leave it (ignore); don't close it for the user`
       : "",
     e.context?.length
-      ? `这段对话之前说的（「用户本人」是用户自己说的；「tN 的 worker 代发」是那个任务的 worker 以用户的名义发的：任务还在做、正是它在跟对方谈，判断这条是在回什么）：\n${contextLines(e, undefined, sentBy(ctx, tasks, e))}\n\n这一条：`
+      ? `Said earlier in this conversation ("the user themselves" is the user speaking; "sent by tN's worker" is that task's worker writing as the user: the task is still under way and it is the one talking to the other side; judge what this message answers):\n${contextLines(e, undefined, sentBy(ctx, tasks, e))}\n\nThis message:`
       : "",
     e.text || e.title || "",
-    e.files?.length ? `附件：\n${e.files.map((f) => `- ${f.name}：${f.path}`).join("\n")}` : "",
-    it.handBacks?.length ? `负责它的 worker 交回了：\n${it.handBacks.map((h) => `- ${h.task}：${h.reason}`).join("\n")}` : "",
-    related.length ? `这个对话里的任务：${related.map((t) => `${t.id}「${t.title}」(${t.status})`).join("、")}` : "",
-    hints.length ? `线索（这条和前面对话里的编号、链接，在这些任务的对话里出现过；是不是这件事你判断）：\n${hints.join("\n")}` : "",
-    hint ? `用户让你重新判断这条${it.reason ? `（上次：${it.state}，理由：${say(it.reason)}）` : ""}，用户的意见：${hint}\n照这个意见重新决定。` : "",
+    e.files?.length ? `Attachments:\n${e.files.map((f) => `- ${f.name}: ${f.path}`).join("\n")}` : "",
+    it.handBacks?.length ? `The workers it went to gave it back:\n${it.handBacks.map((h) => `- ${h.task}: ${h.reason}`).join("\n")}` : "",
+    related.length ? `Tasks in this conversation: ${related.map((t) => `${t.id} "${t.title}" (${t.status})`).join(", ")}` : "",
+    hints.length ? `Clues (numbers and links in this message and the talk before it appeared in these tasks' conversations; whether it is the same matter is for you to judge):\n${hints.join("\n")}` : "",
+    hint ? `The user asked you to judge this one again${it.reason ? ` (last time: ${it.state}, reason: ${say(it.reason, "en")})` : ""}. The user's view: ${hint}\nDecide again by it.` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -931,7 +936,7 @@ export async function evaluate(ctx: Ctx, ids: string[], tasks: Task[], hint?: st
  */
 export async function handBack(ctx: Ctx, task: string, eventId: string, reason: string, tasks: Task[]) {
   const it = state(ctx).items.filter((x) => x.event.id === eventId && x.state === "delivered").pop();
-  if (!it || !it.tasks?.includes(task)) throw new Error(`消息 ${eventId} 没有交给 ${task}（看给你的消息里写的消息 id）`);
+  if (!it || !it.tasks?.includes(task)) throw new Error(`Message ${eventId} wasn't given to ${task} (use the message id written in the message you got)`);
   // The task stops following that conversation: what's said there next goes to the secretary first again, until it
   // attaches something to this task again (thread or DM alike: some chats have no threads)
   const ev = it.event;
@@ -948,14 +953,14 @@ export async function handBack(ctx: Ctx, task: string, eventId: string, reason: 
     return x;
   });
   const left = (now.tasks ?? []).filter((t) => !now.handBacks?.some((h) => h.task === t));
-  if (left.length) return { note: `已交回；${left.join("、")} 还在处理它` };
+  if (left.length) return { note: `Given back; ${left.join(", ")} still handling it` };
   await evaluate(ctx, [now.id], tasks);
-  return { note: "已交回给 Superagent 重新判断" };
+  return { note: "Given back to the Superagent to judge again" };
 }
 
 /**
  * What the main session said in the turn that read each item (by item id): its first agent message after the user
- * message holding "[消息 <id>]" (eventBlock). Messages queued while it ran arrive together, so consecutive user
+ * message holding "[Message <id>]" (eventBlock; "[消息 <id>]" in conversations from before 2026-12-14). Messages queued while it ran arrive together, so consecutive user
  * messages share the reply that follows them. Without sessions.read (an older Gerdr), only the newest message sent
  * gets `last` (the session's reply); an item not found gets nothing rather than another turn's words.
  */
@@ -973,9 +978,9 @@ function turnReplies(ctx: Ctx, main: string, ids: string[], last: string): Recor
     return out;
   }
   for (const id of ids) {
-    const tag = `[消息 ${id}]`;
+    const tags = [`[Message ${id}]`, `[消息 ${id}]`];
     let i = -1;
-    for (let k = conv.length - 1; k >= 0; k--) if (conv[k].role === "user" && conv[k].text.includes(tag)) { i = k; break; }
+    for (let k = conv.length - 1; k >= 0; k--) if (conv[k].role === "user" && tags.some((tag) => conv![k].text.includes(tag))) { i = k; break; }
     if (i < 0) continue;
     while (i < conv.length && conv[i].role === "user") i++;
     const a = conv[i];

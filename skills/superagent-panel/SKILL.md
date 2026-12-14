@@ -1,26 +1,28 @@
 ---
 name: superagent-panel
-description: 用户的工作方式（面板带的默认做法，用户在「流程」页按自己的习惯改）：派活怎么挑仓库和模型、代码改完怎么交付（开 MR 还是直推）、开了 MR 之后怎么跟到底（review、流水线、谁来合、合并后）、有一步得用户亲手做时怎么交给他（不在对话里问）、哪些事要记进用户的记忆（长期的规矩，比如某个仓库默认开 worktree；和眼下的事和人：中期记忆）。做任务面板派的任务、改完代码要交付、收到 MR 的新情况、需要用户动手时先读这里。
+description: How the user works (the panel's default way, which the user changes to their own habits on the Workflow page, 流程): when dispatching work (派活), how to pick the repository and model; once code is changed, how to deliver it (交付: open an MR or push straight); after opening an MR, how to see it through (review, pipeline, who merges, after the merge); when a step needs the user's own hands, how to hand it to them (not by asking in the chat); what goes into the user's memory (lasting rules, e.g. a repository that defaults to a worktree; and the matters and people of the moment: mid-term memory). Read this first when doing a task the task panel dispatched (任务面板派的任务), delivering a code change, getting news on an MR, or needing the user to do something.
 ---
 
-# 工作方式
+# How I work
 
-这是这个面板带的默认做法，用户会在「流程」页按自己的习惯改，文中的「我」就是用户。任务里另外交代了的，以任务为准；仓库自己的 AGENTS.md / CLAUDE.md 里有约定的，也照着做。
+This is the panel's default way of working. I (the user, the "me" throughout) change it to my own habits on the Workflow page. Whatever the task itself says comes first; conventions in a repository's own AGENTS.md / CLAUDE.md are followed too.
 
-下面每份参考都按需读，用不上的不用看。用哪个模型、有哪些仓库这类值是面板的「设置」，
-不在这里：要用到时，派活的消息里会写给你。
+Read each reference below only when you need it; skip the ones that don't apply. Values like which model to use or which repositories there are live in the panel's Settings,
+not here: when you need them, the dispatch message gives them to you.
 
-| 参考 | 什么时候看 |
+**Language.** These files are in English, but whatever people read is written in my language — the language I write to you in (the board's UI language when I haven't written yet) — not necessarily English: replies, summaries, card titles and steps (`ask_human`), drafts and messages to colleagues (`send_message`), briefs, memory lines. A message to someone else goes in the language of their conversation.
+
+| Reference | When to read it |
 |---|---|
-| [references/task.md](references/task.md) | 你是任务面板派出去的 worker 时：怎么跟我说话、一轮结束时怎么停、等别人（同事回话、job 跑完）怎么等、以我的名义发消息、动别的仓库、开 subagent |
-| [references/secretary.md](references/secretary.md) | 你是我的秘书（Superagent）时：怎么跟我说话、什么时候打扰我、简报怎么写 |
-| [references/compact.md](references/compact.md) | 压缩秘书的对话时：摘要里留什么（这份是交给压缩的，不用你照着做） |
-| [references/worker-compact.md](references/worker-compact.md) | 自动压缩 worker 的对话时：摘要里留什么（这份是交给压缩的，不用你照着做） |
-| [references/dispatch.md](references/dispatch.md) | 你是我的秘书、在派活时：外面来的消息接不接、怎么派 |
-| [references/routing.md](references/routing.md) | 派活的时候：怎么挑仓库，什么时候换更强或更便宜的模型 |
-| [references/deliver.md](references/deliver.md) | 改完代码、要交付的时候：开 MR 还是直推，做完怎么说 |
-| [references/mr.md](references/mr.md) | 开了 MR 之后：怎么盯着它、review 意见 / 流水线 / 冲突怎么处理、谁来合、合并之后做什么 |
-| [references/memory.md](references/memory.md) | 我告诉你、纠正你、回答你的话里有对这个仓库以后都适用的（走不走 MR、谁来合、发布找谁批、默认开 worktree）：要不要记、怎么记 |
-| [references/mid-memory.md](references/mid-memory.md) | 等某个人、查出谁在推进一件事、我说我去问了谁、要把一条消息或一个人对上已有的事：中期记忆怎么记、怎么查 |
-| [references/letgo.md](references/letgo.md) | 我的策略（Let it go）让你不问我自己做的时候（秘书的消息开头有 [Let it go]，worker 的 `my_task` 里有 `letgo`）：工具怎么配合、照什么做 |
-| [references/human.md](references/human.md) | 要我拍板，或者有一步得我亲手做的时候（点授权、建账号、在后台开开关、交密码）：`ask_human` 怎么写 |
+| [references/task.md](references/task.md) | You are a worker the task panel dispatched: how to talk to me, how to stop at the end of a turn, how to wait on others (a colleague's reply, a job finishing), writing as me, touching other repositories, starting a subagent |
+| [references/secretary.md](references/secretary.md) | You are my secretary (the Superagent): how to talk to me, when to disturb me, how to write a brief |
+| [references/compact.md](references/compact.md) | Compacting the secretary's conversation: what the summary keeps (this one is for the compaction, not for you to follow) |
+| [references/worker-compact.md](references/worker-compact.md) | Auto-compacting a worker's conversation: what the summary keeps (this one is for the compaction, not for you to follow) |
+| [references/dispatch.md](references/dispatch.md) | You are my secretary and dispatching: whether to take a message from outside, how to dispatch |
+| [references/routing.md](references/routing.md) | Dispatching: how to pick the repository, when to switch to a stronger or cheaper model |
+| [references/deliver.md](references/deliver.md) | Code is changed and ready to deliver: open an MR or push straight, what to say when done |
+| [references/mr.md](references/mr.md) | After opening an MR: how to watch it, how to handle review comments / pipelines / conflicts, who merges, what to do after the merge |
+| [references/memory.md](references/memory.md) | Something I told you, corrected or answered holds for this repository from now on (MR or not, who merges, who approves a release, worktree by default): whether and how to write it down |
+| [references/mid-memory.md](references/mid-memory.md) | Waiting on someone, finding out who is driving something, me saying I asked someone, matching a message or a person to work already under way: how to write and look up mid-term memory |
+| [references/letgo.md](references/letgo.md) | My policy (Let it go) lets you act without asking me (the secretary's message starts with [Let it go], a worker's `my_task` has `letgo`): how the tools work with it, what to follow |
+| [references/human.md](references/human.md) | You need me to decide, or a step needs my own hands (clicking to authorize, creating an account, flipping a switch in some console, handing over a password): how to write `ask_human` |

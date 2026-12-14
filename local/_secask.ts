@@ -8,9 +8,9 @@ import { isChat } from "./_chats";
 import { findAsk, load as loadBoard, noteIgnored, noticeAgent, optionTexts, type Store } from "./_store";
 import { logDone, NOTE, opens } from "./_letgo";
 import { skillFile } from "./_user";
-import { L, T, foldOpts, say, type Text } from "./_i18n";
+import { L, T, foldOpts, say, type KeyText, type Text } from "./_i18n";
 
-const SHOWN = "这个问题已经作为卡片显示在你的对话里，用户能直接在卡片上答，任务列表里「秘书」那一行也会亮着「等你」计数：回复里不要再把问题、选项写一遍，一句话说为什么要问就够了。";
+const SHOWN = 'The question already shows as a card in your conversation, where the user can answer it directly, and the "Secretary" row in the task list shows a "Waiting for you" count: don\'t write the question or its options again in your reply; one sentence on why you ask is enough.';
 
 export function isSecAsk(id: string) {
   return /^s\d+$/.test(String(id ?? "").split("#")[0]);
@@ -18,15 +18,15 @@ export function isSecAsk(id: string) {
 
 function findSec(asks: SecAsk[] | undefined, id: string): SecAsk {
   const a = (asks ?? []).find((x) => x.id === id);
-  if (!a) throw new Error(`没有 ${id} 这个问题`);
+  if (!a) throw new Error(L("没有 {id} 这个问题", "There is no question {id}", { id }));
   return a;
 }
 
 /** ask_human from the secretary's conversation: { title, steps?, options?, multi?, handBack?, replaces? }. */
 export function secAsk(input: any, ctx: Ctx) {
-  if (input?.handBack?.kind === "secret") throw new Error("秘书不收密钥：要密钥的事派给 worker，由它用 ask_human 在任务上问");
+  if (input?.handBack?.kind === "secret") throw new Error("The secretary takes no secrets: hand work that needs a secret to a worker, which asks for it on its task with ask_human");
   const title = String(input?.title ?? "").trim();
-  if (!title) throw new Error("title 是要问的事");
+  if (!title) throw new Error("title is what you ask");
   const options = optionTexts(input?.options);
   // Let it go (unsure): a decision isn't asked — the secretary picks by the policy's note. A step only the user can do still is
   if (options.length && opens(ctx, "unsure")) {
@@ -34,10 +34,10 @@ export function secAsk(input: any, ctx: Ctx) {
     if (!pick)
       return {
         asked: false,
-        note: `用户当前的策略让你拿不准时自己定：这个问题不问他。照策略的说明（消息开头 [Let it go] 那一段；怎么用见 ${skillFile(ctx, NOTE)}）自己从选项里定，再调一次 ask_human 带上 pick（你选的）和 why（一句理由），会记进策略换掉时的简报；然后照你选的接着做（比如 decide 给这条消息决定）。`,
+        note: `The user's current policy has you decide yourself when unsure: this question isn't asked. Pick from the options yourself by the policy's note (the [Let it go] part at the start of the message; how to use it: ${skillFile(ctx, NOTE)}), then call ask_human again with pick (your choice) and why (one sentence), which goes into the brief when the policy changes; then carry on with what you picked (e.g. decide this message).`,
       };
-    logDone(ctx, { kind: "secretary", text: `${title}：${pick}${input?.why ? `（${String(input.why).trim()}）` : ""}` });
-    return { asked: false, note: `记下了：「${title}」你定了「${pick}」。照它接着做；用户回来会在简报里看到。` };
+    logDone(ctx, { kind: "secretary", text: `${title}${L("：", ": ")}${pick}${input?.why ? L("（{w}）", " ({w})", { w: String(input.why).trim() }) : ""}` });
+    return { asked: false, note: `Noted: you decided "${pick}" for "${title}". Carry on with it; the user sees it in the brief when they're back.` };
   }
   // Passing on workers' asks (for: a241 / a241#2, several when merged into one question): the ones settled there
   // already aren't asked again; the rest are linked, so their answers in the workers' chats take this one back
@@ -48,14 +48,14 @@ export function secAsk(input: any, ctx: Ctx) {
     // one of them in the worker's chat makes this card out of date, not only all of them
     forRefs.splice(0, forRefs.length, ...new Set(forRefs.flatMap((r) => perQuestion(store, r))));
     const missing = forRefs.filter((r) => !relayedState(store, r));
-    if (missing.length) throw new Error(`没有 ${missing.join("、")} 这一项：for 写 worker 问的那一项的编号（secretary.status 里写着，像 a241 或 a241#2）`);
+    if (missing.length) throw new Error(`No such item ${missing.join(", ")}: for takes the id of the worker's item (written in secretary.status, like a241 or a241#2)`);
     const done = forRefs.map((r) => ({ r, st: relayedState(store, r)! })).filter((x) => x.st.how);
     if (done.length)
       return {
         asked: false,
         note:
-          `没问：${done.map((x) => `${x.r}（${x.st.task}）用户已经${x.st.how}`).join("；")}。` +
-          (done.length < forRefs.length ? `只问还开着的 ${forRefs.filter((r) => !done.some((x) => x.r === r)).join("、")}：改好问题再 ask_human，for 只写它们。` : "别再问他这件事。"),
+          `Not asked: ${done.map((x) => `${x.r} (${x.st.task}): ${say(x.st.how, "en")}`).join("; ")}. ` +
+          (done.length < forRefs.length ? `Ask only the ones still open, ${forRefs.filter((r) => !done.some((x) => x.r === r)).join(", ")}: reword the question and ask_human again with only them in for.` : "Don't ask them about this again."),
       };
   }
   const kind: SecAsk["kind"] = options.length ? "choice" : input?.handBack?.kind === "none" ? "none" : "value";
@@ -100,7 +100,7 @@ export function secAsk(input: any, ctx: Ctx) {
   return {
     id: a.id,
     title: a.title,
-    note: `${SHOWN} 用户的回答会作为 [你问的 ${a.id}] 发进这段对话（可能过很久）；他也可能忽略它，那时你下一轮开头会知道。不用等它，这一轮照常结束。`,
+    note: `${SHOWN} The user's answer comes into this conversation as [Your ask ${a.id}] (maybe much later); they may also ignore it, and then you learn of it at the start of your next turn. Don't wait for it; end this turn as usual.`,
     gerdrCard: {
       type: "task-step",
       ref: a.id,
@@ -121,7 +121,7 @@ export function secCancel(input: { id: string; reason: string }, ctx: Ctx) {
   const reason: Text = String(input?.reason ?? "").trim() || T("superagent.reason.takenBack");
   const a = updateState(ctx, (x) => {
     const a = findSec(x.asks, id);
-    if (a.status === "done") throw new Error(`${id} 用户已经答了：${a.answer ?? "做完了"}`);
+    if (a.status === "done") throw new Error(`${id} was answered by the user already: ${a.answer ?? "done"}`);
     if (a.status === "open") Object.assign(a, { status: "dropped", reason, doneAt: Date.now() });
     return a;
   });
@@ -164,8 +164,8 @@ export async function answerSec(input: { id: string; value?: string }, ctx: Ctx)
   });
   // Messages put on wait for this question (superagent.decide wait + ask): named, so the answer gets them decided
   const waiting = (state(ctx).items ?? []).filter((x) => x.state === "waiting" && x.ask === a.id).map((x) => x.id);
-  const then = waiting.length ? `\n在等这个回答的消息：${waiting.join("、")}，照回答用 superagent.decide 给它们决定（他说了派出去就在 accept 里加 "dispatch": true，直接派）。` : "";
-  const text = (a.kind === "none" ? `[你问的 ${a.id}] 「${a.title}」用户做完了。` : `[你问的 ${a.id}] 「${a.title}」用户的回答：${a.answer}`) + then;
+  const then = waiting.length ? `\nMessages waiting on this answer: ${waiting.join(", ")}; decide them by the answer with superagent.decide (if they said to hand it out, add "dispatch": true to accept to hand it out directly).` : "";
+  const text = (a.kind === "none" ? `[Your ask ${a.id}] "${a.title}": the user did it.` : `[Your ask ${a.id}] "${a.title}": the user answered: ${a.answer}`) + then;
   // Asked in a chat conversation: answered there, not in the main one
   if (a.session) await ctx.sessions.send(a.session, text, { show: true, now: true } as any);
   else await toMain(ctx, [text], "user", undefined, false);
@@ -187,9 +187,9 @@ export function closeSec(input: { id: string }, ctx: Ctx) {
 
 /**
  * Where a worker's ask the secretary passed on (SecAsk.for) stands: its task, and `how` once it's settled there (in
- * the user's terms: 「在 t12 里答了：A」). null: no such ask.
+ * the user's terms: "answered in t12: A", stored text). null: no such ask.
  */
-export function relayedState(store: Store, ref: string): { task: string; how?: string } | null {
+export function relayedState(store: Store, ref: string): { task: string; how?: KeyText } | null {
   let found;
   try {
     found = findAsk(store, ref);
@@ -197,21 +197,20 @@ export function relayedState(store: Store, ref: string): { task: string; how?: s
     return null;
   }
   const { t, a, q } = found;
-  const where = `在 ${t.id} 里`;
-  if (a.ignored) return { task: t.id, how: `${where}忽略了它` };
+  if (a.ignored) return { task: t.id, how: T("superagent.relayed.ignored", { t: t.id }) };
   const qs = a.questions ?? [];
   if (q) {
     const one = qs.find((x) => x.id === q);
-    if (one?.answer != null) return { task: t.id, how: `${where}答了：${one.answer}` };
-    if (one?.dropped) return { task: t.id, how: `不用答了（${t.id} 撤回了这个问题）` };
-    if (one?.skipped) return { task: t.id, how: `${where}跳过了它` };
+    if (one?.answer != null) return { task: t.id, how: T("superagent.relayed.answered", { t: t.id, a: one.answer }) };
+    if (one?.dropped) return { task: t.id, how: T("superagent.relayed.dropped", { t: t.id }) };
+    if (one?.skipped) return { task: t.id, how: T("superagent.relayed.skipped", { t: t.id }) };
   }
   if (a.status === "done") {
     const answers = qs.filter((x) => x.answer != null).map((x) => x.answer);
     const said = a.handedBack ?? (answers.length ? answers.join("；") : undefined);
-    return { task: t.id, how: said ? `${where}答了：${said}` : `${where}做完了` };
+    return { task: t.id, how: said ? T("superagent.relayed.answered", { t: t.id, a: said }) : T("superagent.relayed.done", { t: t.id }) };
   }
-  if (a.status === "dropped") return { task: t.id, how: `不用管了（${t.id} 撤回了它${a.dropReason ? `：${say(a.dropReason, "zh")}` : ""}）` };
+  if (a.status === "dropped") return { task: t.id, how: a.dropReason ? T("superagent.relayed.withdrawnWhy", { t: t.id, why: a.dropReason }) : T("superagent.relayed.withdrawn", { t: t.id }) };
   return { task: t.id };
 }
 
@@ -250,7 +249,7 @@ export async function settleRelayed(ctx: Ctx, store: Store) {
   // Each linked ask's refs and how each stands ("" = still open)
   const how = (ref: string) => {
     const st = relayedState(store, ref);
-    return { ref, task: st?.task, how: st ? (st.how ?? "") : `不用答了（${ref} 已经不在了）` };
+    return { ref, task: st?.task, how: st ? st.how : T("superagent.relayed.gone", { r: ref }) };
   };
   const plan = new Map(linked.map((a) => [a.id, refsOf(a.for).map(how)]));
   const out = updateState(ctx, (x) => {
@@ -263,7 +262,7 @@ export async function settleRelayed(ctx: Ctx, store: Store) {
       const fresh = settled.filter((r) => !(a.forTold ?? []).includes(r.ref));
       if (!settled.length) continue;
       if (!left.length) {
-        Object.assign(a, { status: "dropped", reason: `你${settled.map((r) => r.how).join("；")}`, doneAt: Date.now() });
+        Object.assign(a, { status: "dropped", reason: T("superagent.reason.settledInWorker", { list: settled.map((r) => r.how!).reduce((x, y) => T("superagent.list.pair", { a: x, b: y })) }), doneAt: Date.now() });
         out.push({ ask: a, all: true, fresh: settled, left, session: a.session ?? x.main });
       } else if (fresh.length) {
         a.forTold = [...(a.forTold ?? []), ...fresh.map((r) => r.ref)];
@@ -272,20 +271,20 @@ export async function settleRelayed(ctx: Ctx, store: Store) {
     }
     return out;
   });
-  const line = (r: ReturnType<typeof how>) => `${r.ref}（${r.task ?? "?"}）用户${r.how}`;
+  const line = (r: ReturnType<typeof how>) => `${r.ref} (${r.task ?? "?"}): ${say(r.how, "en")}`;
   for (const c of out) {
-    const head = `你问的「${c.ask.title}」（${c.ask.id}）`;
+    const head = `Your question "${c.ask.title}" (${c.ask.id})`;
     if (c.all) {
-      const text = `[任务面板] ${head}撤掉了：它替 worker 问的都处理完了：${c.fresh.map(line).join("；")}。worker 那边已经收到，你不用再问、也不用替他交。`;
-      noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, `[面板] ${c.ask.id} 用户在 worker 那边都答了，撤掉了`, true);
+      const text = `[Task panel] ${head} was taken back: everything it asked for workers is settled: ${c.fresh.map(line).join("; ")}. The workers already have it; don't ask again or hand anything in for the user.`;
+      noticeAgent(ctx, c.session, `settled:${c.ask.id}`, text, L("[面板] {id} 用户在 worker 那边都答了，撤掉了", "[Panel] {id}: the user answered it all in the workers' chats, taken back", { id: c.ask.id }), true);
       continue;
     }
     const left = c.left.map((r) => r.ref);
     const text =
-      `[任务面板] ${head}过时了：用户已经在 worker 那边处理了其中一部分：${c.fresh.map(line).join("；")}（那边已经收到，别替他交）。` +
-      `还开着的是 ${c.left.map((r) => `${r.ref}（${r.task ?? "?"}）`).join("、")}。` +
-      `现在重新问一次，只问还开着的这几项：ask_human 带 replaces ["${c.ask.id}"]（旧卡随之撤掉）和 for ${JSON.stringify(left)}。` +
-      `问题、选项照剩下的几项重写，别留已经答了的。这一轮只做这件事，回复一句「换成只问剩下的了」就结束。`;
+      `[Task panel] ${head} is out of date: the user already settled part of it in the workers' chats: ${c.fresh.map(line).join("; ")} (the workers have it; don't hand it in for them). ` +
+      `Still open: ${c.left.map((r) => `${r.ref} (${r.task ?? "?"})`).join(", ")}. ` +
+      `Ask again now, only about the ones still open: ask_human with replaces ["${c.ask.id}"] (the old card is taken back with it) and for ${JSON.stringify(left)}. ` +
+      `Rewrite the question and options for what's left, leaving out what's answered. Do only this in this turn, and end with a one-line reply like "now asking only what's left".`;
     const fold = T("superagent.fold.reaskRest", { id: c.ask.id });
     // Asked in one of its chats: re-asked there; the main conversation otherwise. A chat gone since: the main one
     const toMainNow = () => toMain(ctx, [text], "notice", undefined, fold);

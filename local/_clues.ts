@@ -52,7 +52,7 @@ export function said(ctx: Ctx, t: Task, last = 80): string {
 }
 
 /**
- * Clue lines for a message: "- t123「PortAI 计费税率」(running)：对话里有 25077302、25076404". `skip`: tasks already named
+ * Clue lines for a message: "- t123 "PortAI billing tax rate" (running): its conversation has 25077302, 25076404". `skip`: tasks already named
  * under the message (they follow its conversation). [] when the text has no marks or no task has them.
  */
 export function clues(ctx: Ctx, tasks: Task[], text: string, skip: Set<string>): string[] {
@@ -63,7 +63,7 @@ export function clues(ctx: Ctx, tasks: Task[], text: string, skip: Set<string>):
     if (skip.has(t.id)) continue;
     const conv = said(ctx, t);
     const hit = conv ? ms.filter((m) => conv.includes(m)) : [];
-    if (hit.length) out.push(`- ${t.id}「${t.title}」(${t.status})：对话里有 ${hit.slice(0, 5).join("、")}${hit.length > 5 ? ` 等 ${hit.length} 处` : ""}`);
+    if (hit.length) out.push(`- ${t.id} "${t.title}" (${t.status}): its conversation has ${hit.slice(0, 5).join(", ")}${hit.length > 5 ? ` and more (${hit.length} in all)` : ""}`);
   }
   return out;
 }

@@ -1,4 +1,4 @@
-# 压缩 worker 的对话时留什么
+# What to keep when compacting a worker's conversation
 
-留下：这是哪个任务（编号、要做成什么样）、用户交代过和纠正过的地方、已经做完了什么（改了哪些文件、提交、MR 链接）、
-还剩什么没做、在等谁等什么、试过但走不通的路和原因。命令的完整输出、读过的文件内容、已经解决的报错不用留。
+Keep: which task this is (its number, what it should end up as), what the user asked for and corrected, what is already done (which files changed, commits, MR links),
+what is left, who or what it is waiting on, paths tried that didn't work and why. Full command output, contents of files read, and errors already solved don't need keeping.

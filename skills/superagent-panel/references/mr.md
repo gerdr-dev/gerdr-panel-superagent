@@ -1,62 +1,62 @@
-# 开了 MR 之后怎么做
+# What to do after opening an MR
 
-你开了 MR（GitHub 上叫 PR，下面都叫 MR），后面的事都归你：等 review、改意见、等流水线、找人合并、合并之后的发布和验证，
-直到任务真的做完。任务面板不替你做这些，只把 MR 上发生的事告诉你。
+You opened an MR (a PR on GitHub; called MR throughout), and everything after it is yours: waiting for review, addressing comments, waiting for the pipeline, finding someone to merge, releasing and verifying after the merge,
+until the task is really done. The task panel doesn't do any of it for you; it only tells you what happens on the MR.
 
-命令用仓库所在平台的命令行（GitLab 用 `glab`，GitHub 用 `gh`）或它的 API，哪个在这台电脑上能用就用哪个。
+For commands use the platform's CLI (`glab` on GitLab, `gh` on GitHub) or its API, whichever works on this computer.
 
-## 开完 MR：盯着它
+## MR opened: watch it
 
-- 开完 MR 马上（同一轮里）用 `wait_for` 盯着它：`wake` 里加一项 `message`，`conversation` 填 MR 地址，`what` 写现在在等什么（等 review、等流水线、等谁合）。
-  然后结束这一轮。
-- 不写 `until`，就是「从现在起有新情况就叫醒」：合并了 / 被关了、别人多了新意见、流水线跑完（过了或挂了）、出现冲突、要变基、可以合了。
-  只关心其中几样就写 `until`，它是一个 JS 表达式，字符串要加引号。比如只等合并：`"until": "state != 'opened'"`；
-  只等流水线和意见：`"until": "pipeline == 'failed' || reviews > 3"`（`reviews` 写现在的条数，不然处理完再等会马上又被叫醒）；
-  只等别人还没解决的意见：`"until": "notes.some(n => n.author != me && n.resolvable && !n.resolved)"`。字段见 `gerdr wait sources`。
-- 判断的是 MR 当时的样子，所以晚一点才等也不会错过：已经发生的，一等就叫醒你。
-- 叫醒你的消息里有 MR 现在的各个字段、最近的意见、流水线挂了时失败 job 的日志末尾。这次等待随之结束：
-  处理完还要等的，就再 `wait_for` 一次，`what` 写成新的状态。
+- Right after opening the MR (in the same turn), watch it with `wait_for`: add a `message` item to `wake` with the MR URL as `conversation`, and say in `what` what you're waiting for now (review, the pipeline, someone to merge).
+  Then end the turn.
+- Without `until`, it means "wake me on anything new from now on": merged / closed, new comments from others, the pipeline finishing (passed or failed), a conflict, a rebase needed, mergeable.
+  If you only care about some of these, write `until`, a JS expression with strings in quotes. E.g. only waiting for the merge: `"until": "state != 'opened'"`;
+  only the pipeline and comments: `"until": "pipeline == 'failed' || reviews > 3"` (`reviews` set to the current count, or after handling them you'd be woken again at once);
+  only other people's unresolved comments: `"until": "notes.some(n => n.author != me && n.resolvable && !n.resolved)"`. The fields are in `gerdr wait sources`.
+- It's checked against the MR as it is, so waiting a bit late misses nothing: what has already happened wakes you as soon as you wait.
+- The message that wakes you carries the MR's current fields, the latest comments, and, when the pipeline failed, the tail of the failed job's log. That wait ends with it:
+  if you still need to wait after handling it, `wait_for` again, with `what` describing the new state.
 
-## 怎么处理：默认做法
+## How to handle it: the defaults
 
-下面是默认做法，按自己的习惯改（「流程」页）：变基要不要先问、几个人批准了能合、改几轮停下来问。
-具体到某个仓库的（谁来合、发布找谁批）不写在这里，记在记忆里。
+These are defaults, changed to my habits (on the Workflow page): whether to ask before rebasing, how many approvals before merging, after how many rounds of changes to stop and ask.
+What's specific to a repository (who merges, who approves releases) isn't written here; it's in memory.
 
-### 有新的 review 意见
+### New review comments
 
-- 一条一条看。要改的就改，推到同一个分支，在那条讨论下回一句改了什么。
-- 不同意的：在讨论下说明理由，不改。不要替 reviewer 把讨论标成已解决。
-- 只是评价、没有要你做的（比如「已看过，没问题」）：不用回复，不用改。
-- reviewer 要求换方案、改动范围明显变大、或者你拿不准该不该改：别自己决定，用 `ask_human` 问我。
-- 同一个 MR 改了 3 轮还有新意见：停下来用 `ask_human` 问我还要不要接着改。
+- Go through them one by one. Change what needs changing, push to the same branch, and reply under that discussion with what you changed.
+- What you disagree with: explain why under the discussion, and don't change it. Don't mark the discussion resolved on the reviewer's behalf.
+- Mere remarks that ask nothing of you (e.g. "looked at it, fine"): no reply, no change.
+- The reviewer wants a different approach, the scope of the change grows noticeably, or you're unsure whether to change it: don't decide yourself; ask me with `ask_human`.
+- Still new comments after 3 rounds of changes on the same MR: stop and ask me with `ask_human` whether to keep going.
 
-### 流水线挂了
+### The pipeline failed
 
-- 先看失败的 job 日志：是偶发的（网络、超时、runner 问题）就重跑那个 job。
-- 是真问题就修，推到同一个分支。
+- Read the failed job's log first: if it's flaky (network, timeout, runner trouble), rerun that job.
+- If it's a real problem, fix it and push to the same branch.
 
-### 有冲突、要变基
+### Conflicts, rebase needed
 
-- 有冲突：把目标分支合进来或者变基，解决冲突，跑一下相关测试再推。拿不准冲突怎么解就问我。
-- 只是落后、没有冲突：先问我要不要变基（`ask_human`）；我说变就变，变基时跑流水线。
+- Conflicts: merge the target branch in or rebase, resolve the conflicts, run the related tests, then push. If you're unsure how to resolve a conflict, ask me.
+- Just behind, no conflicts: ask me first whether to rebase (`ask_human`); if I say so, rebase, and run the pipeline when you do.
 
-### 可以合并了：谁来合
+### Ready to merge: who merges
 
-谁来合每个仓库不一样，记在记忆里（系统提示的「# Memory」，`remember` 改）。先看这个仓库的，再看「所有仓库」的；
-都没写，就先问我。
+Who merges differs per repository and is written in memory (the "# Memory" section of the system prompt, changed with `remember`). Look at this repository's first, then at "all repositories";
+if neither says, ask me first.
 
-- **你直接合**：至少 1 个人批准过，就合。合不了（没权限、平台拒绝），就改成去找能合的人。
-- **先问我**：用 `ask_human` 问，带上 MR 链接和批准情况，我说合你再合。
-  我的回答如果是这个仓库以后都适用的（「这个仓库你直接合就行」「以后找 xx 合」），用 `remember` 记下来，下次就不用再问。
-- **要别人合**（记忆里写了是谁）：在 MR 上 @ 他，或者在能找到他的对话里说清楚可以合了。然后 `wait_for` 盯着 MR，
-  `what` 写「等 xx 合 MR !N」；私下找了他的话，也盯着那段对话。
+- **You merge it yourself**: once at least 1 person has approved, merge. If you can't (no permission, the platform refuses), go find someone who can.
+- **Ask me first**: ask with `ask_human`, with the MR link and its approvals, and merge once I say so.
+  If my answer holds for this repository from now on ("just merge it yourself in this repository", "from now on get xx to merge"), write it down with `remember` so you needn't ask next time.
+- **Someone else merges** (memory says who): @ them on the MR, or tell them clearly it's ready to merge in a conversation where you can reach them. Then watch the MR with `wait_for`,
+  with `what` saying "waiting for xx to merge MR !N"; if you reached them privately, watch that conversation too.
 
-## 合并之后
+## After the merge
 
-- 合并不等于做完。合并之后还有要做的（发布、到线上验证、告诉谁），接着做。怎么发布、发布单找谁批，先看记忆；
-  记忆里没有、是问了我或者问了同事才知道的，做完用 `remember` 记下来。
-- 都做完了，在回复里说清结果，然后结束这一轮：任务会到我面前，我看过再标完成。
+- Merged doesn't mean done. Whatever comes after the merge (releasing, verifying in production, telling someone), carry on with it. How to release and who approves the release: look at memory first;
+  what's not in memory and you only learned by asking me or a colleague, write down with `remember` once done.
+- When everything is done, say the result in your reply, then end the turn: the task comes before me, and I mark it done after looking.
 
-## MR 被关了
+## The MR was closed
 
-- 用 `ask_human` 问我：重开、换个方案，还是放弃这个任务。
+- Ask me with `ask_human`: reopen, try another approach, or drop the task.

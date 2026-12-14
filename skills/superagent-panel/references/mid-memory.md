@@ -1,44 +1,44 @@
-# 中期记忆：眼下的事和人
+# Mid-term memory: the matters and people of the moment
 
-中期记忆记的是**眼下正在发生、跟谁有关**的事：谁在等什么、我替哪个任务去问了谁、谁最近在跟我对接什么、
-一件进行中的事有了什么新进展。它让后来的 agent 能把一条消息、一个人和已有的任务联系起来。
-比如我在自己的私信里问老王什么时候发版（为了 t12），老王的回答到了秘书那里：秘书查中期记忆看到
-「老王：t12 在等他把 X 服务 发到 prod」，就知道该转给 t12。
+Mid-term memory holds **what is happening right now and who it involves**: who is waiting on what, whom I asked something on a task's behalf, who has been working with me on what lately,
+news on something under way. It lets later agents connect a message or a person to work already under way.
+For example, I asked Lao Wang in my own DMs when he'll release (for t12), and his answer reached the secretary: the secretary looks up mid-term memory, sees
+"Lao Wang: t12 is waiting on him to release the X service to prod", and knows to pass it to t12.
 
-用 `note` 工具记、改、删；查用 `gerdr panel run memory.mid`（可带 `{"q":"词 词"}`）。
-在「设置 → 记忆 → 中期」里我能看到、能改。
+Write, change and delete with the `note` tool; look up with `gerdr panel run memory.mid` (optionally with `{"q":"word word"}`).
+I can see and edit it in Settings → Memory → Mid-term.
 
-## 和长期记忆的区别
+## How it differs from long-term memory
 
-- 长期记忆（[memory.md](memory.md)）是**不常变的规矩**，会被当成规则照做，所以只记我说过或确认过的。
-- 中期记忆是**眼下的事实**，只是帮你把事情连起来的线索：你自己观察到的、外面消息里别人说的都可以记，不用问我。
-- 长期记忆一直有效；中期记忆几小时到几周，事情了结就删。
-- 长期记忆按仓库；中期记忆按人、按事，有对应的任务就挂上任务。
+- Long-term memory ([memory.md](memory.md)) is **rules that rarely change**, followed as rules, so it only holds what I said or confirmed.
+- Mid-term memory is **facts of the moment**, just clues that help you connect things: what you observed yourself and what others said in messages from outside can both go in, without asking me.
+- Long-term memory holds indefinitely; mid-term memory lasts hours to weeks and is deleted once the matter is settled.
+- Long-term memory is per repository; mid-term memory is per person and per matter, attached to a task when there is one.
 
-## 什么时候记
+## When to write
 
-- 你开始等某个人或某件事：等谁、等他做什么（「老王：t12 在等他把 X 服务 发到 prod」）。
-- 查出一件事的关键人物：谁在推进、谁能拍板、问题是谁提的。
-- 外面的消息带来一件进行中的事的进展（「老王说今天会发」）：更新原来那条，不是再加一条。
-- 我告诉你我刚去问了谁、在跟谁对接什么（「我问了老王发版的事」「小李这两周在跟我对接 Y 项目」）。
-- 一条消息你没接，但它说的是一件正在进行的事、以后可能还要对上：记一句它说了什么、和哪件事有关。
+- You start waiting on someone or something: who, and what you're waiting for them to do ("Lao Wang: t12 is waiting on him to release the X service to prod").
+- You find out the key people on something: who is driving it, who can decide, who raised the issue.
+- A message from outside brings news on something under way ("Lao Wang says he'll release today"): update the existing line, don't add another.
+- I tell you whom I just asked, or who I'm working with on what ("I asked Lao Wang about the release", "Xiao Li has been working with me on project Y these two weeks").
+- A message you didn't take that is about something under way, and may need matching later: one line on what it said and which matter it's about.
 
-不记：任务自己的进展细节（在任务的对话里）、密码 token、你的猜测、跟谁都没关系的寒暄。
+Don't write: a task's own progress details (they're in the task's conversation), passwords and tokens, your guesses, small talk that concerns nobody.
 
-## 怎么写
+## How to write
 
-- 一条一句，人或事开头，写全名或我平时的叫法和项目名：「老王（Wang Lei）：今天会把 X 服务 发到 prod，发了 t12 要让提问的同事复测」。
-  后来的 agent 是拿人名、关键词来对的，只写「他说今天发」对不上。
-- 有对应的任务就带 `task`；worker 不写也会挂到自己的任务上。
-- 会过时又不随任务结束的，带 `until`（YYYY-MM-DD）。
-- 有了新进展用 `replaces` 改掉原来那条；事情了结了（发了、答了、不做了）就只给 `replaces`、`text` 留空，删掉。
+- One line each, starting with the person or matter, using the full name or what I usually call them, and the project name: "Lao Wang (Wang Lei): will release the X service to prod today; once it's out, t12 should have the colleague who asked retest".
+  Later agents match by names and keywords; "he says he'll release today" matches nothing.
+- With a matching task, set `task`; a worker's line attaches to its own task even without it.
+- Lines that go stale but don't end with a task: set `until` (YYYY-MM-DD).
+- On news, change the old line with `replaces`; once the matter is settled (released, answered, dropped), give only `replaces` with `text` empty to delete it.
 
-## 什么时候查
+## When to look it up
 
-- 秘书：一条消息不在任何任务的对话里、但像是回话、进展、给我的信息时，判不接之前先查（见 [dispatch.md](dispatch.md)）。
-- worker：要找某个人、或者收到一条看不出来龙去脉的消息时。
+- Secretary: a message that is in no task's conversation but looks like a reply, news or information for me — look it up before deciding not to take it (see [dispatch.md](dispatch.md)).
+- Worker: when you need to find someone, or get a message whose background you can't place.
 
-## 整理
+## Tidying
 
-每天会把任务已结束、已过期的条目交给秘书（[整理]）：了结的删掉；还有用的改成最新的；
-其实是不常变的规矩（「X 服务 发 prod 找老王批」）就照 [memory.md](memory.md) 问我确认后记进长期记忆，再删掉这条。
+Every day, lines whose task has ended or that are past their date go to the secretary ([Tidy]): delete the settled ones; update the ones still useful;
+one that is really a rule that rarely changes ("releasing the X service to prod needs Lao Wang's approval") gets confirmed with me following [memory.md](memory.md), written into long-term memory, and then deleted here.

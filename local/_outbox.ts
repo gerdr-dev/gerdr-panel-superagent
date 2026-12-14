@@ -28,7 +28,7 @@ export function pendingFor(t: Task, e: { source: string; key?: string }): Outgoi
 
 /** How pending drafts read in a message to the worker: one line each, with the id its tools take. */
 export function draftLines(l: Outgoing[]): string {
-  return l.map((o) => `- ${o.id}（回给 ${o.where}）：${o.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
+  return l.map((o) => `- ${o.id} (to ${o.where}): ${o.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
 }
 
 /**
@@ -40,8 +40,8 @@ export function withdraw(ctx: Ctx, taskId: string, id: string, reason: Text): Ou
   return update(ctx, (s) => {
     const t = find(s, taskId);
     const o = t.outbox?.find((x) => x.id === id);
-    if (!o) throw new Error(`没有待发送的 ${id}（${taskId} 的有：${(t.outbox ?? []).map((x) => x.id).join("、") || "无"}）`);
-    if (o.state !== "pending") throw new Error(o.state === "sent" ? `${id} 用户已经发出去了，撤不回` : `${id} 已经不在待发送里了`);
+    if (!o) throw new Error(`No draft ${id} waiting to be sent (${taskId} has: ${(t.outbox ?? []).map((x) => x.id).join(", ") || "none"})`);
+    if (o.state !== "pending") throw new Error(o.state === "sent" ? `The user already sent ${id}: it can't be taken back` : `${id} no longer waits to be sent`);
     Object.assign(o, { state: "withdrawn", doneAt: Date.now(), reason });
     note(t, T("superagent.note.withdrew", { where: o.where, reason, text: o.text }));
     t.updatedAt = Date.now();

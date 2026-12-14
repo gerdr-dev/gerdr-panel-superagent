@@ -4,7 +4,7 @@
 
 import { noticeAgent, type Outgoing } from "./_store";
 import { mainId, state, updateState } from "./_main";
-import { type Text } from "./_i18n";
+import { L, type Text } from "./_i18n";
 
 /** The pseudo task id in a secretary draft's card ref. */
 export const SEC = "sec";
@@ -31,7 +31,7 @@ export function secHold(ctx: Ctx, text: string, to: Outgoing["to"], where: strin
 export function secSettle(ctx: Ctx, id: string, patch: Partial<Outgoing>, done: (state: string) => string): SecOutgoing {
   return updateState(ctx, (s) => {
     const o = s.outbox?.find((x) => x.id === id);
-    if (!o) throw new Error(`没有待发送的 ${id}（秘书的有：${(s.outbox ?? []).filter((x) => x.state === "pending").map((x) => x.id).join("、") || "无"}）`);
+    if (!o) throw new Error(L("没有待发送的 {id}（秘书的有：{list}）", "No pending draft {id} (the secretary's are: {list})", { id, list: (s.outbox ?? []).filter((x) => x.state === "pending").map((x) => x.id).join(L("、", ", ")) || L("无", "none") }));
     if (o.state !== "pending") throw new Error(done(o.state));
     Object.assign(o, { doneAt: Date.now(), ...patch });
     return { ...o };
@@ -39,14 +39,14 @@ export function secSettle(ctx: Ctx, id: string, patch: Partial<Outgoing>, done: 
 }
 
 export function secWithdraw(ctx: Ctx, id: string, reason: Text): SecOutgoing {
-  return secSettle(ctx, id, { state: "withdrawn", reason }, (st) => (st === "sent" ? `${id} 用户已经发出去了，撤不回` : `${id} 已经不在待发送里了`));
+  return secSettle(ctx, id, { state: "withdrawn", reason }, (st) => (st === "sent" ? L("{id} 用户已经发出去了，撤不回", "{id} was already sent by the user: it can't be taken back", { id }) : L("{id} 已经不在待发送里了", "{id} is no longer pending", { id })));
 }
 
 /** The user's choice on a draft, for the conversation that wrote it, with its next message (no turn of its own). */
 export function tellSecretary(ctx: Ctx, o: SecOutgoing) {
   const sent = o.state === "sent";
   const text = sent
-    ? `你写的待发送消息 ${o.id}（回给 ${o.where}），用户已经发出去了${o.edited ? "，发之前改过，实际发的是" : "，原样发的"}：\n${o.text}`
-    : `你写的待发送消息 ${o.id}（回给 ${o.where}），用户选了不发，没有发出去：\n${o.text}`;
-  noticeAgent(ctx, o.session ?? mainId(ctx), `outbox:${SEC}~${o.id}`, text, sent ? `你把 ${o.id} 发给了 ${o.where}` : `你没发 ${o.id}`, true);
+    ? `The draft you wrote, ${o.id} (reply to ${o.where}), was sent by the user${o.edited ? ", edited before sending; what went out is" : ", as you wrote it"}:\n${o.text}`
+    : `The draft you wrote, ${o.id} (reply to ${o.where}), was not sent: the user chose not to send it:\n${o.text}`;
+  noticeAgent(ctx, o.session ?? mainId(ctx), `outbox:${SEC}~${o.id}`, text, sent ? L("你把 {id} 发给了 {w}", "You sent {id} to {w}", { id: o.id, w: o.where }) : L("你没发 {id}", "You didn't send {id}", { id: o.id }), true);
 }

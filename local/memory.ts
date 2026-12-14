@@ -15,7 +15,7 @@ export const tools = {
     input: {
       type: "object",
       properties: {
-        text: { type: "string", description: "The fact in one sentence, as the user would say it (billing-service 发布要在发布平台发审批，找张三批). Empty with replaces: forget that line" },
+        text: { type: "string", description: "The fact in one sentence, as the user would say it (billing-service releases need an approval on the release platform, Zhang San approves). Empty with replaces: forget that line" },
         repo: { type: "string", description: "Absolute path of the repository it is about, or \"general\" when it holds for all of the board's work (kept in this project's memory, which every conversation of the project gets; on an older Gerdr, the board's own). Left out: your task's repository" },
         replaces: { type: "string", description: "A few words of the line it corrects (the user changed their mind): that line is replaced rather than a second, contradicting one added" },
       },
@@ -28,7 +28,7 @@ export const tools = {
     input: {
       type: "object",
       properties: {
-        text: { type: "string", description: "One sentence, the person or the matter first (老王：今天会把 X 服务发到 prod，发了 t12 要让提问的同事复测). Empty with replaces: delete that line" },
+        text: { type: "string", description: "One sentence, the person or the matter first (Lao Wang: ships service X to prod today; once it is out, t12 asks the colleague who reported it to retest). Empty with replaces: delete that line" },
         task: { type: "string", description: "The task it belongs to (tN), if any. Left out: your own task when you are a worker; none for the secretary" },
         until: { type: "string", description: "A date (YYYY-MM-DD) after which it is probably stale and should be looked at again; leave out when it ends with its task" },
         replaces: { type: "string", description: "A few words of the line it updates or deletes: that line is replaced rather than a second one added" },
@@ -45,14 +45,26 @@ function callerRepo(ctx: Ctx) {
   return t ? { repo: t.repo ?? "", id: t.id } : "";
 }
 
-/** Who is calling, for the line's note: the task when it's a worker, 秘书 for the secretary, "" otherwise. */
+/** Who is calling, for the line's note: the task when it's a worker, the secretary (in the user's language), "" otherwise. */
 function callerName(ctx: Ctx) {
   const mine = callerRepo(ctx);
   if (mine) return mine.id;
   const id = ctx.caller.session;
   const tag = id ? (ctx.sessions.get(id) as any)?.tags?.superagent : "";
-  return tag === "main" || tag === "chat" ? "秘书" : "";
+  return tag === "main" || tag === "chat" ? L("秘书", "secretary") : "";
 }
+
+/**
+ * The note at the end of a memory line: "（2026-11-16，t134）" / "（11-16 · t134 · 到 2026-11-20 · 秘书）", or in English
+ * " (2026-11-16, t134)" / " (11-16 · t134 · until 2026-11-20 · secretary)". Written in the user's language; read in both.
+ * The English one must start with a date, so a line's own words in brackets aren't taken for it.
+ */
+const TAIL = /(?:（([^（）]*)）|\s\((\d{2}(?:\d{2})?-\d{2}[^()]*)\))\s*$/;
+const tailOf = (l: string) => {
+  const m = l.match(TAIL);
+  return m ? (m[1] ?? m[2] ?? "") : "";
+};
+const withTail = (text: string, tail: string) => L("{t}（{x}）", "{t} ({x})", { t: text, x: tail });
 
 function today() {
   const d = new Date();
@@ -64,10 +76,10 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
   setLang(ctx);
   const text = (input?.text ?? "").replace(/\s+/g, " ").trim();
   const old = (input?.replaces ?? "").trim();
-  if (!text && !old) throw new Error("text 是空的：写下要记的事");
+  if (!text && !old) throw new Error("text is empty: write what to remember");
   const mine = callerRepo(ctx);
   const repo = (input?.repo ?? "").trim() || (mine ? mine.repo : "");
-  if (!repo) throw new Error('说清记在哪个仓库：repo 写仓库的绝对路径，对所有仓库都成立的写 "general"');
+  if (!repo) throw new Error('Say which repository it is for: repo is the repository\'s absolute path, or "general" for what holds for all of them');
   const general = repo === "general";
   const store = general ? generalStore(ctx) : null;
   if (store) return rememberGeneral(ctx, store, text, old, mine);
@@ -75,9 +87,9 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
   // A repository's notes are Gerdr's (local/_memory.ts): every session there gets them, not only this panel's workers
   const mem = memoryOf(ctx, name, general ? undefined : repo);
   const where = general ? L("记在所有仓库通用的记忆里", "Kept in the memory for all repositories") : L("记在 {r} 的记忆里", "Kept in {r}'s memory", { r: nameOf(repo) });
-  const line = text && `${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
+  const line = text && withTail(text, `${today()}${mine ? `${L("，", ", ")}${mine.id}` : ""}`);
   if (!old) {
-    if (mem.read().split("\n").some((l) => l.replace(/（[^（）]*）\s*$/, "").replace(/^- /, "").trim() === text)) return { ok: true, note: "已经记着这一条了" };
+    if (mem.read().split("\n").some((l) => l.replace(TAIL, "").replace(/^- /, "").trim() === text)) return { ok: true, note: "Already remembered" };
     mem.add(line);
     return { ok: true, file: mem.file, gerdrCard: eventCard(ctx, mine ? mine.id : undefined, "remember", text, { body: where }) };
   }
@@ -91,9 +103,9 @@ export function remember(input: { text?: string; repo?: string; replaces?: strin
     });
     return lines.join("\n");
   });
-  if (!found) throw new Error(`「${old}」不在 ${name} 的记忆里：先看看原来那条怎么写的（${mem.file}）`);
+  if (!found) throw new Error(`"${old}" isn't in ${name}'s memory: look at how the line was written first (${mem.file})`);
   const gerdrCard = eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body: text ? where + L("，换掉了「{o}」", ", replacing \"{o}\"", { o: old ?? "" }) : where });
-  if (found > 1) return { ok: true, gerdrCard, note: `「${old}」对上了 ${found} 行，都换掉了：去文件里看一眼对不对（${mem.file}）` };
+  if (found > 1) return { ok: true, gerdrCard, note: `"${old}" matched ${found} lines, all replaced: check the file to see it is right (${mem.file})` };
   return { ok: true, file: mem.file, gerdrCard };
 }
 
@@ -106,40 +118,41 @@ function rememberGeneral(ctx: Ctx, store: GeneralStore, text: string, old: strin
   const where = project
     ? L("记在项目记忆里（这个项目的所有对话都会带上）", "Kept in the project's memory (every conversation of this project gets it)")
     : L("记在这块板的通用记忆里（面板记忆）", "Kept in this board's general memory (panel memory)");
-  const line = text && `${text}（${today()}${mine ? `，${mine.id}` : ""}）`;
+  const line = text && withTail(text, `${today()}${mine ? `${L("，", ", ")}${mine.id}` : ""}`);
   const all = store.list();
   const card = (title: string, body: string) => eventCard(ctx, mine ? mine.id : undefined, "remember", title, { body });
   if (!old) {
-    if (all.some((f) => f.text.replace(/（[^（）]*）\s*$/, "").trim() === text)) return { ok: true, note: "已经记着这一条了" };
+    if (all.some((f) => f.text.replace(TAIL, "").trim() === text)) return { ok: true, note: "Already remembered" };
     store.add(line);
     return { ok: true, gerdrCard: card(text, where) };
   }
   const hit = all.filter((f) => f.text.includes(old));
-  if (!hit.length) throw new Error(`「${old}」不在通用记忆里：先看看原来那条怎么写的（设置 → 记忆${project ? "，或 gerdr memory" : ""}）`);
+  if (!hit.length) throw new Error(`"${old}" isn't in the general memory: look at how the line was written first (Settings → Memory${project ? ", or gerdr memory" : ""})`);
   store.remove(hit);
   if (line) store.add(line);
   const gerdrCard = card(text || L("删掉：", "Deleted: ") + old, text ? where + L("，换掉了「{o}」", ", replacing \"{o}\"", { o: old }) : where);
-  if (hit.length > 1) return { ok: true, gerdrCard, note: `「${old}」对上了 ${hit.length} 条，都换掉了：去「记忆」页看一眼对不对` };
+  if (hit.length > 1) return { ok: true, gerdrCard, note: `"${old}" matched ${hit.length} entries, all replaced: check the Memory page to see it is right` };
   return { ok: true, gerdrCard };
 }
 
 /**
  * The note tool (and `gerdr panel run memory.note`): { text, task?, until?, replaces? }. A line of _mid.md reads
- * "- text（11-16 · t134 · 到 2026-11-20 · 秘书）": when, the task, until, who wrote it — the parts the list annotates.
+ * "- text（11-16 · t134 · 到 2026-11-20 · 秘书）" (English: "- text (11-16 · t134 · until 2026-11-20 · secretary)"): when,
+ * the task, until, who wrote it — the parts the list annotates.
  */
 export function note(input: { text?: string; task?: string; until?: string; replaces?: string }, ctx: Ctx) {
   setLang(ctx);
   const text = (input?.text ?? "").replace(/\s+/g, " ").trim();
   const old = (input?.replaces ?? "").trim();
-  if (!text && !old) throw new Error("text 是空的：写下要记的事；要删一条就只给 replaces");
+  if (!text && !old) throw new Error("text is empty: write what to note; to delete a line, give only replaces");
   const until = (input?.until ?? "").trim();
-  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error(`until 写成 YYYY-MM-DD，不是「${until}」`);
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error(`until is written YYYY-MM-DD, not "${until}"`);
   const mine = callerRepo(ctx);
   const task = (input?.task ?? "").trim() || (mine ? mine.id : "");
-  if (task && !/^t\d+$/.test(task)) throw new Error(`task 是任务编号（tN），不是「${task}」`);
+  if (task && !/^t\d+$/.test(task)) throw new Error(`task is a task id (tN), not "${task}"`);
   const by = callerName(ctx);
-  const tags = [today().slice(5), task, until && `到 ${until}`, by && by !== task ? by : ""].filter(Boolean).join(" · ");
-  const line = text && `${text}（${tags}）`;
+  const tags = [today().slice(5), task, until && L("到 {u}", "until {u}", { u: until }), by && by !== task ? by : ""].filter(Boolean).join(" · ");
+  const line = text && withTail(text, tags);
   const card = (body: string) => eventCard(ctx, mine ? mine.id : undefined, "remember", text || L("删掉：", "Deleted: ") + old, { body });
   if (!old) {
     addLine(ctx, MID, line);
@@ -157,13 +170,13 @@ export function note(input: { text?: string; task?: string; until?: string; repl
       })
       .join("\n");
   });
-  if (!found) throw new Error(`「${old}」不在中期记忆里：先 gerdr panel run memory.mid 看看原来那条怎么写的`);
-  return { ok: true, gerdrCard: card(text ? L("中期记忆：换掉了「{o}」", "Mid-term memory: replaced \"{o}\"", { o: old ?? "" }) : L("从中期记忆里删掉了", "Deleted from the mid-term memory")), ...(found > 1 ? { note: `「${old}」对上了 ${found} 行，都改了` } : {}) };
+  if (!found) throw new Error(`"${old}" isn't in the mid-term memory: look at how the line was written first with gerdr panel run memory.mid`);
+  return { ok: true, gerdrCard: card(text ? L("中期记忆：换掉了「{o}」", "Mid-term memory: replaced \"{o}\"", { o: old ?? "" }) : L("从中期记忆里删掉了", "Deleted from the mid-term memory")), ...(found > 1 ? { note: `"${old}" matched ${found} lines, all changed` } : {}) };
 }
 
 const ago = (ms: number) => {
   const m = Math.round((Date.now() - ms) / 60000);
-  return m < 60 ? `${Math.max(m, 0)} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`;
+  return m < 60 ? `${Math.max(m, 0)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 const cut = (s: string, n: number) => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -181,18 +194,18 @@ export function midLines(ctx: Ctx, stale = false) {
   const out: string[] = [];
   for (const l of readMemory(ctx, MID).split("\n")) {
     if (!l.trim()) continue;
-    const tail = l.match(/（([^（）]*)）\s*$/)?.[1] ?? "";
+    const tail = tailOf(l);
     const marks: string[] = [];
     const id = tail.match(/\bt\d+\b/)?.[0];
     if (id) {
       const t = tasks.find((x) => x.id === id);
-      if (!t) marks.push(`${id} 已归档`);
-      else if (t.status === "done" || t.status === "dropped") marks.push(`${id} ${t.status === "done" ? "已完成" : "已放弃"}`);
+      if (!t) marks.push(`${id} archived`);
+      else if (t.status === "done" || t.status === "dropped") marks.push(`${id} ${t.status === "done" ? "done" : "dropped"}`);
     }
-    const until = tail.match(/到 (\d{4}-\d{2}-\d{2})/)?.[1];
-    if (until && until < day) marks.push("已过期");
+    const until = tail.match(/(?:到|until) (\d{4}-\d{2}-\d{2})/)?.[1];
+    if (until && until < day) marks.push("out of date");
     if (stale && !marks.length) continue;
-    out.push(marks.length ? `${l}【${marks.join("，")}】` : l);
+    out.push(marks.length ? `${l} [${marks.join(", ")}]` : l);
   }
   return out;
 }
@@ -217,23 +230,23 @@ export function mid(input: { q?: string } | null, ctx: Ctx) {
     const wake = ws
       .map((w: any) =>
         w.kind === "reply"
-          ? `${w.where || `${w.on?.source} ${w.on?.key}`} 上有新消息`
+          ? `a new message in ${w.where || `${w.on?.source} ${w.on?.key}`}`
           : w.kind === "check"
-            ? `检查命令${w.check?.last ? `（上次：${cut(w.check.last.out || `exit ${w.check.last.code}`, 60)}）` : ""}`
+            ? `a check command${w.check?.last ? ` (last: ${cut(w.check.last.out || `exit ${w.check.last.code}`, 60)})` : ""}`
             : w.kind === "teammate"
-              ? `${w.where ?? w.item} 回话`
+              ? `${w.where ?? w.item} answering`
               : null,
       )
       .filter(Boolean);
     const line =
-      `- ${t.id}「${t.title}」${ago(Math.min(...ws.map((w: any) => w.since)))}起在等：${whats.join("；")}` +
-      (wake.length ? `\n    叫醒它的：${wake.join("、")}` : "") +
-      (t.summary ? `\n    它最后说：${cut(t.summary, 160)}` : "");
+      `- ${t.id} "${t.title}" has waited since ${ago(Math.min(...ws.map((w: any) => w.since)))} for: ${whats.join("; ")}` +
+      (wake.length ? `\n    woken by: ${wake.join(", ")}` : "") +
+      (t.summary ? `\n    it last said: ${cut(t.summary, 160)}` : "");
     if (keep(line)) waits.push(line);
   }
   return [
-    `## 中期记忆（agent 记下的，${notes.length} 条）\n${notes.join("\n") || "无"}`,
-    `## 任务在等外面的（${waits.length}）\n${waits.join("\n") || "无"}`,
+    `## Mid-term memory (noted by agents, ${notes.length})\n${notes.join("\n") || "none"}`,
+    `## What tasks wait on outside (${waits.length})\n${waits.join("\n") || "none"}`,
   ].join("\n\n");
 }
 
@@ -351,7 +364,7 @@ export function forWorker(ctx: Ctx, repo: string) {
     `\nThe user's memory for this board — what earlier tasks learned from them; follow it like their rules, and correct it ` +
     `with the remember tool when they say otherwise (when: their superagent-panel skill, ${skillFile(ctx, "superagent-panel/references/memory.md")}):\n` +
     (own ? `\n### ${name}\n${own}\n` : "") +
-    (all ? `\n### 所有仓库\n${all}\n` : "")
+    (all ? `\n### All repositories\n${all}\n` : "")
   );
 }
 
@@ -365,5 +378,5 @@ export function forRouter(ctx: Ctx) {
   if (generalStore(ctx)) return "";
   setLang(ctx);
   const all = readMemory(ctx, GENERAL);
-  return all ? `## 用户的记忆（所有仓库通用，之前的任务从用户那里学到的）\n${all}` : "";
+  return all ? `## The user's memory (for all repositories, learned from the user by earlier tasks)\n${all}` : "";
 }

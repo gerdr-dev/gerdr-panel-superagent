@@ -55,7 +55,7 @@ export const tools = {
     input: {
       type: "object",
       properties: {
-        what: { type: "string", description: "What you wait for, for the card: 程志鹏审批香港生产发布单 publish-03d1…" },
+        what: { type: "string", description: "What you wait for, for the card: Alex approving the Hong Kong production release publish-03d1…" },
         replaces: {
           type: "array",
           items: { type: "string" },
@@ -90,7 +90,7 @@ export const tools = {
   cancel_wait: {
     description:
       "Take back something you waited on with wait_for (its id, w3, as wait_for's result and my_task's waits give it): it came another way, it no longer matters, or you changed course. It stops showing on your card and no longer wakes you. Nothing else ends a wait for you: being woken by something else or working on doesn't, so take back what's moot as soon as you see it.",
-    input: { type: "object", properties: { id: { type: "string" }, reason: { type: "string", description: "Why, in a few words (同事在私信里已经答了)" } }, required: ["id", "reason"] },
+    input: { type: "object", properties: { id: { type: "string" }, reason: { type: "string", description: "Why, in a few words (the colleague already answered in the DM)" } }, required: ["id", "reason"] },
   },
 };
 
@@ -126,13 +126,13 @@ function resolve(ctx: Ctx, conv: string): { source: string; key: string; where: 
   const chan = /^[CG][A-Z0-9]+$/.test(c) ? c : "";
   if (chan && ctx.events.list({ key: `${chan}/*`, since, limit: 1 }).length)
     throw new Error(
-      `「${c}」这个频道按线程算对话，单给频道 id 对不上：给那条消息的事件 id（slack-me:${c}:<ts>）或消息链接。` +
-        `用户（或你以他的身份）在那个线程里说过话、被 @ 过，同事之后不 @ 的回话也会进来；没参与过的线程叫不醒你，` +
-        `要等他回话就先在线程里回他一句，或者换成私信`,
+      `Channel "${c}" counts its threads as conversations, so the channel id alone matches nothing: give that message's event id (slack-me:${c}:<ts>) or its link. ` +
+        `Once the user (or you as them) spoke or was @-mentioned in that thread, a colleague's later replies there come in even without an @; a thread they never took part in can't wake you: ` +
+        `to wait for their answer, reply to them in the thread first, or use a DM instead`,
     );
   throw new Error(
-    `没找到「${c}」这个对话：最近 30 天没有它的消息进来（可能这个来源的插件没开，或者写的不是频道 / 私信 id）。` +
-      `只等状态变化的（job、发布）用 recheck 定时回来看；要人回话的，换成对方会回复的那个对话的 id 或链接`,
+    `Didn't find the conversation "${c}": no message came in from it in the last 30 days (maybe this source's add-on is off, or it isn't a channel / DM id). ` +
+      `To wait only for a state to change (a job, a release), come back on a time item; to wait for a person's answer, use the id or link of the conversation where they will answer`,
   );
 }
 
@@ -142,42 +142,42 @@ type WakeIn = { type?: string; conversation?: string; until?: string; command?: 
 export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: string[] | string }, ctx: Ctx) {
   setLang(ctx);
   const what = (input?.what ?? "").trim();
-  if (!what) throw new Error("what 写清在等什么");
+  if (!what) throw new Error("what: say what you wait for");
   const items: WakeIn[] = Array.isArray(input.wake) ? [...input.wake] : [];
   const replaces = (Array.isArray(input.replaces) ? input.replaces : input.replaces ? [input.replaces] : []).map(String);
-  if (!items.length) throw new Error(`wake 至少给一项：不然没有什么会叫醒你。例：[{"type":"message","conversation":"D0…"},{"type":"time","minutes":60}]`);
+  if (!items.length) throw new Error(`wake needs at least one item, or nothing will wake you. E.g. [{"type":"message","conversation":"D0…"},{"type":"time","minutes":60}]`);
   // Checked before anything is written; the conversation looked up (it may not exist)
   const parsed = items.map((x, i) => {
     const at = `wake[${i}]`;
     if (x.type === "message") {
-      if (!x.conversation?.trim()) throw new Error(`${at}：message 要给 conversation`);
+      if (!x.conversation?.trim()) throw new Error(`${at}: message needs a conversation`);
       const conv = resolve(ctx, x.conversation);
-      if (x.until?.trim() && conv.source !== "gitlab") throw new Error(`${at}：until 只用在 MR 上（conversation 写 MR 的网址）`);
+      if (x.until?.trim() && conv.source !== "gitlab") throw new Error(`${at}: until is only for an MR (conversation: the MR's URL)`);
       return { type: "message" as const, conv, until: x.until?.trim() || undefined };
     }
     if (x.type === "check") {
       const command = x.command?.trim();
-      if (!command) throw new Error(`${at}：check 要给 command`);
+      if (!command) throw new Error(`${at}: check needs a command`);
       const every = x.every == null ? 2 : Number(x.every);
-      if (!(every >= 1 && every <= 60)) throw new Error(`${at}：every 是 1 到 60 分钟`);
+      if (!(every >= 1 && every <= 60)) throw new Error(`${at}: every is 1 to 60 minutes`);
       return { type: "check" as const, command, every, cwd: x.cwd?.trim() };
     }
     if (x.type === "time") {
       const m = Number(x.minutes);
-      if (!(m >= 1 && m <= 1440)) throw new Error(`${at}：time 的 minutes 是 1 到 1440`);
+      if (!(m >= 1 && m <= 1440)) throw new Error(`${at}: time's minutes is 1 to 1440`);
       return { type: "time" as const, minutes: m };
     }
-    throw new Error(`${at}：type 是 message / check / time 之一，不是「${x.type ?? ""}」`);
+    throw new Error(`${at}: type is one of message / check / time, not "${x.type ?? ""}"`);
   });
   const { t, ws, others, stale } = update(ctx, (s) => {
     const t = mine(s, ctx);
-    if (!going(t)) throw new Error(`${t.id} ${t.status === "done" ? "已经完成" : t.status === "dropped" ? "已经放弃" : "还没派出去"}，不用等`);
+    if (!going(t)) throw new Error(`${t.id} ${t.status === "done" ? "is done" : t.status === "dropped" ? "was dropped" : "isn't sent out yet"}: nothing to wait for`);
     const now = Date.now();
     const on: WakeOn[] = parsed.map((p) => {
       if (p.type === "message") return { type: "message", conv: p.conv };
       if (p.type === "time") return { type: "time", at: now + p.minutes * 60_000 };
       const cwd = p.cwd || t.repo || "";
-      if (!cwd.startsWith("/")) throw new Error("check 的 cwd 要是绝对路径（任务没有仓库时必须给）");
+      if (!cwd.startsWith("/")) throw new Error("check's cwd must be an absolute path (required when the task has no repository)");
       return { type: "check", command: p.command, every: p.every, cwd };
     });
     // Every wait has a deadline: whoever it waits on (a colleague, a session it handed work to, a teammate, a job) may
@@ -185,15 +185,15 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
     if (!parsed.some((p) => p.type === "time")) {
       const out = open(t).filter((w) => w.kind === "session");
       throw new Error(
-        `wake 里要有一项 {"type":"time","minutes":N} 作超时（按对方要多久估，1–1440）：等的人可能一直不回、卡住、下线。` +
-          (out.length ? `你派出的${out.map((w) => `「${sessionTitle(w)}」`).join("、")}回报会先叫醒你；到了超时还没回报，你去看它卡在哪（gerdr session read）。` : "到点没等到，你去看怎么回事，再决定接着等、换做法还是 ask_human。"),
+        `wake needs a {"type":"time","minutes":N} item as its timeout (by how long it should take them, 1–1440): whoever you wait on may never answer, get stuck or go offline. ` +
+          (out.length ? `A report from ${out.map((w) => `"${sessionTitle(w)}"`).join(", ")}, which you handed work to, wakes you first; past the timeout with no report, go and see where it's stuck (gerdr session read).` : "Past the time and nothing yet: go and see what's going on, then decide whether to wait on, change course or ask_human."),
       );
     }
     for (const id of replaces) {
       const w = open(t).find((x) => x.id === id && isOutside(x));
       // Already over (what it waited for came while it worked, often what woke it): nothing to take back
       if (!w && endedOutside(t, id)) continue;
-      if (!w) throw new Error(`没有在等的 ${id}（my_task 的 waits 里有你还在等的）`);
+      if (!w) throw new Error(`No open wait ${id} (my_task's waits lists what you still wait on)`);
       endGroups(t, (x) => x.since === w.since, T("superagent.wait.end.replaced"));
     }
     const ws = waitOn(t, what, on);
@@ -218,9 +218,9 @@ export function wait_for(input: { what: string; wake?: WakeIn[]; replaces?: stri
     id: t.id,
     gerdrCard: waitCard(ctx, t, ws),
     waitId: ws[0]?.id,
-    note: `${ws.map((w) => say(wakeKey(w), "zh").replace("叫醒它", "叫醒你").replace("它写的", "你写的")).join("；")}。哪个先到都会叫醒你；现在结束这一轮，不用再等。`,
+    note: `${ws.map((w) => say(wakeKey(w), "en").replace(/(w)akes it/gi, "$1akes you").replace("its check", "your check")).join("; ")}. Whichever comes first wakes you; end this turn now, no need to wait on.`,
     ...(others.length
-      ? { stillWaiting: others.map((g) => `${g.id}「${g.what}」`).join("、") + "：你之前的等待都还开着。已经不用等的现在 cancel_wait；这次是换个方式等同一件事，就该用 replaces" }
+      ? { stillWaiting: others.map((g) => `${g.id} "${g.what}"`).join(", ") + ": your earlier waits are all still open. Any no longer needed, cancel_wait now; if this one waits for the same thing in a new way, it should have used replaces" }
       : {}),
     ...(stale ? { reminder: stale } : {}),
   };
@@ -236,7 +236,7 @@ export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
   setLang(ctx);
   const id = String(input?.id ?? "").trim();
   const reason = String(input?.reason ?? "").trim();
-  if (!reason) throw new Error("reason 写一句为什么不等了");
+  if (!reason) throw new Error("reason: a sentence on why you stop waiting");
   return update(ctx, (s) => {
     const t = mine(s, ctx);
     const w = open(t).find((x) => x.id === id && isOutside(x));
@@ -245,17 +245,17 @@ export function cancel_wait(input: { id: string; reason: string }, ctx: Ctx) {
     const gone = w ? undefined : endedOutside(t, id);
     if (gone) {
       const left = outsideGroups(t);
-      return { ok: true, ended: 0, note: `${id} 已经结束了（${say(gone.end!.how)}），不用再撤`, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
+      return { ok: true, ended: 0, note: `${id} is over already (${say(gone.end!.how, "en")}): nothing to take back`, ...(left.length ? { stillWaiting: left.map((g) => `${g.id} "${g.what}"`).join(", ") } : {}) };
     }
     if (!w) {
       const left = outsideGroups(t);
-      throw new Error(`没有在等的 ${id}。${left.length ? `你还在等：${left.map((g) => `${g.id}「${g.what}」`).join("、")}` : "你现在什么都没在等"}`);
+      throw new Error(`No open wait ${id}. ${left.length ? `You still wait on: ${left.map((g) => `${g.id} "${g.what}"`).join(", ")}` : "You wait on nothing now"}`);
     }
     const ended = endGroups(t, (x) => x.since === w.since, T("superagent.wait.end.stopped", { r: reason }));
     note(t, T("superagent.note.stoppedWaiting", { w: w.what, r: reason }));
     t.updatedAt = Date.now();
     const left = outsideGroups(t);
-    return { ok: true, ended: ended.length, ...(left.length ? { stillWaiting: left.map((g) => `${g.id}「${g.what}」`).join("、") } : {}) };
+    return { ok: true, ended: ended.length, ...(left.length ? { stillWaiting: left.map((g) => `${g.id} "${g.what}"`).join(", ") } : {}) };
   });
 }
 
@@ -278,8 +278,8 @@ export function stop(input: { id: string; waits?: string[]; since?: number }, ct
   });
   noticeAgent(
     ctx, ended.session, `wait-stopped:${ended.id}`,
-    `[任务面板] 用户关掉了你的等待「${ended.what}」（${ended.id}）：不用再等它了，它也不会再叫醒你。还要等就按现在的情况重新 wait_for。`,
-    `用户关掉了等待「${cutLine(ended.what, 40)}」`,
+    `[Task panel] The user closed your wait "${ended.what}" (${ended.id}): no need to wait on it any more, and it won't wake you. If you still need to wait, wait_for again as things stand now.`,
+    L("用户关掉了等待「{w}」", "The user closed the wait \"{w}\"", { w: cutLine(ended.what, 40) }),
   );
   return status({ id: input.id, waits: input.waits, since: input.since }, ctx);
 }
@@ -299,7 +299,7 @@ export function waitCard(ctx: Ctx, t: Task, ws: Wait[]) {
     waits: ws.map((w) => w.id),
     kicker: `${L("在等", "Waiting")} · ${t.id}`,
     title: ws[0]?.what ?? "",
-    body: ws.map((w) => wakeText(w)).join("；"),
+    body: ws.map((w) => wakeText(w)).join(L("；", "; ")),
     wakes: [...ws.map(wakeItem), ...sessionWakes(t)],
     url: ws.find((w) => w.url)?.url,
     since: ws[0]?.since,
@@ -338,7 +338,7 @@ function stateTrigger(ctx: Ctx, th: { source: string; key: string }, until?: str
   ctx.fs.mkdir(DIR);
   // `on` is for a Gerdr from before triggers could wait for states: it reads this as an event trigger matching
   // nothing (no source emits gitlab/state), instead of a broken file that would stop all of this panel's triggers
-  ctx.fs.write(p, JSON.stringify({ source: th.source, key: th.key, until: until || newFromNow(ctx, th.key), on: `${th.source}/state`, fn: STATE_FN, name: `任务在等的 MR：${th.key}` }, null, 2) + "\n");
+  ctx.fs.write(p, JSON.stringify({ source: th.source, key: th.key, until: until || newFromNow(ctx, th.key), on: `${th.source}/state`, fn: STATE_FN, name: L("任务在等的 MR：{k}", "An MR a task waits on: {k}", { k: th.key }) }, null, 2) + "\n");
 }
 
 /** "Anything new from now" on an MR, from the values it has now (none known yet: anything at all worth a look). */
@@ -366,21 +366,21 @@ function newFromNow(ctx: Ctx, key: string) {
  */
 export async function onState(input: { state: Record<string, unknown>; detail?: string; url?: string; source: string; key: string; until: string; trigger: string }, ctx: Ctx) {
   setLang(ctx);
-  if (!input?.key || !input.state) throw new Error("没有状态（这个函数由 user/triggers/follow-*.json 里带 until 的触发器调用）");
+  if (!input?.key || !input.state) throw new Error("No state (this function is called by the triggers with until in user/triggers/follow-*.json)");
   const own = `${DIR}/${input.trigger}.json`;
   if (input.trigger && ctx.fs.stat(own)) ctx.fs.trash(own);
   const iid = /!(\d+)$/.exec(input.key)?.[1];
   // Lists (an MR's notes) are for conditions to filter, not to read here: their length
   const fields = Object.entries(input.state)
-    .map(([k, v]) => `${k}=${Array.isArray(v) ? `[${v.length} 项]` : v && typeof v === "object" ? "{…}" : v}`)
+    .map(([k, v]) => `${k}=${Array.isArray(v) ? `[${v.length} items]` : v && typeof v === "object" ? "{…}" : v}`)
     .join(" ");
   const ev: Ev = {
     id: `${input.source}:state:${input.key}:${Date.now()}`,
     source: input.source,
     kind: "state",
     key: input.key,
-    title: `${iid ? `MR !${iid}` : input.key} 等到了：${input.until}`,
-    text: `现在：${fields}\n\n${input.detail ?? ""}\n\n（这次等待结束了。还要接着等，就再调 wait_for：不写 until 就是「从现在起有新情况」）`,
+    title: L("{mr} 等到了：{u}", "{mr} came to: {u}", { mr: iid ? `MR !${iid}` : input.key, u: input.until }),
+    text: `Now: ${fields}\n\n${input.detail ?? ""}\n\n(This wait is over. To wait on, call wait_for again: without until it means "anything new from now on")`,
     url: input.url,
   };
   const { store } = load(ctx);
@@ -395,7 +395,7 @@ function ensureTrigger(ctx: Ctx, th: { source: string; key: string }) {
   const p = `${DIR}/${PREFIX}${slug(th.source)}-${slug(th.key)}.json`;
   if (ctx.fs.stat(p)) return;
   ctx.fs.mkdir(DIR);
-  ctx.fs.write(p, JSON.stringify({ on: `${th.source}/*`, key: th.key, fn: FN, name: `任务在等的对话：${th.source} ${th.key}` }, null, 2) + "\n");
+  ctx.fs.write(p, JSON.stringify({ on: `${th.source}/*`, key: th.key, fn: FN, name: L("任务在等的对话：{s} {k}", "A conversation a task waits on: {s} {k}", { s: th.source, k: th.key }) }, null, 2) + "\n");
 }
 
 function glob(pat: string, s: string) {
@@ -430,7 +430,7 @@ function inboxTakes(ctx: Ctx, e: GerdrEvent) {
 export async function onFollowed(input: { event: GerdrEvent }, ctx: Ctx) {
   setLang(ctx);
   const e = input?.event;
-  if (!e?.id) throw new Error("没有事件（这个函数由 user/triggers/follow-*.json 调用）");
+  if (!e?.id) throw new Error("No event (this function is called by user/triggers/follow-*.json)");
   if (inboxTakes(ctx, e)) return { inbox: true };
   const { store } = load(ctx);
   if (store.tasks.some((t) => t.origin?.id === e.id || t.followups?.includes(e.id))) return { duplicate: true };
@@ -472,18 +472,18 @@ export async function tick(input: unknown, ctx: Ctx) {
       // Work it handed out that hasn't come back by now: the timeout it set. Say so, and what to do about it
       const out = open(t).filter((x) => x.kind === "session");
       const late = out.length
-        ? `\n你派出的还没回报：${out.map((x) => x.what.replace(/^(它派出的|Its )/, "")).join("；")}。用 gerdr session read 看它卡在哪：在等批准就 ask_human 让用户批；卡住了、那台电脑下线了、做偏了，就换个做法、自己接手或 ask_human，别再原样干等。`
+        ? `\nWork you handed out hasn't reported back: ${out.map((x) => x.what.replace(/^(它派出的|Its )/, "")).join("; ")}. See where it's stuck with gerdr session read: waiting on an approval, ask_human for the user to approve; stuck, that computer offline, or gone off track: change course, take it over yourself or ask_human. Don't just keep waiting as before.`
         : "";
       await wake(ctx, t.id, {
         how: T("superagent.wake.timeUp"),
         fold: T("superagent.fold.timeUp", { w: cutLine(w.what, 50) }),
-        text: `[任务面板] 到时间了，回来看一下（任务 ${t.id}）：${w.what}。先自己查有没有结果；等的人一直没回就在原对话里催一句再等，已经催过还没动静就别再催，ask_human 交给用户（见 task.md「到点了还没动静」）。${late}`,
+        text: `[Task panel] Time's up, come back and look (task ${t.id}): ${w.what}. First check for a result yourself; if whoever you wait on never answered, nudge them once in that conversation and wait again; if you nudged already and nothing moved, don't nudge again: hand it to the user with ask_human (see task.md "Past the time and nothing yet").${late}`,
         // That wait_for ends (all its items): it looks again and waits again if it must. Others stay open
         ends: (x) => x.since === w.since && isOutside(x),
       });
       woke.push(t.id);
     } catch (err: any) {
-      ctx.log(`${t.id} 叫不醒：${err?.message ?? err}`);
+      ctx.log(`couldn't wake ${t.id}: ${err?.message ?? err}`);
     }
   }
   woke.push(...(await runChecks(ctx)));
@@ -528,8 +528,8 @@ async function runChecks(ctx: Ctx): Promise<string[]> {
           fold: code === 0 ? T("superagent.fold.checkPassed", { w: cutLine(w.what, 30), out: cutLine(last.out || "exit 0", 50) }) : T("superagent.fold.checkBroke", { w: cutLine(w.what, 30) }),
           text:
             code === 0
-              ? `[任务面板] 你等的「${w.what}」检查到了（任务 ${t.id}）。检查命令的输出：\n\n${tail || "（没有输出）"}`
-              : `[任务面板] 你为「${w.what}」写的检查命令连着 3 次没跑成（任务 ${t.id}）：\n\n${tail}\n\n看看命令哪里不对，改好再 wait_for。`,
+              ? `[Task panel] Your check found "${w.what}" has happened (task ${t.id}). The check command's output:\n\n${tail || "(no output)"}`
+              : `[Task panel] The check command you wrote for "${w.what}" failed to run 3 times in a row (task ${t.id}):\n\n${tail}\n\nSee what's wrong with the command, fix it and wait_for again.`,
           ends: (x) => x.since === w.since && isOutside(x),
           also: (x) => {
             const ww = (x.waits ?? []).find((y) => y.id === w.id);
@@ -538,7 +538,7 @@ async function runChecks(ctx: Ctx): Promise<string[]> {
         });
         woke.push(t.id);
       } catch (err: any) {
-        ctx.log(`${t.id} 叫不醒：${err?.message ?? err}`);
+        ctx.log(`couldn't wake ${t.id}: ${err?.message ?? err}`);
       }
       continue;
     }

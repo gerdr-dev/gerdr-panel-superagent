@@ -1023,7 +1023,7 @@ function Decision({ a: t, by, busy, err, onPick, onDrop, onGo }: { a: Ask; by: T
 function MultiPick({ options, answer, busy, disabled, onSubmit, children }: { options: string[]; answer?: string; busy: boolean; disabled: boolean; onSubmit: (v: string) => void; children?: React.ReactNode }) {
   const was = answer ? answer.split("\n") : [];
   const [on, setOn] = useState(() => options.filter((o) => was.includes(o)));
-  const [own, setOwn] = useState(() => was.filter((x) => !options.includes(x)).join("；"));
+  const [own, setOwn] = useState(() => was.filter((x) => !options.includes(x)).join(L("；", "; ")));
   const picked = [...options.filter((o) => on.includes(o)), ...(own.trim() ? [own.trim()] : [])];
   const submit = () => picked.length && onSubmit(picked.join("\n"));
   return (
@@ -1216,10 +1216,13 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
 // took the column's text-sm while the edit box had this (the person, 2026-12-14). Its line height is .gerdr-md's 1.7
 const bubbleSize = "text-[length:var(--gerdr-font,14px)] max-md:supports-[-webkit-touch-callout:none]:text-[16px]";
 
-/** A brief cut where each follow-up starts: a paragraph opening "补充…" or "<who> 接着说：" (local/_main.ts followUp). */
+/**
+ * A brief cut where each follow-up starts: a paragraph opening "补充…" / "Addendum…" or "<who> 接着说：" / "<who> went
+ * on:" (local/_main.ts followUp; the same as superagent.ts FOLLOW_UP).
+ */
 function splitFollowUps(text: string): string[] {
   return text
-    .split(/\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:])/)
+    .split(/\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:]|Addendum[ (:]|[^\n]{0,60}?went on:)/)
     .map((x) => x.trim())
     .filter(Boolean);
 }

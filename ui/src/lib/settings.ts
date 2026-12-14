@@ -118,6 +118,13 @@ export type Settings = {
 // Just "收到。" (the person, 2026-11-25): the task number and title meant nothing to whoever asked, and the result comes
 // back in the same conversation anyway. {id} / {title} still work for whoever wants them.
 export const ACK_TEXT = "收到。";
+export const ACK_TEXT_EN = "Got it.";
+
+/**
+ * The reply text to use: the stored default ("收到。") is said in English for an English-speaking user. Anyone who
+ * typed their own text keeps it as typed.
+ */
+export const ackFor = (text: string, l: "zh" | "en"): string => (l === "en" && text === ACK_TEXT ? ACK_TEXT_EN : text);
 
 export const DEFAULTS: Settings = {
   router: { agent: "", model: "", effort: "", mode: "" },

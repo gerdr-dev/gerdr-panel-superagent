@@ -26,6 +26,6 @@ export function tellBadge(ctx: Ctx, tasks: { id: string; column: string }[]) {
   try {
     badge.add(moved);
   } catch (err: any) {
-    ctx.log(`面板角标没更新：${err?.message ?? err}`);
+    ctx.log(`the panel badge wasn't updated: ${err?.message ?? err}`);
   }
 }

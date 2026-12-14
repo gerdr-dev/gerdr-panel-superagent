@@ -121,7 +121,7 @@ export function archiveOld(ctx: Ctx, read: () => Loaded, days: number, rootOf: (
     moved += g.tasks.length;
   }
   writeIndex(ctx, index);
-  if (moved) ctx.log(`归档了 ${moved} 个完成超过 ${days} 天的任务`);
+  if (moved) ctx.log(`archived ${moved} tasks done more than ${days} days ago`);
   return moved;
 }
 
@@ -147,7 +147,7 @@ export function unarchive(ctx: Ctx, id: string): boolean {
   }
   delete index.groups[g.root];
   writeIndex(ctx, index);
-  ctx.log(`${g.root} 从归档里拿回来了`);
+  ctx.log(`${g.root} brought back from the archive`);
   return true;
 }
 

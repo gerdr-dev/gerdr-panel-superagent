@@ -6,6 +6,8 @@
 //   it queues if the agent is busy); resolves with the conversation's id. openChat(id) shows that conversation.
 // - The page follows gerdr's light / dark theme by itself (see the listener at the bottom).
 
+import { L } from "./i18n";
+
 /** The panel this site is: it's served at /work/<project>/. */
 export const project = decodeURIComponent(location.pathname.split("/")[2] || "default");
 
@@ -60,7 +62,7 @@ async function follow<T>(body: ReadableStream<Uint8Array>, id: string | undefine
         else if (event.type === "error") throw new RunError(event.data.message, event.data.stack, id);
       }
     }
-    throw new RunError("连接在查询完成前关闭，查询可能仍在运行。", undefined, id);
+    throw new RunError(L("连接在查询完成前关闭，查询可能仍在运行。", "The connection closed before the query finished; it may still be running."), undefined, id);
   } finally { reader.releaseLock(); }
 }
 
@@ -75,7 +77,7 @@ async function stream<T>(res: Response, options: RunOptions, runId?: string): Pr
 }
 
 export async function run<T = any>(fn: string, input?: unknown, options: RunOptions = {}): Promise<T> {
-  if (options.signal?.aborted) throw new DOMException("查询已停止", "AbortError");
+  if (options.signal?.aborted) throw new DOMException(L("查询已停止", "Query stopped"), "AbortError");
   const res = await fetch("/api/work/run", {
     method: "POST",
     credentials: "same-origin",

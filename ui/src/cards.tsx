@@ -323,7 +323,7 @@ function TaskTakenBack({ card }: CardProps) {
       <Undo2 className="size-3 shrink-0 translate-y-0.5" />
       <span className="min-w-0">
         {card.title}
-        {card.body ? `：${card.body}` : ""}
+        {card.body ? `${L("：", ": ")}${card.body}` : ""}
       </span>
     </div>
   );
@@ -378,7 +378,7 @@ function TaskEvent({ card }: CardProps) {
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         <Icon className={`size-3.5 shrink-0 ${ICON_TONE[kind] ?? ""}`} />
         {/* Sent cards made before 2026-12-02 say 已发送给 in their heading, which the last row now says */}
-        <span>{kind === "reply" ? e.kicker?.replace(/^已发送给 /, "发给 ") : e.kicker}</span>
+        <span>{kind === "reply" ? e.kicker?.replace(/^已发送给 /, L("发给 ", "To ")) : e.kicker}</span>
       </div>
       {e.title &&
         (kind === "reply" ? (

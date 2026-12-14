@@ -103,8 +103,8 @@ function tellWorker(ctx: Ctx, t: Task, o: Outgoing) {
   if (!t.session || t.status === "dropped" || t.status === "done") return;
   const sent = o.state === "sent";
   const text = sent
-    ? `你写的待发送消息 ${o.id}（回给 ${o.where}），用户已经发出去了${o.edited ? "，发之前改过，实际发的是" : "，原样发的"}：\n${o.text}\n别再说它在等用户过目；对方的回话会照常转给你。`
-    : `你写的待发送消息 ${o.id}（回给 ${o.where}），用户选了不发，没有发出去：\n${o.text}`;
-  const fold = sent ? `你把 ${o.id} 发给了 ${o.where}` : `你没发 ${o.id}`;
+    ? `The user sent your draft ${o.id} (to ${o.where})${o.edited ? ", edited before sending; what went out" : ", as written"}:\n${o.text}\nDon't say any more that it waits for the user to look at it; their answer comes to you as usual.`
+    : `The user chose not to send your draft ${o.id} (to ${o.where}); it didn't go out:\n${o.text}`;
+  const fold = sent ? L("你把 {id} 发给了 {w}", "You sent {id} to {w}", { id: o.id, w: o.where }) : L("你没发 {id}", "You didn't send {id}", { id: o.id });
   noticeAgent(ctx, t.session, `outbox:${t.id}~${o.id}`, text, fold, true);
 }

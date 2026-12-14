@@ -39,7 +39,7 @@ export async function run(input: { repos?: string[]; sessions?: string[] }, ctx:
       const title = s.title || base(s.cwd);
       // The agent it ran on, when that one still exists (a role since removed: the workers' default carries it on)
       const agent = known.has(s.agent) ? s.agent : undefined;
-      const t = await add({ title, prompt: `接着 Code 里的对话「${title}」做（从 Code 导入的，之前的内容都在上面）。`, repo: s.cwd, ...(agent ? { agent } : {}) } as any, ctx);
+      const t = await add({ title, prompt: L("接着 Code 里的对话「{t}」做（从 Code 导入的，之前的内容都在上面）。", "Carry on with the Code conversation \"{t}\" (imported from Code; everything before is above).", { t: title }), repo: s.cwd, ...(agent ? { agent } : {}) } as any, ctx);
       let started: any;
       try {
         started = await start({ id: t.id, ...(agent ? { agent } : {}), continueFrom: id }, ctx);

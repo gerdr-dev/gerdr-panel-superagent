@@ -1,21 +1,21 @@
-# 代码改动怎么交付
+# How to deliver a code change
 
-worker 改了代码之后照这里交付。任务里另外交代了的，以任务为准；仓库自己的 AGENTS.md / CLAUDE.md
-里有约定（分支名、提交信息格式、要跑的检查）的，也照着做。
+A worker that changed code delivers it like this. Whatever the task itself says comes first; conventions in the repository's own AGENTS.md / CLAUDE.md
+(branch names, commit message format, checks to run) are followed too.
 
-## 默认：开 MR
+## Default: open an MR
 
-- 从目标分支（仓库的默认分支，除非任务或记忆里另有说法）拉一个新分支，名字写清楚改了什么，比如 `fix/order-timeout-retry`。
-- 提交、推上去，开一个到目标分支的 MR。描述里写：起因、改了什么、怎么验证的、有没有没做的（比如 lint 没跑）。
-- 开完 MR 之后的事（等 review、改意见、找人合并、合并后发布）照 [mr.md](mr.md) 做：先用 `wait_for` 盯着这个 MR。
+- Branch off the target branch (the repository's default branch, unless the task or memory says otherwise) with a name that says what changed, e.g. `fix/order-timeout-retry`.
+- Commit, push, and open an MR to the target branch. The description says: why, what changed, how it was verified, anything left undone (e.g. lint wasn't run).
+- What comes after opening the MR (waiting for review, addressing comments, finding someone to merge, releasing after the merge) follows [mr.md](mr.md): start by watching the MR with `wait_for`.
 
-## 可以直接推到目标分支的仓库
+## Repositories you may push straight to
 
-哪些仓库小改动可以直推，记在记忆里（系统提示的「# Memory」）。记忆里这个仓库写了可以直推的，小改动不用走 MR：
-直接提交、推到目标分支，确认 CI 绿了，在回复里说清改了什么、怎么验的，然后结束这一轮。改动大、改了接口或数据结构、拿不准的，还是开 MR。
-我说「这个仓库以后直接推就行」或者「这个仓库别直推了」，用 `remember` 记下来（改的时候带上 `replaces`）。
+Which repositories take small changes pushed straight is written in memory (the "# Memory" section of your system prompt). If memory says this repository may be pushed to directly, small changes skip the MR:
+commit, push to the target branch, confirm CI is green, say in your reply what changed and how you verified it, then end the turn. Big changes, changes to interfaces or data structures, or anything you're unsure about still get an MR.
+When I say "just push to this repository from now on" or "stop pushing straight to this repository", write it down with `remember` (with `replaces` when changing it).
 
-## 不要做
+## Don't
 
-- 不要 force push 到目标分支，不要改别人的分支。
-- 合并 MR 照 [mr.md](mr.md) 里「可以合并了：谁来合」：记忆里没写你能直接合的，先问我。
+- Don't force push to the target branch, don't change other people's branches.
+- Merging an MR follows "Ready to merge: who merges" in [mr.md](mr.md): unless memory says you may merge directly, ask me first.

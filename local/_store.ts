@@ -51,8 +51,8 @@ export function askInput(input: any, allowed: string[]): any {
   const kind = input.handBack?.kind;
   if (unknown.length || (kind != null && !["none", "value", "secret"].includes(kind))) {
     throw new Error(
-      `ask_human 没收：${unknown.length ? `不认识的参数 ${unknown.join("、")}` : `handBack.kind 只能是 none / value / secret，不是 ${kind}（要用户选就用 options）`}。` +
-        `能用的参数：${allowed.join("、")}。问题写在 title，要用户选的写在 options（字符串数组）。改好再调一次，这次什么都没放到用户面前。`,
+      `ask_human not taken: ${unknown.length ? `unknown parameters ${unknown.join(", ")}` : `handBack.kind is none / value / secret, not ${kind} (for the user to choose, use options)`}. ` +
+        `The parameters: ${allowed.join(", ")}. The question goes in title, the choices in options (an array of strings). Fix it and call again; nothing was put before the user this time.`,
     );
   }
   if (input.questions == null) return input;
@@ -70,8 +70,8 @@ export function askInput(input: any, allowed: string[]): any {
   const list = Array.isArray(qs) ? qs.map(read) : [];
   if (!list.length || list.some((q) => !q)) {
     throw new Error(
-      "ask_human 没收：questions 读不出来。问题写在 title，选项写在 options（字符串数组，每项一行，带上取舍）；" +
-        "独立的决定分开调用 ask_human，需要一起回答的问题放在一次调用的 questions 数组里。这次什么都没放到用户面前。",
+      "ask_human not taken: questions couldn't be read. Each question goes in title, its choices in options (an array of strings, a line each, with its trade-off); " +
+        "independent decisions are separate ask_human calls; questions to be answered together go in one call's questions array. Nothing was put before the user this time.",
     );
   }
   if (list.length > 1) return { ...input, split: list };
@@ -427,9 +427,9 @@ export function bouncesOf(s: Store, root: Task) {
   return members(s, root).reduce((n, m) => n + (m.tells ?? []).filter((at) => at > reset).length, 0);
 }
 
-/** How a member is named to people and teammates: its repository's folder (后端仓库), else its id. */
+/** How a member is named to people and teammates: its repository's folder (backend), else its id. */
 export function memberName(t: Task) {
-  return t.repo ? `${t.id}（${t.repo.split("/").pop()}）` : t.id;
+  return t.repo ? L("{id}（{r}）", "{id} ({r})", { id: t.id, r: t.repo.split("/").pop() ?? "" }) : t.id;
 }
 
 /**
@@ -507,11 +507,11 @@ export function ignoredLead(t: Task): string {
 /** What an agent is told about its questions the user ignored. */
 export function ignoredText(asks: { id: string; title: string }[], waiting: string[] = []): string {
   // The secretary's messages put on wait for an ignored question (decide's wait + ask): closed along with it, or they
-  // hang in 去向 as 等你 with no card left to answer (2026-11-25, the user: "忽略后提醒秘书一起关掉")
+  // hang in 去向 as 等你 with no card left to answer (2026-11-25, the user: "once ignored, remind the secretary to close them too")
   const also = waiting.length
-    ? `在等它的消息 ${waiting.join("、")} 一起关掉：superagent.decide 给它们 ignore（reason 写「用户忽略了这个问题」）；其中有还必须处理的，按现在的情况重新 ask_human 再 wait。`
+    ? ` Close the messages waiting on it, ${waiting.join(", ")}, along with it: superagent.decide them as ignore (reason: "the user ignored this question"); any that still must be handled, ask_human again as things stand now, then wait.`
     : "";
-  return `[任务面板] 用户忽略了你问的${asks.map((a) => `「${a.title}」（${a.id}）`).join("、")}：多半已经过时了。别等它，也别原样再问；还需要的话按现在的情况重新 ask_human。${also}`;
+  return `[Task panel] The user ignored what you asked: ${asks.map((a) => `"${a.title}" (${a.id})`).join(", ")}. It has most likely gone out of date. Don't wait on it, and don't ask it again as it was; if still needed, ask_human again as things stand now.${also}`;
 }
 
 /**
@@ -530,7 +530,7 @@ export function noticeAgent(ctx: Ctx, session: string | undefined, key: string, 
 }
 
 export function noteIgnored(ctx: Ctx, session: string | undefined, a: { id: string; title: string }, waiting: string[] = [], now = false): boolean {
-  return noticeAgent(ctx, session, `ignored:${a.id}`, ignoredText([a], waiting), `你忽略了「${cutTitle(a.title)}」`, now);
+  return noticeAgent(ctx, session, `ignored:${a.id}`, ignoredText([a], waiting), L("你忽略了「{t}」", "You ignored \"{t}\"", { t: cutTitle(a.title) }), now);
 }
 
 const cutTitle = (t: string) => ([...t].length > 30 ? [...t].slice(0, 30).join("") + "…" : t);

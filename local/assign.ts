@@ -48,7 +48,7 @@ export async function onAssignEvent(ctx: Ctx, e: GerdrEvent): Promise<{ handled:
   const { store } = load(ctx);
   const mine = store.tasks.filter((t) => t.assigned && t.origin?.source === e.source && t.origin?.key === e.key && t.status !== "dropped");
   if (u) return { handled: true, ...(await onUpdate(ctx, mine, u)) };
-  if (mine.some((t) => t.status !== "done")) return { handled: true, note: "已经有这个任务了" };
+  if (mine.some((t) => t.status !== "done")) return { handled: true, note: L("已经有这个任务了", "There is a task for this already") };
   const ev = compact(e);
   const origin = { id: e.id, source: e.source, kind: e.kind, key: e.key, title: e.title, url: e.url, reply: e.reply };
   const title = (a!.title || e.title || "").trim();
@@ -78,7 +78,7 @@ function hello(ctx: Ctx, t: Task) {
 }
 
 async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: string }) {
-  if (!mine.length) return { note: "这里没有这个任务" };
+  if (!mine.length) return { note: L("这里没有这个任务", "No such task here") };
   const text = (u.text ?? "").trim();
   for (const t of mine) {
     switch (u.state) {
@@ -105,7 +105,7 @@ async function onUpdate(ctx: Ctx, mine: Task[], u: { state?: string; text?: stri
           x.updatedAt = Date.now();
         });
         if (t.session)
-          await wake(ctx, t.id, { how: T("superagent.wake.assignRejected"), fold: T("superagent.fold.assignRejected", { text: cutLine(text, 60) }), text: `[任务面板] 发起人没通过：\n\n${text}\n\n照这个改，改完在回复里说改了什么。` });
+          await wake(ctx, t.id, { how: T("superagent.wake.assignRejected"), fold: T("superagent.fold.assignRejected", { text: cutLine(text, 60) }), text: `[Task panel] The requester didn't accept it:\n\n${text}\n\nChange it accordingly, and say in your reply what you changed.` });
         break;
       case "dropped":
         if (t.status !== "done") await drop({ id: t.id, reason: text ? T("superagent.reason.unwantedText", { text }) : T("superagent.reason.unwanted") }, ctx);

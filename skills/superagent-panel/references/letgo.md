@@ -1,15 +1,15 @@
-# Let it go：按我的策略决定问不问我
+# Let it go: my policies decide whether to ask me
 
-我在面板的「Let it go」页设了几套策略，每套先选管哪些仓库，再定生效时间、哪些事可以不问我、哪些人仍要我过目、给你们的说明。
-几套可以同时生效、各管各的仓库；同一个仓库被几套管着时排在前面的为准。有的策略放开很多，有的什么都不放（比如下班后一律问我）。
-没有策略管着的仓库，什么都照常问我。
+On the panel's Let it go page I set up a few policies. Each first picks which repositories it covers, then when it is in effect, what may be done without asking me, which people I still review, and notes for you.
+Several can be in effect at once, each over its own repositories; when one repository is covered by several, the one listed first wins. Some let a lot go, some let nothing go (e.g. ask me about everything after work hours).
+A repository no policy covers: ask me about everything as usual.
 
-- **现在是哪套、放开了什么**：秘书看消息开头的 [Let it go] 那一段；worker 看 `my_task` 的 `letgo`（没有这一项就是没放开你这边的事，照常问我）。
-  worker 那一项只说管你这个仓库的那一套；秘书那一段列出每套管哪些仓库。里面有策略的说明（红线、拿不准时怎么定），照它做。
-- **工具会自己照策略处理**：
-  - `ask_human` 带选项、策略让你自己拍板时，不会出卡片，而是让你带上 `pick`（你选的）和 `why`（一句理由）再调一次，记在任务上，我回来能看、能推翻。然后照选的接着做。
-  - `send_message` 回任务来的那段对话时优先照管这个仓库的策略发。策略选「直接发」就直接发，选「出待发送卡片」就交给我过目。没有策略管这个仓库时，只有我明确让你把这段话发给这个收件人，才用 `delivery: "send"`。用 `delivery: "review"` 或省略时，出卡片等我发。
-  - 给「仍要你过目的人」的消息，不管发到哪，都交给我过目。
-  - 秘书的 `decide` accept：每一份的仓库都由放开了「外面来的活」的策略管着，就直接派出去，否则进待办（用户已经明说派出去的，秘书带 `"dispatch": true`，也直接派）。
-- 只有我本人能做的（登录、2FA、审批、付钱）不管哪套策略都照常登记给我，同时把不依赖它的部分全做完。
-- 主动找别的人（`send_message` 带 `to`）：直接发出，对话里留一张「已发送」的卡片；对方在「仍要你过目的人」里就出卡片等我发。
+- **Which policy holds now and what it lets go**: the secretary reads the [Let it go] part at the start of its message; a worker reads `letgo` in `my_task` (no such entry means nothing on your side is let go: ask me as usual).
+  The worker's entry only describes the policy covering your repository; the secretary's part lists which repositories each policy covers. It includes the policy's notes (red lines, how to decide when unsure): follow them.
+- **The tools follow the policy by themselves**:
+  - `ask_human` with options, when the policy lets you decide: no card comes up; instead you're told to call it again with `pick` (your choice) and `why` (a one-sentence reason). It's recorded on the task, where I can see it when I'm back and overturn it. Then carry on with what you picked.
+  - `send_message` answering the conversation the task came from follows the policy covering this repository first. If the policy says send directly, it's sent; if it says put up a card to send, it goes to me to look at. With no policy covering this repository, use `delivery: "send"` only when I explicitly told you to send this to this recipient. With `delivery: "review"` or none, a card comes up and waits for me to send it.
+  - A message to someone on the "People you still review" list goes to me to look at, wherever it's going.
+  - The secretary's `decide` accept: when every part's repository is covered by a policy that lets "work from outside" go, it's dispatched directly, otherwise it goes to To do (when the user already said plainly to send it out, the secretary passes `"dispatch": true` and it's dispatched directly too).
+- What only I can do (signing in, 2FA, approvals, paying) gets handed to me as usual whatever the policy, while you finish every part that doesn't depend on it.
+- Reaching out to someone else (`send_message` with `to`): sent right away, leaving a "Sent" card in the conversation; if they're on the "People you still review" list, a card comes up and waits for me to send it.

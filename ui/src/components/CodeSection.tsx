@@ -1241,7 +1241,7 @@ function rawLineOf(t: Task): string {
       const things = asks.flatMap((a) => (a.handBack.kind === "questions" && open(a).length ? open(a).map((q) => q.title) : [a.title]));
       const first = sameStart(things[0], t.title);
       const head = things.length > 1 ? L("等你 {n}", "Needs you {n}", { n: things.length }) : L("等你", "Needs you");
-      return first ? `${head}：${first}` : head;
+      return first ? L("{head}：{first}", "{head}: {first}", { head, first }) : head;
     }
     if (t.live?.status === "waiting") return t.live.waiting || L("等你审批", "Needs your approval");
     if (t.live?.status === "error") return t.live.error || L("出错了", "Error");

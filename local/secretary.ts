@@ -32,14 +32,14 @@ export async function say(input: { text: string; files?: { path: string; name?: 
   const text = (input?.text ?? "").trim();
   const files = (input?.files ?? []).filter((f) => f?.path);
   if (!text && !files.length) throw new Error(L("说点什么", "Say something"));
-  const id = await toMain(ctx, [`[用户] ${text}`], "user", files.map((f) => f.path), false);
+  const id = await toMain(ctx, [`[User] ${text}`], "user", files.map((f) => f.path), false);
   return { main: id };
 }
 
 /**
  * This panel's own intake (intakes/secretary.json, DESIGN.md「收件口」): another panel's AI hands over what isn't its
  * business (work for the user to follow up, or it doesn't know whose). It reaches the main conversation as a
- * [交来的 …] message, handled like something the user asked for. { text, files?, from?, intake } → { summary }.
+ * [Handed over by …] message, handled like something the user asked for. { text, files?, from?, intake } → { summary }.
  */
 export async function intake(input: { text: string; files?: string[]; from?: { panel?: string; session?: string; task?: string; label?: string } }, ctx: Ctx) {
   setLang(ctx);
@@ -48,8 +48,8 @@ export async function intake(input: { text: string; files?: string[]; from?: { p
   if (!text && !files.length) throw new Error(L("要交什么：text 写清楚要做的事", "What to hand over: say it in text"));
   const f = input?.from ?? {};
   const who = f.label?.trim() || f.panel || L("别的面板", "another panel");
-  const where = [f.panel && `面板 ${f.panel}`, f.session && `对话 ${f.session}`, f.task && `任务 ${f.task}`].filter(Boolean).join("，");
-  const main = await toMain(ctx, [`[交来的 ${who}]${where ? `（${where}）` : ""} ${text}`], "user", files, false);
+  const where = [f.panel && `panel ${f.panel}`, f.session && `conversation ${f.session}`, f.task && `task ${f.task}`].filter(Boolean).join(", ");
+  const main = await toMain(ctx, [`[Handed over by ${who}]${where ? ` (${where})` : ""} ${text}`], "user", files, false);
   return { summary: L("交给了秘书", "Handed to the secretary"), session: main };
 }
 
@@ -87,9 +87,9 @@ export async function compact(input: { force?: boolean } | null, ctx: Ctx) {
 function when(ms?: number) {
   if (!ms) return "";
   const m = Math.round((Date.now() - ms) / 60000);
-  if (m < 60) return `${Math.max(m, 0)} 分钟前`;
-  if (m < 24 * 60) return `${Math.round(m / 60)} 小时前`;
-  return `${Math.round(m / 1440)} 天前`;
+  if (m < 60) return `${Math.max(m, 0)} min ago`;
+  if (m < 24 * 60) return `${Math.round(m / 60)} h ago`;
+  return `${Math.round(m / 1440)} d ago`;
 }
 
 /**
@@ -109,36 +109,36 @@ export async function status(input: { since?: number }, ctx: Ctx) {
   const todo: string[] = [];
   const done: string[] = [];
   for (const t of flat) {
-    // Followed for the user (tasks.follow): the secretary is asked "你在跟哪些" and says so from here, not from memory
-    const head = `${t.id}「${t.title}」${t.follow ? "（你在跟它的进度）" : ""}`;
+    // Followed for the user (tasks.follow): the secretary is asked "which are you following" and says so from here, not from memory
+    const head = `${t.id} "${t.title}"${t.follow ? " (you follow its progress)" : ""}`;
     if (t.status === "dropped") continue;
     if (t.status === "done") {
-      if ((t.doneAt ?? t.updatedAt) >= since) done.push(`- ${head} ${when(t.doneAt ?? t.updatedAt)}${t.summary ? `：${cut(t.summary, 200)}` : ""}`);
+      if ((t.doneAt ?? t.updatedAt) >= since) done.push(`- ${head} ${when(t.doneAt ?? t.updatedAt)}${t.summary ? `: ${cut(t.summary, 200)}` : ""}`);
       continue;
     }
     if (t.column === "you") {
       const ask = askText(t);
       if (ask && !t.live?.status?.match(/waiting|error/)) {
-        you.push(`- ${head} 在等用户回答 / 做\n${ask}`);
+        you.push(`- ${head} waits for the user to answer / do\n${ask}`);
         continue;
       }
-      const why = t.live?.status === "waiting" ? `worker 在等批准：${t.live.waiting ?? ""}` : t.live?.status === "error" ? "worker 出错了" : t.stopped ? `${t.stopWhy ?? "停下了"}${t.said ? `，它最后说：${cut(t.said, 200)}` : ""}` : "在等用户";
+      const why = t.live?.status === "waiting" ? `the worker waits for approval: ${t.live.waiting ?? ""}` : t.live?.status === "error" ? "the worker hit an error" : t.stopped ? `${t.stopWhy ?? "stopped"}${t.said ? `, it last said: ${cut(t.said, 200)}` : ""}` : "waits for the user";
       you.push(`- ${head} ${why}`);
     } else if (t.column === "review") review.push(`- ${head} ${cut(t.summary ?? "", 300)}`);
-    else if (t.session || t.status === "running" || t.status === "delivering") active.push(`- ${head} ${when(t.updatedAt)}更新${t.summary ? `：${cut(t.summary, 160)}` : ""}`);
-    else todo.push(`- ${head}${t.blockedBy?.length ? `（等 ${t.blockedBy.join("、")}）` : t.routing ? "（正在派）" : ""}`);
+    else if (t.session || t.status === "running" || t.status === "delivering") active.push(`- ${head} updated ${when(t.updatedAt)}${t.summary ? `: ${cut(t.summary, 160)}` : ""}`);
+    else todo.push(`- ${head}${t.blockedBy?.length ? ` (waits for ${t.blockedBy.join(", ")})` : t.routing ? " (being handed out)" : ""}`);
   }
   // Asked about further back than the archive's cutoff: what was archived counts too (_archive.ts)
   for (const g of archived({}, ctx).groups)
     for (const t of g.tasks)
-      if (t.status === "done" && (t.doneAt ?? 0) >= since) done.push(`- ${t.id}「${t.title}」${when(t.doneAt!)}（已归档）${t.summary ? `：${cut(t.summary, 200)}` : ""}`);
-  const sec = (title: string, l: string[]) => `## ${title}（${l.length}）\n${l.join("\n") || "无"}`;
+      if (t.status === "done" && (t.doneAt ?? 0) >= since) done.push(`- ${t.id} "${t.title}" ${when(t.doneAt!)} (archived)${t.summary ? `: ${cut(t.summary, 200)}` : ""}`);
+  const sec = (title: string, l: string[]) => `## ${title} (${l.length})\n${l.join("\n") || "none"}`;
   return [
-    sec("等用户的", you),
-    sec("待用户验收的", review),
-    sec("在做的", active),
-    sec("还没派出去的", todo),
-    sec(`完成的（${when(since)}到现在）`, done),
+    sec("Waiting on the user", you),
+    sec("Waiting for the user's sign-off", review),
+    sec("In progress", active),
+    sec("Not handed out yet", todo),
+    sec(`Done (${when(since)} until now)`, done),
   ].join("\n\n");
 }
 
@@ -150,15 +150,15 @@ export async function status(input: { since?: number }, ctx: Ctx) {
 export async function tidy(input: { dry?: boolean } | null, ctx: Ctx) {
   setLang(ctx);
   const stale = midLines(ctx, true);
-  if (input?.dry || !stale.length) return stale.length ? stale : "中期记忆里没有该整理的，没叫秘书";
+  if (input?.dry || !stale.length) return stale.length ? stale : L("中期记忆里没有该整理的，没叫秘书", "Nothing to tidy in mid-term memory: the secretary wasn't called");
   await toMain(
     ctx,
-    [`[整理] 中期记忆里这些条看起来了结了或过期了，照 mid-memory.md 整理：删掉、改成最新的，或者它其实是长期的规矩，就照 memory.md 先问用户再记进长期记忆。只回一句做了什么。\n${stale.join("\n")}`],
+    [`[Tidy] These mid-term memory lines look settled or out of date; tidy them as mid-memory.md says: delete them, update them to how things are now, or, if one is really a long-term rule, ask the user first and put it in long-term memory as memory.md says. Reply with just one sentence on what you did.\n${stale.join("\n")}`],
     "notice",
     undefined,
     T("superagent.fold.tidy", { n: stale.length }),
   );
-  return `${stale.length} 条交给秘书整理`;
+  return L("{n} 条交给秘书整理", "{n} lines handed to the secretary to tidy", { n: stale.length });
 }
 
 /**
@@ -171,7 +171,7 @@ export async function briefing(input: unknown, ctx: Ctx) {
   const facts = await status({ since: last }, ctx);
   await toMain(
     ctx,
-    [`[简报] 到了写简报的时间${last ? `（上一次是 ${when(last)}）` : ""}。照「简报」的写法写给用户；下面是现在的事实，「完成的」是上次简报以来的。\n\n${facts}`],
+    [`[Brief] Time to write a brief${last ? ` (the last one was ${when(last)})` : ""}. Write it to the user as "Briefs ([Brief])" says; below are the facts as they are now, "Done" being what finished since the last brief.\n\n${facts}`],
     "brief",
     undefined,
     T("superagent.fold.briefing"),
@@ -179,7 +179,7 @@ export async function briefing(input: unknown, ctx: Ctx) {
   updateState(ctx, (s) => {
     s.briefAt = Date.now();
   });
-  return "已交给秘书";
+  return L("已交给秘书", "Handed to the secretary");
 }
 
 /**
@@ -196,25 +196,25 @@ export async function checkStuck(input: { hours?: number; dry?: boolean } | null
   const stuck: { id: string; line: string }[] = [];
   for (const t of tasks as any[]) {
     if (t.status === "done" || t.status === "dropped" || t.remote) continue;
-    const head = `${t.id}「${t.title}」`;
+    const head = `${t.id} "${t.title}"`;
     const ago = (ms: number) => when(ms);
     if (t.status === "todo") continue;
     // Waiting on something it asked of the user: that ask is what's reported, not the task's silence
     const asks = (t.asks ?? []).filter((a: any) => a.status === "open");
     if (asks.length) {
       const first = Math.min(...asks.map((a: any) => a.createdAt));
-      if (first < since) stuck.push({ id: t.id, line: `${head} 在等你${asks.some((a: any) => a.handBack?.kind === "choice" || a.questions) ? "决定" : "亲手做"}，${ago(first)}就在等\n${askText(t)}` });
+      if (first < since) stuck.push({ id: t.id, line: `${head} waits for you to ${asks.some((a: any) => a.handBack?.kind === "choice" || a.questions) ? "decide" : "do something yourself"}, since ${ago(first)}\n${askText(t)}` });
       continue;
     }
     const last = Math.max(t.reportedAt ?? 0, t.updatedAt ?? 0, t.live?.updatedAt ?? 0);
-    if (t.live?.status === "error") stuck.push({ id: t.id, line: `${head} 的 worker 出错了：${cut(t.live.error ?? "", 120)}` });
-    else if (t.live?.status === "waiting" && (t.live.waitingSince ?? last) < since) stuck.push({ id: t.id, line: `${head} 的 worker ${ago(t.live.waitingSince ?? last)}起在等你批准：${t.live.waiting ?? ""}` });
-    else if (t.live?.status === "running" && (t.live.turnStartedAt ?? Date.now()) < since) stuck.push({ id: t.id, line: `${head} 这一轮 ${ago(t.live.turnStartedAt)}开始，到现在还没停` });
-    else if (t.column === "review" && last < since) stuck.push({ id: t.id, line: `${head} 交了结果，${ago(last)}起等你验收：${cut(t.summary ?? "", 160)}` });
-    else if (t.column === "you" && last < since) stuck.push({ id: t.id, line: `${head} ${ago(last)}起在等你：${t.stopped ? `${t.stopWhy ?? "停下了"}${t.said ? `，它最后说：${cut(t.said, 160)}` : ""}` : "见它的对话"}` });
+    if (t.live?.status === "error") stuck.push({ id: t.id, line: `${head}: the worker hit an error: ${cut(t.live.error ?? "", 120)}` });
+    else if (t.live?.status === "waiting" && (t.live.waitingSince ?? last) < since) stuck.push({ id: t.id, line: `${head}: the worker has waited for your approval since ${ago(t.live.waitingSince ?? last)}: ${t.live.waiting ?? ""}` });
+    else if (t.live?.status === "running" && (t.live.turnStartedAt ?? Date.now()) < since) stuck.push({ id: t.id, line: `${head}: this turn started ${ago(t.live.turnStartedAt)} and hasn't stopped yet` });
+    else if (t.column === "review" && last < since) stuck.push({ id: t.id, line: `${head} handed in a result and has waited for your sign-off since ${ago(last)}: ${cut(t.summary ?? "", 160)}` });
+    else if (t.column === "you" && last < since) stuck.push({ id: t.id, line: `${head} has waited for you since ${ago(last)}: ${t.stopped ? `${t.stopWhy ?? "stopped"}${t.said ? `, it last said: ${cut(t.said, 160)}` : ""}` : "see its conversation"}` });
     else if (t.column === "active" && t.live?.status !== "running" && last < since) {
       const w = (t.waits ?? []).find((x: any) => !x.user);
-      stuck.push({ id: t.id, line: `${head} ${ago(last)}之后就没进展了${w ? `，在等：${w.what}` : ""}` });
+      stuck.push({ id: t.id, line: `${head}: no progress since ${ago(last)}${w ? `, waiting on: ${w.what}` : ""}` });
     }
   }
   if (input?.dry) return stuck.map((x) => x.line);
@@ -222,8 +222,8 @@ export async function checkStuck(input: { hours?: number; dry?: boolean } | null
   updateState(ctx, (s) => {
     s.stuck = stuck.map((x) => x.id);
   });
-  if (!stuck.length) return `没有卡住的任务（${hours} 小时为界），没叫秘书`;
-  const lines = stuck.map((x) => `- ${x.line}${before.has(x.id) ? "（上次检查也报过）" : ""}`).join("\n");
-  await toMain(ctx, [`[检查] 定时检查（${hours} 小时为界）发现这些任务卡住了，照「检查卡住的任务」的写法告诉用户：\n${lines}`], "brief", undefined, T("superagent.fold.stuck", { n: stuck.length, ids: stuck.map((x) => x.id).join(", ") }));
-  return `${stuck.length} 个卡住的任务，已交给秘书汇报`;
+  if (!stuck.length) return L("没有卡住的任务（{h} 小时为界），没叫秘书", "No stuck tasks ({h} hours as the limit): the secretary wasn't called", { h: hours });
+  const lines = stuck.map((x) => `- ${x.line}${before.has(x.id) ? " (also reported by the last check)" : ""}`).join("\n");
+  await toMain(ctx, [`[Check] The scheduled check (${hours} hours as the limit) found these tasks stuck; tell the user as "Checking stuck tasks ([Check])" says:\n${lines}`], "brief", undefined, T("superagent.fold.stuck", { n: stuck.length, ids: stuck.map((x) => x.id).join(", ") }));
+  return L("{n} 个卡住的任务，已交给秘书汇报", "{n} stuck tasks, handed to the secretary to report", { n: stuck.length });
 }

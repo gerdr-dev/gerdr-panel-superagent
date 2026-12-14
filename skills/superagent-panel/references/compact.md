@@ -1,4 +1,5 @@
-# 压缩秘书的对话时留什么
+# What to keep when compacting the secretary's conversation
 
-只留以后还用得上的：用户最近几天交代了什么、还没了结的事（等他回答的、答应他回头说的）、他纠正过你的地方和说过的偏好、
-提到的任务编号（t12）和它们最后的状态。派活、分拣外面来的消息的过程，命令的输出，已经做完、交代过的事，不用留。
+Keep only what will still be useful: what the user asked for in the last few days, what isn't settled yet (things waiting on his answer, things you promised to get back to him on),
+where he corrected you and the preferences he stated, the task numbers mentioned (t12) and their last state. The process of dispatching and sorting messages from outside,
+command output, and things already done and reported don't need keeping.

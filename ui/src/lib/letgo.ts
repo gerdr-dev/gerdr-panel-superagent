@@ -11,6 +11,8 @@
 // Pure: the shape, the defaults and "which policy is in effect now", for both the page (ui/src/settings/LetGo.tsx) and
 // local/_letgo.ts (the code that follows it).
 
+import { L } from "./i18n";
+
 /** What a policy can let go. Each is one place where an agent would otherwise stop for the user; closed = it does. */
 export type Gate =
   /** An outside message the secretary takes as work: sent out, not a 待办 card for the user to look over first. */
@@ -87,7 +89,7 @@ export function normalizeLetGo(raw: any, legacy?: { inboxWork?: unknown; replies
   let list: any[] = Array.isArray(r.policies) ? r.policies : [];
   if (!Array.isArray(r.policies)) {
     const gates = [...(legacy?.inboxWork === "dispatch" ? ["inbox"] : []), ...(legacy?.replies === "auto" ? ["message"] : [])];
-    if (gates.length) list = [{ id: "always", name: "一直", times: [{ days: ALL_DAYS, from: "00:00", to: "24:00" }], gates, repos: [ANY_REPO] }];
+    if (gates.length) list = [{ id: "always", name: L("一直", "Always"), times: [{ days: ALL_DAYS, from: "00:00", to: "24:00" }], gates, repos: [ANY_REPO] }];
   }
   const policies: Policy[] = [];
   for (const p of list) {
@@ -166,8 +168,8 @@ export function nextChange(l: LetGo, at: Date): number | undefined {
 }
 
 /**
- * Each gate open / closed, in words for the page and the agents. Chinese: local/_letgo.ts imports this file too and
- * writes it into agents' prompts, so it can't import the page's i18n (@gerdr/core); the page picks with gateText(lang).
+ * Each gate open / closed, in words for the page and the agents. local/_letgo.ts imports this file too (agents' prompts
+ * are English: GATE_TEXT_EN); the page picks with gateText(lang).
  */
 export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: string }> = {
   inbox: { label: "外面来的活", open: "直接派出去", closed: "放进待办等我过目" },
@@ -176,7 +178,7 @@ export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: stri
   message: { label: "以我的名义发消息", open: "直接发", closed: "出待发送卡片，我点了才发" },
 };
 
-const GATE_TEXT_EN: typeof GATE_TEXT = {
+export const GATE_TEXT_EN: typeof GATE_TEXT = {
   inbox: { label: "Work from outside", open: "Dispatch it right away", closed: "Put it in To do for me to look at" },
   unsure: { label: "When the secretary isn't sure", open: "Decide by the instructions", closed: "Ask me" },
   decide: { label: "When a worker must decide", open: "Choose, noted as \"decided for you\"", closed: "Ask me" },

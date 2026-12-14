@@ -10,10 +10,10 @@
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
 // DESIGN.md「Let it go」.
 
-import { ANY_REPO, activeAt, GATE_TEXT, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
+import { ANY_REPO, activeAt, GATE_TEXT_EN, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
 import { workflow } from "./_config";
 import { DATA, skillFile } from "./_user";
-import { L } from "./_i18n";
+import { L, lang } from "./_i18n";
 
 export const NOTE = "superagent-panel/references/letgo.md";
 const FILE = `${DATA}/letgo.json`;
@@ -109,19 +109,31 @@ export function hhmm(ms?: number) {
 }
 
 const name = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
-const reposText = (p: Policy) => (p.repos.includes(ANY_REPO) ? L("所有仓库", "all repositories") : p.repos.map(name).join(L("、", ", ")) || L("（没选仓库）", "(no repository picked)"));
-
-/** "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "没有策略在生效，什么都问用户". */
-export function policyText(c: ReturnType<typeof current>) {
-  // Shown on the Let it go page (letgo.status) and put into agents' messages
-  const how = c.by === "manual" ? L("手动选的", "picked by hand") : c.by === "time" ? L("按时间", "by the clock") : "";
-  const until = c.until ? L("到 {t}", "until {t}", { t: hhmm(c.until) }) : "";
-  const more = how || until ? L("（{x}）", " ({x})", { x: [how, until].filter(Boolean).join(L("，", ", ")) }) : "";
-  if (!c.policies.length) return L("没有策略在生效，什么都问用户", "No policy in effect: ask the user everything") + more;
-  return L("策略{p}在生效", "Policies in effect: {p}", { p: c.policies.map((p) => L("「{n}」（管 {r}）", "\"{n}\" (for {r})", { n: p.name, r: reposText(p) })).join(L("、", ", ")) }) + more;
+/** L() in a given language: `l` "en" for agents' messages (English whatever the user's language), else the current one. */
+function LL(l: "zh" | "en", zh: string, en: string, vars?: Record<string, string | number>) {
+  if (l !== "en") return L(zh, en, vars);
+  let s = en;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
 }
 
-const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT[g].label}：${p?.gates.includes(g) ? GATE_TEXT[g].open : GATE_TEXT[g].closed}`;
+const reposText = (p: Policy, l = lang()) =>
+  p.repos.includes(ANY_REPO) ? LL(l, "所有仓库", "all repositories") : p.repos.map(name).join(LL(l, "、", ", ")) || LL(l, "（没选仓库）", "(no repository picked)");
+
+/**
+ * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "没有策略在生效，什么都问用户". Shown on the
+ * Let it go page (letgo.status) in the page's language, and put into agents' messages in English (`l` "en").
+ */
+export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang()) {
+  const how = c.by === "manual" ? LL(l, "手动选的", "picked by hand") : c.by === "time" ? LL(l, "按时间", "by the clock") : "";
+  const until = c.until ? LL(l, "到 {t}", "until {t}", { t: hhmm(c.until) }) : "";
+  const more = how || until ? LL(l, "（{x}）", " ({x})", { x: [how, until].filter(Boolean).join(LL(l, "，", ", ")) }) : "";
+  if (!c.policies.length) return LL(l, "没有策略在生效，什么都问用户", "No policy in effect: ask the user everything") + more;
+  return LL(l, "策略{p}在生效", "Policies in effect: {p}", { p: c.policies.map((p) => LL(l, "「{n}」（管 {r}）", "\"{n}\" (for {r})", { n: p.name, r: reposText(p, l) })).join(LL(l, "、", ", ")) }) + more;
+}
+
+// Agents' messages: the gates in English
+const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT_EN[g].label}: ${p?.gates.includes(g) ? GATE_TEXT_EN[g].open : GATE_TEXT_EN[g].closed}`;
 
 /**
  * What an agent is told about the policies in effect. The secretary: each one with its repositories, its two gates,
@@ -130,27 +142,27 @@ const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT[g].label}：${
  */
 export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string): string {
   const c = current(ctx);
-  const head = `[Let it go] 现在是${policyText(c)}。`;
+  const head = `[Let it go] Now: ${policyText(c, "en")}.`;
   if (who === "worker") {
     const p = pick(c.policies, repo);
     if (!p || (!p.gates.some((g) => g === "decide" || g === "message") && !p.note)) return "";
-    const confirm = p.confirm.length ? `\n仍要用户过目的人和对话（给他们的消息一律交给用户发）：${p.confirm.join("、")}` : "";
-    return `${head}\n管你这个仓库的是「${p.name}」：\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${p.note ? `\n\n这套策略的说明：\n${p.note}` : ""}`;
+    const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
+    return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${p.note ? `\n\nThis policy's note:\n${p.note}` : ""}`;
   }
   const mine = c.policies.filter((p) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.note);
   if (!mine.length) return "";
   // Whole once per set of policies (the notes can be long), then a line on each message
   const key = `${c.until ?? ""}:${JSON.stringify(c.policies)}`;
-  if (state(ctx).toldSecretary === key) return `${head}照之前给你的这几套策略做（怎么用见 ${skillFile(ctx, NOTE)}）。`;
+  if (state(ctx).toldSecretary === key) return `${head} Go by the policies given to you before (how to use them: ${skillFile(ctx, NOTE)}).`;
   updateState(ctx, (s) => void (s.toldSecretary = key));
   const each = c.policies.map(
     (p) =>
-      `### 「${p.name}」管 ${reposText(p)}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
-      (p.confirm.length ? `\n- 仍要用户过目：${p.confirm.join("、")}` : "") +
-      (p.note ? `\n说明：\n${p.note}` : ""),
+      `### "${p.name}" for ${reposText(p, "en")}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
+      (p.confirm.length ? `\n- The user still reviews: ${p.confirm.join(", ")}` : "") +
+      (p.note ? `\nNote:\n${p.note}` : ""),
   );
   return (
-    `${head}同一个仓库被几套管着时排在前面的为准；派到没有策略管的仓库的活照样进待办，拿不准就问用户。` +
-    `「拿不准时」是派活之前的事：哪套放开了就照那套的说明自己定。\n\n${each.join("\n\n")}`
+    `${head} When several policies hold one repository, the one listed first counts; work for a repository no policy holds goes into To do as usual, and when unsure, ask the user. ` +
+    `"When unsure" is about the time before handing work out: where a policy lets it go, decide yourself by that policy's note.\n\n${each.join("\n\n")}`
   );
 }

@@ -1,17 +1,20 @@
 // The 设置 page and the panel's agent: read and change this person's settings (local/_config.ts, ui/src/lib/settings.ts),
 // plus the pickers the page needs (folders, agents).
 
-import { DEFAULTS, normalize, type Settings } from "../ui/src/lib/settings";
+import { ackFor, DEFAULTS, normalize, type Settings } from "../ui/src/lib/settings";
 import { diff, FILE, seedGeneral, stored } from "./_config";
 import { allAgents } from "./_agents";
-import { L, setLang } from "./_i18n";
+import { L, lang, setLang } from "./_i18n";
 
 /** → { settings (complete), defaults, etag, broken (the file isn't JSON: defaults in use) } */
 export function get(input: unknown, ctx: Ctx) {
   setLang(ctx);
   seedGeneral(ctx);
   const s = stored(ctx);
-  return { settings: normalize(s.raw), defaults: DEFAULTS, etag: s.etag, broken: !!s.broken };
+  // The default reply text in the page's language, so an English page shows (and saves) "Got it."
+  const settings = normalize(s.raw);
+  settings.ackText = ackFor(settings.ackText, lang());
+  return { settings, defaults: { ...DEFAULTS, ackText: ackFor(DEFAULTS.ackText, lang()) }, etag: s.etag, broken: !!s.broken };
 }
 
 /**
@@ -26,7 +29,7 @@ export function save(input: { settings: Settings; etag?: string }, ctx: Ctx) {
   const missing = s && typeof s === "object" && !Array.isArray(s) ? Object.keys(DEFAULTS).filter((k) => !(k in s)) : null;
   if (!missing || missing.length)
     throw new Error(
-      `settings.save 要的是 { settings: 完整的设置, etag? }（settings.get 拿到的那份改完传回）${missing ? `，缺 ${missing.join(" / ")}` : ""}。只改其中几项用 settings.set`,
+      `settings.save takes { settings: the whole settings, etag? } (what settings.get gave, changed and passed back)${missing ? `; missing ${missing.join(" / ")}` : ""}. To change only some of them, use settings.set`,
     );
   const text = JSON.stringify(diff(normalize(input.settings)), null, 2) + "\n";
   try {

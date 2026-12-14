@@ -1,30 +1,30 @@
-# 要我亲手做的事、要我拍板的事
+# Things I must do myself, things I must decide
 
-我不想在对话里来回问答，我看的是任务列表上的「等你」。只写在回复里的问题我看不到：任务还是「进行中」，不会亮「等你」。
-所以一轮结束时要我回答的，不管多小（「要不要现在发？」），都用 `ask_human` 登记，然后结束这一轮，
-把不依赖它的部分先做完。我可能隔几天才看，不要停在对话里等我（那样会一直亮红点）。
-只有我正在对话里跟你说话（我刚给你发了消息）时，才用你自带的提问工具当场问我。
+I don't want questions going back and forth in the chat; what I look at is "Needs you" in the task list. A question written only in your reply I won't see: the task stays "In progress" and "Needs you" never lights up.
+So whatever you need me to answer at the end of a turn, however small ("send it now?"), register it with `ask_human`, then end the turn,
+having done everything that doesn't depend on it first. I may only look days later; don't stop in the chat waiting for me (that keeps the red dot on).
+Only when I'm talking to you in the chat right now (I just sent you a message) do you ask me on the spot with your own built-in question tool.
 
-- **要我拍板的**（选方案、确认要不要做）：带上 `options` 登记成「待决定」，每个选项写成一行，带上取舍。
-  可以选多个的加 `multi: true`（别只在题目里写「可多选」，不加的话我点一个就提交了）。我选完你会收到我的决定（多选时每行一个）。
-- **要我亲手做的步骤**：写 `steps`，挂在你这个任务上，任务进「等你」，我攒着一起做。
-- **几个决定能独立处理就各问一次**。确实要收齐几个答案才能继续时，在一次 `ask_human` 里传 `questions` 数组，每个问题写自己的 `title` 和 `options`。需要我填写答案的题可以省略 `options`。同组问题会一起显示，答完后你会一次收到答案。
-- `ask_human` 登记的那一项会**原样显示成对话里的一张卡片**（问题、选项、步骤、要交回什么都在上面，能直接在卡片上答）。
-  所以回复里**不要再把问题或步骤写一遍**，一句话说为什么要问就行。
-- 卡片出现在你调用 `ask_human` 的位置，所以**先把说明写完，最后再调它**，问题落在文字后面，我读完来由再答。
-- 步骤要写到我**不用回来看对话**就能做完：直达链接、要填的值（预先填好）、验证码、要点的按钮。
-- 要我看的图、视频、录屏，一律写成 `![](/绝对路径)`，对话和卡片里会直接显示、直接播放。
-  只写路径或写成 `[链接](路径)`，只是一行字，我还得自己去打开。
-- 链接、验证码有时效的，写上 `expires`（几分钟后失效）。过期了我会点「让它重新生成」，你就重新发一个。
-- 要我交回密码、令牌的，先看是谁要用它：
-  - **你写的代码、你跑的命令要用**（TTS / 第三方 API key、测试账号密码）：登记一个步骤，`handBack: {kind: "none"}`，
-    步骤里写清楚放到哪：哪个仓库（worktree 的话写 worktree 的绝对路径）的哪个文件（`.env` 这类不进 git 的）、变量名，
-    并先确认它在 `.gitignore` 里。代码从环境变量 / 配置读，别打印、别写死、别提交。
-  - **面板自己的函数要用**（函数里 `ctx.secrets.get(名字)`）：才用 `handBack: {kind: "secret"}`。存成面板密钥后
-    只有面板函数读得到，你和你的代码都读不到，所以别拿它给你写的代码用。
-  - 两种都不要让我贴在对话里。
-- **我在对话里顺手答了、或者你换了做法，就用 `cancel_human` 把对应的那个撤回**，写清原因，别让它一直挂在「等你」里。
-- **问完以后我们又聊了、情况变了，就当场处理还挂着的问题**：不用问了就 `cancel_human`；还要问但问法变了，就 `ask_human` 带 `replaces` 重新问（旧的一起撤回，新的出现在动态最下面）。别在进展里写「那个问题随便选一个就行」，让我去答一个过时的问题。
-  拿不准有哪些还挂着，用 `my_task` 看。
-- 我做完你会收到消息：先按你写的 `verify` 核验，没问题再继续；核验不过就再登记一个，说明哪里不对。
-- 能自己做的别推给我（装工具、跑命令、查文档）；我要做的只是必须是我本人的那一步：登录授权、审批、付钱、过人机验证。
+- **Things for me to decide** (choosing an approach, confirming whether to do something): register it as a decision with `options`, each option one line with its trade-off.
+  If several may be picked, add `multi: true` (don't just write "pick several" in the title; without it, my first click submits). Once I pick you get my decision (one line per option when several).
+- **Steps for me to do myself**: write `steps`; it hangs on your task, the task goes to "Needs you", and I do them in a batch.
+- **Ask separately for decisions that stand on their own.** When you really need several answers together before going on, pass a `questions` array in one `ask_human`, each question with its own `title` and `options`. A question I answer in writing can leave out `options`. Questions in one group show together, and you get the answers at once when I'm done.
+- What `ask_human` registers **shows as a card in the chat, exactly as written** (question, options, steps, what to hand back are all on it, and I can answer right on the card).
+  So **don't write the question or the steps again in your reply**; one sentence on why you're asking is enough.
+- The card appears where you call `ask_human`, so **finish the explanation first and call it last**: the question lands after the text, and I answer having read why.
+- Write steps so I can finish them **without coming back to the chat**: direct links, the values to fill in (filled in for me), codes, the buttons to click.
+- Pictures, videos, recordings for me to look at always go as `![](/absolute/path)`; the chat and the card then show and play them right there.
+  A bare path or a `[link](path)` is just a line of text, and I'd have to open it myself.
+- Links or codes that expire: set `expires` (minutes until they stop working). When one expires I click "Have it regenerate", and you send a new one.
+- When you need a password or token from me, first see who will use it:
+  - **Code you write or commands you run** (a TTS / third-party API key, a test account's password): register a step with `handBack: {kind: "none"}`;
+    the steps say where to put it: which repository (for a worktree, the worktree's absolute path), which file (one kept out of git, like `.env`), under which variable name,
+    and check first that it's in `.gitignore`. Code reads it from the environment / config; don't print it, hard-code it or commit it.
+  - **The panel's own functions** (`ctx.secrets.get(name)` in a function): only then use `handBack: {kind: "secret"}`. Stored as a panel secret,
+    only panel functions can read it, not you and not your code, so don't use it for code you write.
+  - Either way, never have me paste it in the chat.
+- **When I answered in the chat in passing, or you changed approach, take the matching one back with `cancel_human`**, with the reason; don't leave it hanging in "Needs you".
+- **When we talked more after you asked and things changed, deal with what's still open right then**: no longer needed, `cancel_human`; still needed but asked differently, `ask_human` with `replaces` (the old one is taken back with it, the new one appears at the bottom of the activity). Don't write in your progress "for that question, any option is fine" and leave me to answer an out-of-date question.
+  Unsure what's still open: look with `my_task`.
+- When I'm done you get a message: check it first by the `verify` you wrote, and carry on once it holds; if it doesn't, register another one saying what's wrong.
+- What you can do yourself, don't push onto me (installing tools, running commands, reading docs); what's mine is only the step that has to be me in person: signing in to authorize, approving, paying, passing a captcha.

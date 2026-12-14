@@ -32,7 +32,12 @@ export function workflow(ctx: Ctx): Settings {
 // folder: that one is renamed with the task and only exists once something is put in it. Its path comes from Gerdr's
 // artifacts (~/Gerdr/<project>/general, English on the user's word), reserved by key so it is found again if moved.
 const GENERAL_KEY = "general";
-export const GENERAL_NOTE = "通用：不属于任何仓库的活（调研、文案、一次性脚本），和几个仓库一起改、又没有哪个是主的活";
+/** The general working directory's note in the list, in the language of whoever's call seeds it (stored once). */
+export const generalNote = () =>
+  L(
+    "通用：不属于任何仓库的活（调研、文案、一次性脚本），和几个仓库一起改、又没有哪个是主的活",
+    "General: work that belongs to no repository (research, writing, one-off scripts), and changes across several repositories with none in charge",
+  );
 
 /** The general working directory's path (whether or not it exists yet); null on a Gerdr without artifacts. */
 export function generalDir(ctx: Ctx): string | null {
@@ -55,12 +60,12 @@ export function seedGeneral(ctx: Ctx) {
   const p = generalDir(ctx);
   if (!p) return;
   const cur = normalize(s.raw);
-  if (!cur.repos.some((r) => r.path === p)) cur.repos.push({ path: p, note: GENERAL_NOTE });
+  if (!cur.repos.some((r) => r.path === p)) cur.repos.push({ path: p, note: generalNote() });
   cur.generalSeeded = true;
   try {
     ctx.fs.write(FILE, JSON.stringify(diff(cur), null, 2) + "\n", s.etag ? { etag: s.etag } : undefined);
   } catch (e: any) {
-    ctx.log(`加通用工作目录失败：${e?.message ?? e}`);
+    ctx.log(`adding the general working directory failed: ${e?.message ?? e}`);
   }
 }
 

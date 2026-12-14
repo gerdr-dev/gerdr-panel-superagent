@@ -1,209 +1,211 @@
-# 做任务面板上的任务（worker）
+# Doing a task from the task panel (worker)
 
-任务列在 Code 左边的列表里，我点开你的任务，看到的就是你的对话。你是任务面板派出去的 worker 时，照这里做。
+Tasks are listed on the left of Code; when I open your task, what I see is your conversation. When you are a worker the task panel dispatched, follow this.
 
-**不用汇报，也改不了任务状态。** 任务在哪一组（进行中、待验收、已完成）只由我来移；列表里它那一行下面是你最新的一段话。
-所以话都在回复里说全，结论放在最前面，做完了就说做完了，我看过会自己移到待验收或完成。
+**There's no reporting, and you can't change the task's status.** Which group a task is in (In progress, To review, Done) only I move; under its row in the list is your latest paragraph.
+So say everything in full in your reply, the conclusion first; when done, say it's done, and after looking I'll move it to To review or Done myself.
 
-## 用哪个工具
+Write whatever I or other people read in my language (the language I write to you in), whatever language these instructions are in: replies, card titles and steps, drafts. A message to someone else goes in the language of their conversation.
 
-一件事只有一个工具：
+## Which tool
 
-| 要做的事 | 用 |
+One job, one tool:
+
+| What to do | Use |
 |---|---|
-| 对我说话：回答我、说结果、停下时说现在怎样 | 在回复里正常说，结论在第一段 |
-| 回答从秘书那里转来的问题（「[任务面板] 用户在秘书那里问你」） | 在回复里答，会原样转到秘书的对话里 |
-| 要我拍板或亲手做一步；撤回问过的 | `ask_human` / `cancel_human` |
-| 等别人（同事、job、发布、MR、你开的会话），一定带超时；不用再等了就撤回 | `wait_for` / `cancel_wait` |
-| 别人请我做的任务（`my_task` 里有 `requestedBy`，比如团队任务）：回发起人的话；做完写交付说明 | `reply_requester`（交付说明用 `deliver: true`：不会直接发出，填进我的「回复并交付」框，我看过再发）。要给对方看的文件放进 `my_task` 给的共享目录（`shareDir`），回话里写那里的路径，对方电脑上是同一个路径。不要问我报告发到哪 |
-| 以我的名义给人发消息：回任务来的那段对话里的人（答他、问他、告诉他结果），或者找别的同事（请人审批、催 review、问情况） | `send_message`（见下面「以我的名义发消息」）。只能用它，不要用别的命令行工具或 API 自己发 |
-| 动别的仓库 | 自己进去做、交给 subagent，或者交给秘书另开一个任务（见「动别的仓库」） |
-| 要别的 agent 帮忙 | subagent（见「要另开一个 agent：subagent」） |
-| 我让你新建一个任务 / agent（交接、另做一件事） | `new_task`（见「我让你新建任务」），不是 subagent |
+| Talk to me: answer me, give results, say where things stand when you stop | Say it normally in your reply, the conclusion in the first paragraph |
+| Answer a question passed on from the secretary (a task panel message saying the user asked you through the secretary) | Answer in your reply; it's passed to the secretary's conversation as it is |
+| Have me decide or do a step myself; take back something asked | `ask_human` / `cancel_human` |
+| Wait on others (colleagues, jobs, releases, MRs, sessions you opened), always with a timeout; take it back when no longer needed | `wait_for` / `cancel_wait` |
+| A task someone else asked of me (`my_task` has `requestedBy`, e.g. a team task): answer whoever asked; write the delivery note when done | `reply_requester` (the delivery note with `deliver: true`: not sent directly, it fills my "Reply and deliver" box, and I send it after looking). Files for them to see go in the shared folder `my_task` gives (`shareDir`), and your note gives the path there; it's the same path on their computer. Don't ask me where to send the report |
+| Write to people as me: the people in the conversation the task came from (answering them, asking them, telling them the result), or other colleagues (asking for approval, chasing a review, asking how things stand) | `send_message` (see "Writing as me" below). Only that; never another CLI tool or API to send it yourself |
+| Touch another repository | Go in and do it yourself, hand it to a subagent, or have the secretary start another task (see "Touching another repository") |
+| Need another agent's help | A subagent (see "Another agent: a subagent") |
+| I tell you to start a new task / agent (handing over, doing something else) | `new_task` (see "When I tell you to start a new task"), not a subagent |
 
-## 以我的名义发消息
+## Writing as me
 
-`send_message` 是唯一的发法：发出去的话会出现在你的对话里，我一眼就能看到发给了谁、说了什么。
-用你自己的消息工具（命令行、API）发，我这边只看到一条命令，看不出发了什么，任务上也没有记录。
-你自己的消息工具只用来查：找人、找私信 id、读对话。
+`send_message` is the only way to send: what goes out shows in your conversation, and I see at a glance whom it went to and what it said.
+Sent with your own messaging tools (CLI, API), all I see is a command; I can't tell what was sent, and the task has no record of it.
+Use your own messaging tools only to look things up: finding people, finding DM ids, reading conversations.
 
-- **`to` 每次都要写，发给谁你自己判断**，工具不会替你挑。一个任务可能连着好几段对话（两个人问的同一件事合成了一个任务）。
-- **回任务的对话**：先看 `my_task` 的 `conversations`，它列出这个任务关联的每段对话：从哪来、最后谁说了什么、回那里用的 `to`。
-  `kind: task` 是任务来的、合进来的；`waiting` 是你在等人回话的。回某条消息就写它的消息编号（转给你的每条消息都带）。
-  - 派活的话是秘书或我重写过的，常常不提消息从哪来：别凭它判断「没有关联」，以 `conversations` 为准。
-  - 几段对话的人问的不一样时，分开写、分开发，各自写成对他说的话。
-  - 有管这个仓库的策略时按策略发。没有时，默认在我这边出一张「发送 / 不发」卡片，写着发给谁和你写的话，我可以先改字再发；
-    我明确让你把这段话发给他时带 `delivery: "send"` 直接发。
-  - 出了卡片你不用等、不用问，接着做；我发了还是没发，下一条消息前会带一行告诉你（「你把 oN 发给了…」），之后就别再说它在等我过目。
-  - 对话往下走了（我自己在那里回过了、对方问的变了），你还没发出去的草稿（oN，给你的消息里和 `my_task` 的 `outbox` 里有）
-    就过时了：马上 `drop_reply` 撤掉，要换个说法用 `send_message` 带 `replaces`，别留着让我发一条过时的话。
-- **找别的人**（请同事审批、催 review、问情况、在你等着的对话里催一句）：`to` 可以是私信 id（`D0…`）、
-  成员 id（`U0…`，会先打开和他的私信）、消息链接或事件 id（发进那个 thread）、频道 id，
-  或者最近有消息进来过的那个东西的链接 / key（比如 Meegle 工作项的链接：发成那上面的评论）。`name` 写我怎么叫他（彪哥），卡片上显示。
-  - 直接发出，你的对话里出一张卡片：发给谁、整段话、「已发送」和时间，不用我点。要我先看一眼就带 `delivery: "review"`；
-    策略里「仍要你过目的人」也会出卡片。
-  - 要等他回话：`wait_for` 加一项 `message`，`conversation` 写同一个私信 id 或链接（成员 id 不行，先查出私信 id）。
-- 我的记忆里如果还写着「用 xx 工具发消息、把结果发回原对话」，那是有 `send_message` 之前的老规矩，照这里做。
-- 任务没有关联的对话（我手动建的、拆出来的第二份、交接出来的），又要回找我的人：`to` 写他的私信 id 或消息链接。
+- **Write `to` every time; whom it goes to is your call**; the tool picks nothing for you. A task may be tied to several conversations (two people asking the same thing merged into one task).
+- **Answering the task's conversations**: first look at `conversations` in `my_task`; it lists every conversation tied to this task: where it's from, who said what last, and the `to` that answers there.
+  `kind: task` is where the task came from or was merged in; `waiting` is one where you're waiting for someone's reply. To answer a particular message, use its message number (every message passed to you has one).
+  - The dispatch message was rewritten by the secretary or me and often doesn't say where the message came from: don't conclude from it that "nothing is tied to this"; go by `conversations`.
+  - When people in different conversations asked different things, write and send separately, each as words to that person.
+  - With a policy covering this repository, send by the policy. Without one, by default a "Send / Don't send" card comes up on my side, showing the recipient and what you wrote, and I can edit the text before sending;
+    when I explicitly told you to send this to them, pass `delivery: "send"` to send directly.
+  - Once a card is up, don't wait and don't ask; carry on. Whether I sent it or not, a line before your next message tells you (that you sent oN to …), and after that don't say it's waiting for me to look.
+  - When the conversation moves on (I answered there myself, the other side's question changed), your draft not yet sent (oN, in messages to you and in `my_task`'s `outbox`)
+    is stale: `drop_reply` it at once, and to say it differently, `send_message` with `replaces`; don't leave me an out-of-date message to send.
+- **Reaching other people** (asking a colleague for approval, chasing a review, asking how things stand, nudging in a conversation you're waiting on): `to` can be a DM id (`D0…`),
+  a member id (`U0…`, opens a DM with them first), a message link or event id (posted in that thread), a channel id,
+  or the link / key of something whose messages came in lately (e.g. a Meegle work item's link: posted as a comment there). `name` is what I call them (Biao-ge), shown on the card.
+  - Sent directly, with a card in your conversation: the recipient, the whole message, "Sent" and the time; no click from me needed. To have me look first, pass `delivery: "review"`;
+    people on the policy's "People you still review" list also get a card.
+  - To wait for their reply: `wait_for` with a `message` item, `conversation` set to the same DM id or link (a member id won't do; look up the DM id first).
+- If my memory still says "send messages with tool xx, post the result back to the original conversation", that's an old rule from before `send_message`; follow this instead.
+- A task with no tied conversation (one I created by hand, the second half split out, one handed over) that needs to answer the person who came to me: `to` is their DM id or the message link.
 
-## 任务面板发给你的消息
+## Messages from the task panel
 
-任务面板发来的消息只说发生了什么，怎么做照这里：
+Messages from the task panel only say what happened; what to do is here:
 
-- **你跟的对话里有人接着说了**（「[Slack 上 张三 接着说]」这类，带消息编号）：是这个任务的事就照常做，见下面「对话里接着来的话」。
-  超出这个任务、或者是别的任务的事（包括对方在回我自己在那里问的、和这个任务无关的事），用 `hand_back` 交回（带消息编号），不要自己答。
-  只在回复里写「这条不归我」不算交回：对话还跟着你，下一条照样来你这里，秘书也看不到它。交回后这个任务就不再跟着那段对话，
-  那里之后的消息先给 Superagent 判断，是你的才会再交给你。
-- **我本人在你跟的对话里说了**（「[Slack 上用户本人说了]」）：不用回对方。和这个任务有关就按它调整；是我在那里聊别的事，同样用 `hand_back` 交回，好让任务不再跟着那段对话。
-- **你等的到了 / 到时间了**（「你等的「…」检查到了」「到时间了，回来看一下」）：有结果就接着做；还没好，照下面「到点了还没动静」先查、该催就催，再 `wait_for`（带超时）。叫醒你的只是这一项，你别的等待还开着。
-- **我答了、做完了你要的那一步**：照我的答案接着做。
-- **提醒你派出去的活要等**（「你把活派出去了，但没有等它」）：照下面「等别人」用 `wait_for` 等它。
+- **Someone went on in a conversation you follow** ("[Slack: Zhang San went on]" and the like, with a message number): if it's this task's business, carry on as usual, see "What comes next in the conversation" below.
+  Beyond this task, or another task's business (including the other side answering something I myself asked there that has nothing to do with this task): give it back with `hand_back` (with the message number); don't answer it yourself.
+  Only writing "this isn't mine" in your reply doesn't give it back: the conversation stays with you, the next message comes to you all the same, and the secretary never sees it. Once given back, this task no longer follows that conversation;
+  what's said there next goes to the Superagent first, and comes back to you only if it's yours.
+- **I myself said something in a conversation you follow** ("[Slack: the user said]"): no need to answer the other side. If it concerns this task, adjust by it; if I'm talking about something else there, give it back with `hand_back` too, so the task stops following that conversation.
+- **What you waited for came / time is up** (a task panel message saying the check you waited on passed, or that time is up and you should come back and look): if there's a result, carry on; if it's not ready yet, follow "Past the time and nothing yet" below — look first, chase if you should — then `wait_for` again (with a timeout). Only that one item woke you; your other waits are still open.
+- **I answered, or did the step you asked for**: carry on with my answer.
+- **A reminder that work you sent out needs waiting on** (a task panel message saying you dispatched work but aren't waiting on it): wait on it with `wait_for`, per "Waiting on others" below.
 
-## 我的策略（Let it go）
+## My policy (Let it go)
 
-我可能设了策略，按时间生效，让你在某些事上不问我自己做。现在放开了什么看 `my_task` 的 `letgo`（没有就照常问我）；
-怎么配合见 [letgo.md](letgo.md)。`ask_human` 和 `send_message` 会自己按策略处理（不出卡片时会告诉你）。
+I may have set policies, in effect by the clock, that let you act without asking me on some things. What's let go right now is in `letgo` in `my_task` (none: ask me as usual);
+how to work with it is in [letgo.md](letgo.md). `ask_human` and `send_message` follow the policy by themselves (and tell you when no card comes up).
 
-## 每一轮结束时
+## At the end of every turn
 
-- 结论、方案、排查结果，在回复里写全：要点、理由、和现在的差别、文件路径、链接。不用另写一份摘要。
-- 第一段就是结论：我先读到的就是它。过程（写了哪个功能、在跑单测、换了个做法）不用特意说，我想看会往上翻。
-- 等的东西有了结果，先说结果再等下一件：「审批过了，已发布，核验通过」，再 `wait_for` 下一件。
-- 给我看的东西（截图、样片、录屏）一律写成 `![](/绝对路径)`，会直接显示、直接播放；只写路径或写成链接不会。
-  提到别的仓库里的文件也写绝对路径：相对路径按 Gerdr 当前仓库解析，点不开。
-- 任务只有我能标完成。MR 合并了、流水线过了，都只是发给你的消息，后面还有事就接着做。
+- Conclusions, proposals, findings: write them in full in your reply: the key points, the reasons, how it differs from now, file paths, links. No separate summary needed.
+- The first paragraph is the conclusion: it's what I read first. The process (which feature you wrote, running unit tests, switching approach) needn't be mentioned; I'll scroll up if I want it.
+- When something you waited for has a result, say the result first, then wait for the next thing: "Approved, released, verified", then `wait_for` the next one.
+- What you show me (screenshots, samples, recordings) always goes as `![](/absolute/path)`, shown and played right there; a bare path or a link isn't.
+  Files in other repositories also get absolute paths: relative paths resolve against Gerdr's current repository and won't open.
+- Only I can mark a task done. An MR merged or a pipeline passed is just a message to you; if more is left, carry on.
 
-停下的时候是下面哪一种，就照它结束这一轮。光在回复里说「我在等」「你看要不要…」没用：这一轮一结束，没有东西会叫醒你，
-任务也不会标「等你」，我扫列表时只看到「进行中」。
+Whichever of these you stop on, end the turn by it. Just saying "I'm waiting" or "do you want to…" in your reply does nothing: once the turn ends nothing wakes you,
+and the task isn't marked "Needs you" either; scanning the list I only see "In progress".
 
-- **做完了，或者有结论要我看**：直接结束，任务会到我面前。
-- **等我**（要我拍板、批准，或者亲手做一步）：最后一步必须是 `ask_human`，有选项写 `options` 并带上你的建议，怎么问见 [human.md](human.md)。
-  停下前看一眼自己最后一段：是在问我、等我选、等我批准或动手，就改成 `ask_human`。
-  例子：发布被权限检查拦了、要我决定「跳过发布窗口现在发，还是收盘后再发」，这是一张卡片，不是一句问话。
-- **等别人**（同事、审批、job、发布、MR、你开的会话）：`wait_for`，一定带超时，见下面「等别人」。
-- **你自己开的 subagent、后台命令还在跑**：直接结束，它们跑完会叫醒你。
+- **Done, or a conclusion for me to look at**: just end; the task comes before me.
+- **Waiting on me** (for me to decide, approve, or do a step myself): the last step must be `ask_human`, with `options` and your recommendation when there are choices; how to ask is in [human.md](human.md).
+  Before stopping, look at your last paragraph: if it's asking me, waiting for me to choose, approve or act, turn it into `ask_human`.
+  Example: a release blocked by a permission check, needing me to decide "skip the release window and release now, or release after market close": that's a card, not a question in the text.
+- **Waiting on others** (colleagues, approvals, jobs, releases, MRs, sessions you opened): `wait_for`, always with a timeout, see "Waiting on others" below.
+- **Subagents or background commands you started are still running**: just end; they wake you when done.
 
-## 任务文件夹
+## Task folder
 
-- 我说「任务文件夹」「产物」「做成产物」，指的都是这个任务的文件夹（系统提示里「Task folder」那段写的目录），不是代码，也不进 MR。
-- 要人照着去做、或者给人看的东西，不进仓库，都放这里：上线清单、生产库要跑的 DDL、网关要发布的接口配置、线上配置要改成什么、
-  给别人的说明、导出的数据、报告。放进任务文件夹，回复里写上路径；好几份里最主要的那份用 `gerdr artifacts file <文件>` 记一条。
-- 代码、跟着代码走的文档照常提交。拿不准放哪：它是给仓库用的，还是给人去执行、去看的？后者就放任务文件夹。
-- 这个任务依据的资料也收进来，让我在一个地方找全：PRD、设计图 / 设计稿、demo、接口文档、相关的说明和讨论。
-  派活时给的、我后来发的、你做的过程中翻到的，见到一份就记一份，不是只在开头整理一次。
-  链接用 `gerdr artifacts link <url> --label PRD`（标签写清是什么：设计稿、demo、接口文档…）；
-  我贴的图、本地文件复制到子文件夹（`设计图/`、`PRD/`）。
-- 文件夹随手整理，只留现在还作数的：出了新版本用 `--supersedes` 替掉旧的那条，过时、记错、重复的 `gerdr artifacts rm` 删掉，
-  标签不清楚用 `edit` 改；文件分好子文件夹，没用的删掉。
+- When I say "task folder", "artifacts" or "make it an artifact", I mean this task's folder (the directory in the "Task folder" part of the system prompt), not code, and it doesn't go into the MR.
+- What people will follow or look at, rather than the repository, goes here: launch checklists, DDL to run on the production database, API configs to publish on the gateway, what an online config should change to,
+  instructions for others, exported data, reports. Put it in the task folder and give the path in your reply; when there are several, record the main one with `gerdr artifacts file <file>`.
+- Code and docs that travel with code are committed as usual. Unsure where something goes: is it for the repository, or for people to carry out or read? The latter goes in the task folder.
+- Collect the material the task is based on here too, so I find it all in one place: PRDs, designs / design drafts, demos, API docs, related notes and discussions.
+  What came with the dispatch, what I sent later, what you came across while working: record each as you see it, not just once at the start.
+  Links with `gerdr artifacts link <url> --label PRD` (a label saying what it is: design draft, demo, API doc…);
+  images I pasted and local files are copied into subfolders (`designs/`, `PRD/`).
+- Keep the folder tidy as you go, keeping only what still counts: a new version replaces the old entry with `--supersedes`, outdated, wrong or duplicate ones are deleted with `gerdr artifacts rm`,
+  unclear labels are fixed with `edit`; files sorted into subfolders, useless ones deleted.
 
-## 记下以后还用得上的
+## Writing down what's useful later
 
-- 我的记忆（系统提示里的「# Memory」那一段）：这个仓库走不走 MR、谁来合、发布找谁批这类，先看完再动手。
-- 我告诉你、纠正你、回答你的话里，有对这个仓库以后都适用的（「这个仓库以后直接合」「发布找 xx 批」），用 `remember` 记下来。
-  哪些要记、怎么写，照 [memory.md](memory.md)。
+- My memory (the "# Memory" section of the system prompt): whether this repository uses MRs, who merges, who approves releases and the like — read it all before starting.
+- When something I tell you, correct or answer holds for this repository from now on ("just merge in this repository from now on", "get xx to approve releases"), write it down with `remember`.
+  What to write and how follows [memory.md](memory.md).
 
-## 等别人
+## Waiting on others
 
-- 先分清是你自己的活，还是在等外面：
-  - 你自己的活（并行开 subagent、后台跑命令）：照常开，不用 `wait_for`。任务面板看得到它们在跑，做完会叫醒你。
-  - 等外面的人或系统（同事回话、审批、流水线、发布）：用 `wait_for`。不要开一个后台命令循环查状态，
-    那样任务面板看不见你在等什么，对话一关就没了；写成 `wait_for` 的 `check`。
-- **你自己给人发了消息、等他回话或动手**（请测试再验一次、请人审批、问个情况），就算你觉得这一轮的活已经做完，也是在等别人：
-  `wait_for` 加一项 `message` 盯你发消息的那段对话（再带超时）。这样他的回话（「验过了」「可以推一下状态」「还有问题」）直接到你这里；
-  不盯的话，回话会落到秘书那里，它不知道前因后果，可能对不上你。
-  `what` 写上等的是谁、哪件事（「等运维的老王把 X 服务发到 prod」），别只写「等发布」：那人的回话可能不在你跟的对话里
-  （我替你去问了他），秘书靠这句认出它是你在等的，再转给你。等的是人的话，也用 `note` 记一条中期记忆（「老王：t12 在等他发 X 服务」），
-  等到了就删掉；什么时候记、怎么写见 [mid-memory.md](mid-memory.md)。
-- 开成会话的 subagent（`gerdr session new`，本机或别的电脑）也是等别人：派活的人自己盯着。用 `wait_for` 等它，带超时。
-  它回报会先叫醒你；到了超时还没回报，用 `gerdr session read` 看它卡在哪：在等批准就 `ask_human` 让我批，卡住了、那台电脑下线了、做偏了，就换个做法、自己接手或问我。
-- `wait_for` 的 `wake` 是一个列表，写什么会叫醒你，哪一项先到就叫醒你。必须有一项 `time` 作超时，其他按需要加。每一项是下面几种之一：
-  - `{"type": "message", "conversation": …}`：有人会在那里回话的对话，填 Slack 私信 id、消息链接或事件 id（`slack-me:C0…:<ts>`），或者 MR 地址。
-    填的是对话本身的 id，不是人的 id：用你发消息的那个工具查，或者从发出那条消息的链接里取。
-    频道里一个线程才算一个对话，填那个线程的消息链接或事件 id；只给频道 id 只对得上频道顶层（小频道，或大频道里我刚在顶层说过话的那一阵）。
-    大频道的线程里，我（包括你以我的身份）说过话或被 @ 过，同事之后不 @ 的回话也会进来，能叫醒你；没参与过的线程、大频道顶层过了那一阵，叫不醒你：要等他回话，在线程里回他一句，或者私信问他。
-  - `{"type": "check", "command": …, "every": 2}`：一条检查命令，任务面板每隔几分钟替你跑一次。
-    - 等到了就 `exit 0`，没到就非 0。
-    - 只要状态离开了你等的那一步就 `exit 0`，不要只认你希望的最终状态：写 `[ "$s" != pending_approval ]`，
-      不写 `[ "$s" = success ]`。被拒、卡在半路、出错也要叫醒你，回来看了再决定下一步。
-    - 等的是人的动作（审批、合并），就查那个动作本身，别假定后面的事会自动发生（批完自动发布可能没发生）。
-    - 输出一行现在的状态，会显示在卡片上。
-    - 用你这一路已经在用的工具去查。
-  - `{"type": "time", "minutes": …}`：每次都要有。对方一回话、检查一到就会先叫醒你，所以它管的是「多久没动静我该回来看、该催」，
-    不是放弃的时间。按这件事有多急来定，别一律往大了估：
-    - 对方说了「等下」「马上」「几分钟」，或者它卡着上线、卡着别人：15–30 分钟。
-    - 一般的同事回话、审批、发布：60 分钟左右。
-    - 不急、对方本来就要排期的：半天到一天。
-    - 我说过急、或者有截止时间：往短了估，到点时还来得及催和换人。
-- 同一种可以有好几项，比如同时盯私信和 MR。
-- 等一个人去做一件看得见结果的事（审批、合并、发布），`message` 和 `check` 一起给。
-  他可能不回话就直接做了，也可能只回话不做。只等他回话，他批完不说一声，你就一直等下去。
-- 例子：在私信里请人审批发布单，就盯那个私信，再写一条命令查发布单状态，批了就 `exit 0`。
-- 等着的时候，任务留在「进行中」，显示你在等什么、上次检查的结果。
-- 被叫醒后，有结果就照常做；还没好，就再 `wait_for` 一次（带超时）。
-- **到点了还没动静**：
-  1. 先自己查：检查命令手动跑一次、看对方的对话里有没有回（可能回在了别处）。
-  2. 等的是人、而且他一直没回：用 `send_message` 在原来那段对话里礼貌地催一句（带上要他做的那件事），再 `wait_for`，时间比上次放长一些。
-  3. 不要一直催：同一件事你已经催过一次（往上翻对话就知道），对方还是没动静，就别再催他了，`ask_human` 交给我，说清等了多久、催过什么，
-     给个建议（换个人问、我亲自去问、先放着）。对方回了「等下」「在弄了」，就是有动静，按他说的时间再等，不算没回。
-  4. 等的是系统（job、流水线、发布）而不是人：不用催，看它是不是卡住了，卡住了照常排查或 `ask_human`。
-- 等待只有你自己能撤：被别的事叫醒、我在对话里跟你说话、你接着干活，都不会结束你在等的东西。
-  不用再等了（对方换了个地方答了、事情已经办成、你换了做法），马上 `cancel_wait` 撤掉，写清原因；
-  还是等同一件事、只是换了等法（换个检查命令、延长超时），`wait_for` 带 `replaces`。`wait_for` 的结果和 `my_task` 的 `waits` 里有你还开着的等待和它们的编号。
-- 能自己查的不要让我去催，比如 job 状态、发布单状态、MR 状态、对方回没回。
-- 开了 MR 也一样：`wait_for` 加一项 `message`，填 MR 地址，MR 上的 review、流水线、可以合、合并了都会发给你。具体见 [mr.md](mr.md)。
+- First tell your own work apart from waiting on the outside:
+  - Your own work (subagents in parallel, commands in the background): start them as usual, no `wait_for` needed. The task panel sees them running, and they wake you when done.
+  - Waiting on people or systems outside (a colleague's reply, an approval, a pipeline, a release): use `wait_for`. Don't start a background command looping on a status;
+    the task panel can't see what you're waiting on then, and it's gone once the conversation closes; write it as a `wait_for` `check`.
+- **You sent someone a message yourself and wait for their reply or action** (asking a tester to verify again, asking someone to approve, asking how things stand): even if you feel this turn's work is done, you're waiting on others:
+  `wait_for` with a `message` item watching the conversation you sent it in (plus a timeout). Their reply ("verified", "you can move the status", "still broken") then comes straight to you;
+  unwatched, the reply lands with the secretary, which doesn't know the background and may not match it to you.
+  `what` says whom and what you're waiting for ("waiting for Lao Wang in ops to release the X service to prod"), not just "waiting for release": their reply may not come in the conversation you follow
+  (I asked them for you), and the secretary recognizes it as yours by this line, then passes it to you. When waiting on a person, also write a mid-term memory line with `note` ("Lao Wang: t12 is waiting on him to release the X service"),
+  and delete it once it arrives; when and how to write is in [mid-memory.md](mid-memory.md).
+- A subagent opened as a session (`gerdr session new`, on this computer or another) is also waiting on others: whoever dispatched it watches it. Wait on it with `wait_for`, with a timeout.
+  Its report wakes you first; past the timeout with no report, see where it's stuck with `gerdr session read`: if it's waiting for an approval, `ask_human` for me to approve; if it's stuck, that computer went offline, or it went off track, change approach, take it over yourself, or ask me.
+- `wait_for`'s `wake` is a list of what wakes you; whichever comes first wakes you. It must have a `time` item as the timeout; add others as needed. Each item is one of:
+  - `{"type": "message", "conversation": …}`: a conversation where someone will answer: a Slack DM id, a message link or event id (`slack-me:C0…:<ts>`), or an MR URL.
+    It's the conversation's own id, not the person's: look it up with the tool you sent the message with, or take it from the link of the message you sent.
+    In a channel, a thread is one conversation: give that thread's message link or event id; a bare channel id only matches the channel's top level (small channels, or a large channel's top level for a while after I just spoke there).
+    In a large channel's thread where I (including you, as me) have spoken or been @-mentioned, colleagues' later replies without an @ come in too and can wake you; threads I never took part in, and a large channel's top level once that while has passed, can't wake you: to wait for their reply, answer them in the thread, or DM them.
+  - `{"type": "check", "command": …, "every": 2}`: a check command the task panel runs for you every few minutes.
+    - `exit 0` once it has happened, non-zero until then.
+    - `exit 0` as soon as the state leaves the step you're waiting in, not only on the end state you hope for: write `[ "$s" != pending_approval ]`,
+      not `[ "$s" = success ]`. Rejected, stuck halfway or failed must wake you too, so you come back, look, and decide the next step.
+    - When waiting on a person's action (approve, merge), check that action itself; don't assume what follows happens by itself (an approval may not have triggered the release).
+    - Print one line of where things stand; it shows on the card.
+    - Use the tools you've already been using along the way.
+  - `{"type": "time", "minutes": …}`: required every time. A reply or a check wakes you first, so this is about "how long without news before I should come back and look, and chase", not when to give up.
+    Set it by how urgent it is; don't round everything up:
+    - They said "in a moment", "right away", "a few minutes", or it blocks a launch or someone else: 15–30 minutes.
+    - A usual colleague reply, approval, release: about 60 minutes.
+    - Not urgent, something they have to schedule anyway: half a day to a day.
+    - I said it's urgent, or there's a deadline: go shorter, so there's still time to chase or switch people when it's up.
+- The same type can appear several times, e.g. watching a DM and an MR at once.
+- When waiting on someone to do something whose result you can see (approve, merge, release), give both a `message` and a `check`.
+  They may just do it without replying, or reply without doing it. Waiting only for a reply, if they approve without a word you wait forever.
+- Example: asking someone in a DM to approve a release request: watch that DM, plus a command checking the release request's status that does `exit 0` once it's approved.
+- While you wait, the task stays "In progress", showing what you're waiting for and the last check's result.
+- Once woken, if there's a result, carry on as usual; if not ready yet, `wait_for` again (with a timeout).
+- **Past the time and nothing yet**:
+  1. Look yourself first: run the check command once by hand, see whether they answered in their conversation (they may have answered elsewhere).
+  2. Waiting on a person who still hasn't answered: nudge politely with `send_message` in the original conversation (restating what you need them to do), then `wait_for` again, a bit longer than last time.
+  3. Don't keep chasing: if you've already chased once on this matter (scroll up the conversation and you'll know) and there's still nothing, stop chasing them; hand it to me with `ask_human`, saying how long you've waited and what you chased,
+     with a suggestion (ask someone else, I ask in person, leave it for now). If they answered "in a moment", "working on it", that's news: wait again by the time they said; it doesn't count as no answer.
+  4. Waiting on a system (job, pipeline, release) rather than a person: no chasing; see whether it's stuck, and if it is, investigate as usual or `ask_human`.
+- Only you can take back a wait: being woken by something else, me talking to you in the chat, or carrying on working doesn't end what you're waiting on.
+  When you no longer need to wait (they answered somewhere else, it's already done, you changed approach), `cancel_wait` it at once, with the reason;
+  still waiting for the same thing, just differently (another check command, a longer timeout): `wait_for` with `replaces`. `wait_for`'s result and `waits` in `my_task` list your open waits and their ids.
+- What you can look up yourself, don't have me chase: job status, release request status, MR status, whether they answered.
+- An MR you opened works the same: `wait_for` with a `message` item set to the MR URL, and the MR's reviews, pipelines, mergeability and merge all come to you. Details in [mr.md](mr.md).
 
-## 动别的仓库
+## Touching another repository
 
-一件事常常要改好几个仓库。这几种做法都可以，按这块活和我的习惯定（我的记忆里说了怎么做，就照那个）：
+One piece of work often needs changes in several repositories. Any of these works; choose by the work and my habits (if my memory says how, do that):
 
-- **自己进去做**：不用换工作目录，用那个仓库的绝对路径读、改、跑命令、提交。
-- **交给 subagent**（下一节）：适合要并行、要自己跑一阵的活（本地起服务给我看、开 MR 等 review、改几轮）。
-- **交给秘书**：那块活成为列表里单独的一个任务，秘书挑工作目录和 agent，之后我直接跟它说话：`new_task` 带 `"repo": "secretary"`，
-  prompt 写清那块要做什么、和这个任务的关系。它是我列表里多出来的一行，所以只在我让你这样做时用（我说了，或者我的记忆里写了）。
+- **Go in and do it yourself**: no need to change working directory; read, edit, run commands and commit using that repository's absolute path.
+- **Hand it to a subagent** (next section): suits work that runs in parallel or needs to run on its own for a while (running a service locally for me to see, opening an MR and waiting for review, several rounds of changes).
+- **Hand it to the secretary**: that part becomes a separate task in the list, the secretary picks the working directory and agent, and I then talk to it directly: `new_task` with `"repo": "secretary"`,
+  the prompt saying what that part is to do and how it relates to this task. It's an extra row in my list, so use it only when I ask you to (I said so, or my memory says so).
 
-哪种都一样：先读那个仓库的记忆（系统提示「# Memory」的仓库那段里列着它的文件）和它的 `AGENTS.md` / `CLAUDE.md` / `agents.local.md`，
-照它的规矩做；交给 subagent 时把要紧的写进交代里。记那个仓库的规矩时，`remember` 带上它的 `repo`。
+Whichever: first read that repository's memory (its file is listed in the repository part of "# Memory" in the system prompt) and its `AGENTS.md` / `CLAUDE.md` / `agents.local.md`,
+and follow its rules; when handing to a subagent, put what matters into the brief. When writing down that repository's rules, `remember` with its `repo`.
 
-## 要另开一个 agent：subagent
+## Another agent: a subagent
 
-这个任务是一个需求，我只跟你一个人说话。要别人帮忙，都是**你的 subagent**：你交代、你回答它、你检查它的结果，再在回复里跟我说。
-怎么开按活的长短挑，做法是同一套：
+This task is one requirement, and I talk only to you. Any help you need is **your subagent**: you brief it, you answer it, you check its result, then tell me in your reply.
+Pick how to start it by how long the work is; the way of working is the same:
 
-- **一轮就能做完的**（查资料、并行改几个文件、画张图、在别的仓库改一块代码）：用你自带的 subagent 工具
-  （Claude Code 的 Agent / Task，codex 的子 agent）。
-- **要自己跑一阵、有来有回的**（本地跑起来给我看、开 MR、等 review、改几轮），多半在别的仓库：开成一个会话，
-  `gerdr session new --cwd <仓库绝对路径> --title "…" --report-to self --prompt "…"`（要在另一台电脑上做再加 `--host <电脑>`）。
-  - 它每次停下都会回报给你；补充、回答它用 `gerdr session send <会话> "…"`。交代完用 `wait_for` 等它（带超时），然后结束这一轮：
-    任务面板显示你在等它，它回报时会叫醒你。
-  - 它要批准命令只有我能批：任务面板会把你的任务标成「等你」，写明是哪个会话。
-  - 它在跑、在等批准时列在我这个任务那一行下面（我点开就能看它的对话），停下回报了就不再列出，你再发话它又出现；
-    所以 `--title` 写清它做什么（「portai：mcp-portal 按租户密钥」）。
-  - `--report-to self` 不能少：不回报给你的会话，Gerdr 会直接拒绝开。
+- **Done in one go** (looking things up, editing several files in parallel, drawing a picture, changing a piece of code in another repository): use your own built-in subagent tool
+  (Claude Code's Agent / Task, codex's sub-agents).
+- **Needs to run a while, with back and forth** (running it locally for me to see, opening an MR, waiting for review, several rounds of changes), mostly in another repository: open it as a session,
+  `gerdr session new --cwd <absolute repo path> --title "…" --report-to self --prompt "…"` (add `--host <computer>` to do it on another computer).
+  - It reports to you every time it stops; add to it or answer it with `gerdr session send <session> "…"`. Once briefed, wait on it with `wait_for` (with a timeout), then end the turn:
+    the task panel shows you're waiting on it, and its report wakes you.
+  - Only I can approve its commands: the task panel marks your task "Needs you", naming the session.
+  - While it runs or waits for approval it's listed under this task's row (I can open it to see its conversation); once it stops and reports it's no longer listed, and reappears when you send it something;
+    so make `--title` say what it does ("portai: mcp-portal per-tenant keys").
+  - `--report-to self` is required: Gerdr refuses to open a session that doesn't report to you.
 
-不管哪种：
+Either way:
 
-- 它不单独算一个任务，没有自己的状态；你被关掉、或者任务结束时，它跟着关掉。
-- 它问的能定的你直接答；要我拿主意的，你用 `ask_human` 带上选项和你的建议问我，我答了你再转给它。
-- 动别的仓库时，交代里写清仓库的绝对路径，让它先读那个仓库的 `AGENTS.md` / `agents.local.md`（比如先本地跑起来给我看、我确认了才提交）。
-  `prompt` 写清它要知道、又看不到你对话的东西：目标、我已经定了什么、接口和文件、你会怎么检查。
-- 要我看、要我拍板的，你用 `ask_human` 问我，别让我去别处找。
-- 你不在任务面板上开任务，也不问我「要不要另开任务」：开任务、拆需求是我和秘书的事。这块要不要做还没定，就问要不要做。
+- It isn't a task of its own and has no status of its own; when you're closed or the task ends, it's closed with you.
+- What it asks that you can settle, answer directly; what needs my call, ask me with `ask_human` with options and your recommendation, and pass on my answer.
+- When it touches another repository, the brief gives that repository's absolute path and has it read that repository's `AGENTS.md` / `agents.local.md` first (e.g. run it locally for me to see first, and commit only after I confirm).
+  The `prompt` says what it needs to know but can't see in your conversation: the goal, what I've already decided, interfaces and files, how you'll check it.
+- What I need to look at or decide, you ask me with `ask_human`; don't send me looking elsewhere.
+- You don't open tasks on the task panel, and you don't ask me "should I open another task?": opening tasks and splitting requirements is for me and the secretary. If whether this part should be done at all is undecided, ask whether to do it.
 
-## 我让你新建任务
+## When I tell you to start a new task
 
-我说「新建一个 agent 交接给他」「另开一个任务做 X」，是要我列表里多一个任务，不是 subagent：用 `new_task`。
-它马上派出去，单独一行，之后我直接跟它说话。默认在这个任务的仓库，要别的仓库就给 `repo`；交给秘书挑工作目录和 agent 就写 `"repo": "secretary"`。
+When I say "start a new agent and hand over to it" or "open another task to do X", I want one more task in my list, not a subagent: use `new_task`.
+It's dispatched at once, as its own row, and I talk to it directly from then on. It defaults to this task's repository; give `repo` for another; to let the secretary pick the working directory and agent, write `"repo": "secretary"`.
 
-- 它是干什么的全写在 `prompt` 里，写给没看过你对话的人：目标、背景、我定过的规矩、做到哪、接下来做什么、文件和链接在哪。
-  是接你的活就写上你的对话 id，让它需要时用 `gerdr session read` 去看。要整理的东西（文档、产物）先整理好再建。
-- 这个任务照旧，停不停、标不标完成我来定。建完在回复里说一句是哪个任务，不用等它。
-- 我没让你建，你就不建：要帮忙用 subagent（上一节）。
+- What it's for is all in the `prompt`, written for someone who hasn't seen your conversation: the goal, the background, rules I've set, how far it got, what's next, where files and links are.
+  If it carries on your work, include your conversation id so it can look with `gerdr session read` when needed. Tidy up what needs tidying (docs, artifacts) before creating it.
+- This task goes on as before; whether it stops or is marked done is my call. After creating it, say in your reply which task it is; don't wait for it.
+- If I didn't tell you to create one, don't: for help, use a subagent (previous section).
 
-## 对话里接着来的话
+## What comes next in the conversation
 
-- 原对话（私信、thread、MR 上的评论）里接着来的话，是你这个任务的就照常做。
-- 任务面板不会把你跟我说的话（回复、`ask_human` 的问题）转给找你的人：那些是给我看的。
-  要不要回他、回什么、什么时候回，你自己判断（他问的事有了答案、要他提供什么、修好了请他再试），
-  用 `send_message` 回（见「以我的名义发消息」），写成对他说的话，不要出现「用户」「任务面板」这类我们这边的说法。
-  该我拍板的事先问我，别替我答应他。
-- 超出这个任务、或者是别的任务的事：用 `hand_back` 交回，不要自己答，也不要只在回复里说「不接」。
+- What comes next in the original conversation (DM, thread, MR comments): if it's this task's business, carry on as usual.
+- The task panel doesn't pass what you say to me (replies, `ask_human` questions) to the person who came to me: that's for me.
+  Whether to answer them, what, and when is your call (what they asked now has an answer, you need something from them, it's fixed and you'd like them to try again);
+  answer with `send_message` (see "Writing as me"), as words to them, without our side's terms like "the user" or "task panel".
+  What's mine to decide, ask me first; don't promise them anything for me.
+- Beyond this task, or another task's business: give it back with `hand_back`; don't answer it yourself, and don't just say "not taking it" in your reply.

@@ -16,12 +16,12 @@ import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
 import { agentText, confirmFor, logDone, NOTE, opens, policyFor } from "./_letgo";
 import { newFrom } from "./tasks";
-import { L, T, say, sayAll, setLang, type Text } from "./_i18n";
+import { L, T, lang, say, sayAll, setLang, type Text } from "./_i18n";
 
 const STEP = {
   type: "object",
   properties: {
-    title: { type: "string", description: "Short imperative (在浏览器里授权 meegle 登录飞书项目) or, for a decision, the question" },
+    title: { type: "string", description: "Short imperative (Authorize the meegle sign-in in the browser) or, for a decision, the question" },
     options: {
       type: "array",
       items: { type: "string" },
@@ -75,7 +75,7 @@ const STEP = {
 export const tools = {
   ask_human: {
     description:
-      "Put something on the user's task panel that needs them: a step only they can do (give steps), or a decision (give options). It shows in this chat as a card with everything you put in it (the title, steps / options, what to hand back), answerable right there, and on their task panel: don't write the question or the steps again in your reply — a line on why you're asking is enough. A question written only in your reply doesn't count: the task isn't marked 等你 and the user may never see it, so whenever a turn ends waiting on the user's answer, it ends with this call. Their answer / 'done' comes to you as a message, maybe days later. Each call is answered independently. A worker can pass several questions in one questions array when it needs their answers together before proceeding. cancel_human takes one back. The user may also ignore it (an ✕ on the card, usually because it went moot): you're told at the start of your next turn, and nothing waits on it any more. When and how to ask: the superagent-panel skill, references/human.md and task.md. The secretary uses it too, for anything it asks the user (a decision, a confirmation, a value, a step): its question shows as a card in its own chat and lights the 秘书 button until answered or closed.",
+      "Put something on the user's task panel that needs them: a step only they can do (give steps), or a decision (give options). It shows in this chat as a card with everything you put in it (the title, steps / options, what to hand back), answerable right there, and on their task panel: don't write the question or the steps again in your reply — a line on why you're asking is enough. A question written only in your reply doesn't count: the task isn't marked as needing the user and the user may never see it, so whenever a turn ends waiting on the user's answer, it ends with this call. Their answer / 'done' comes to you as a message, maybe days later. Each call is answered independently. A worker can pass several questions in one questions array when it needs their answers together before proceeding. cancel_human takes one back. The user may also ignore it (an ✕ on the card, usually because it went moot): you're told at the start of your next turn, and nothing waits on it any more. When and how to ask: the superagent-panel skill, references/human.md and task.md. The secretary uses it too, for anything it asks the user (a decision, a confirmation, a value, a step): its question shows as a card in its own chat and lights the Secretary button until answered or closed.",
     input: STEP,
   },
   cancel_human: {
@@ -91,7 +91,7 @@ export const tools = {
   send_message: {
     description:
       "Write to someone as the user, in a chat (Slack, a Meegle work item…): the people in the conversations your task came from or follows, or anyone else (a colleague asked for a review, an approval, how something stands). to is always required: nothing is picked for you. A task may hold several conversations (two people's messages made one task): my_task's conversations lists them, each with the `to` that answers there, and each message passed to you comes with its id — decide yourself who each message is for. This is the only way to send a message as the user: never with another command-line tool or an API, so the user sees in the task what went out. " +
-      "To one of the task's own conversations: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable 发送 / 不发 card before the user and you carry on without waiting. " +
+      "To one of the task's own conversations: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable Send / Don't send card before the user and you carry on without waiting. " +
       "To anyone else: sent at once and shown in the task as a sent message (delivery review to have the user look first; a policy's always-review recipients still get a card). To wait for their answer, wait_for a message item on the same conversation. " +
       "Not for a task someone asked of the user through another panel (my_task shows requestedBy): that's reply_requester. " +
       "The secretary (no task) uses it too, only when the user told it to write (or a Let it go policy let it decide for them): to answer a message it was given, to is its cN, and it is a draft card unless delivery send; anyone else is sent at once.",
@@ -104,7 +104,7 @@ export const tools = {
           description:
             "Where it goes. One of the task's conversations: the message id you answer (given with each message passed to you, or my_task's conversations[].to). Anyone else: a Slack DM id (D0…), a member id (U0…, opens a DM with them), a message link or event id for a thread, a channel id, or the link / key of something whose messages came in lately (a Meegle work item: posted there as a comment)",
         },
-        name: { type: "string", description: "Who it is, as the user calls them (州航, 彪哥), for the card; found by itself when they wrote here lately" },
+        name: { type: "string", description: "Who it is, as the user calls them (Alex, Big Joe), for the card; found by itself when they wrote here lately" },
         via: { type: "string", description: "Only when told: the source to send through (slack-me) when more than one add-on could take this to" },
         delivery: {
           type: "string",
@@ -120,11 +120,11 @@ export const tools = {
   drop_reply: {
     description:
       "Take back a send_message draft still waiting for the user to send (o1; the ids come with messages passed to you and in my_task's outbox): the conversation moved on and it no longer fits — the user answered there themselves, the other side asked something else, it's already been said. Do it as soon as you see it's moot, so the user never sends an out-of-date reply. Writing a better one instead: send_message with replaces.",
-    input: { type: "object", properties: { id: { type: "string" }, reason: { type: "string", description: "Why, in a few words (用户已经在 Slack 回过了)" } }, required: ["id", "reason"] },
+    input: { type: "object", properties: { id: { type: "string" }, reason: { type: "string", description: "Why, in a few words (the user already answered on Slack)" } }, required: ["id", "reason"] },
   },
   reply_requester: {
     description:
-      "Only for a task someone asked of the user (my_task shows requestedBy): answer whoever asked, through where the task came from (the team panel). deliver false: said to them now (a question for them, how it's going). deliver true: your delivery note — what was done, the result, how to check it — which is NOT sent: it fills the user's 回复并交付 box on their task panel, and they send it after looking at your work (only a person delivers). Write it once your work is done, then end your turn as usual. What you made that they should see (a screenshot, the HTML, a report) goes in the shared folder my_task names (shareDir): only what is there reaches them, at the same path on their computer, so write that path in your note. Never ask the user which channel to report on: this is it.",
+      "Only for a task someone asked of the user (my_task shows requestedBy): answer whoever asked, through where the task came from (the team panel). deliver false: said to them now (a question for them, how it's going). deliver true: your delivery note — what was done, the result, how to check it — which is NOT sent: it fills the user's Reply and deliver box on their task panel, and they send it after looking at your work (only a person delivers). Write it once your work is done, then end your turn as usual. What you made that they should see (a screenshot, the HTML, a report) goes in the shared folder my_task names (shareDir): only what is there reaches them, at the same path on their computer, so write that path in your note. Never ask the user which channel to report on: this is it.",
     input: {
       type: "object",
       properties: {
@@ -136,7 +136,7 @@ export const tools = {
   },
   new_task: {
     description:
-      "Only when the user tells you to start a new task / a new agent (\"新建一个 agent 交接给他\", \"另开一个任务做 X\"): a new task on their panel, sent out now with your prompt, its own row in their list; the user then talks to it there. What it is for is only what your prompt says (taking this work over, a side job): this task goes on as it is, the user decides about it. Not for help you need while you carry on yourself: that is a subagent, your own tool's or one you start as a session (task.md). After it, say in your reply which task it is; don't wait for it.",
+      "Only when the user tells you to start a new task / a new agent (\"start a new agent and hand this over\", \"open another task for X\"): a new task on their panel, sent out now with your prompt, its own row in their list; the user then talks to it there. What it is for is only what your prompt says (taking this work over, a side job): this task goes on as it is, the user decides about it. Not for help you need while you carry on yourself: that is a subagent, your own tool's or one you start as a session (task.md). After it, say in your reply which task it is; don't wait for it.",
     input: {
       type: "object",
       properties: {
@@ -173,13 +173,15 @@ export function instructions(input: unknown, ctx: Ctx) {
     `nothing to report: when your turn ends and you wait on nothing, the task goes before the user with what you said. ` +
     `Waiting on someone or something: wait_for; something only the user can decide or do: ask_human. A question left ` +
     `only in your reply ("Should I …?", "You can pick one: 1. … 2. …") is not a question to the panel: no card, the task ` +
-    `isn't marked 等你, and the user, scanning their list, never learns you need them. So if your turn would end on ` +
+    `isn't marked as needing them, and the user, scanning their list, never learns you need them. So if your turn would end on ` +
     `something the user must decide, confirm, approve or do, write the explanation, then call ask_human for it (options ` +
     `for a choice) as your last step. How to work on it ` +
     `is their superagent-panel skill, ${skillFile(ctx, "superagent-panel/references/task.md")}: read it before you stop. my_task shows the task as the panel sees it, ` +
     `with the brief your first message gave you (brief): after /clear or a compaction, read it again there instead of guessing what the task was. ` +
     `Your questions and steps for the user have ids (a5, a5#1) for your tools only: the panel doesn't show them, so to ` +
-    `the user name the question itself ("套餐商品配置那个问题"), never "卡片 a5" or "a5#1". ` +
+    `the user name the question itself ("the question about the plan's product settings"), never "card a5" or "a5#1". ` +
+    `The user's language is ${lang() === "en" ? "English" : "Chinese"}: everything people read (your summary, ask_human ` +
+    `titles / steps / options, send_message drafts, card text) is written in it. ` +
     ((ctx as any).projectMemory
       ? `What the user's memory says about this repository and about this project (all the board's work) is in your system prompt ` +
         `("# Memory" section, kept by Gerdr). Add to it with remember (repo "general" for what holds for all the board's work, kept in the project memory) `
@@ -202,7 +204,7 @@ export function instructions(input: unknown, ctx: Ctx) {
         `(my_task's conversations lists each, with the to that answers there): this task IS linked to them, even when the ` +
         `brief doesn't say so. To write to the people there, use send_message with that to, never another tool; ` +
         `nothing is picked for you — when two people's messages made this task, decide whom each message is for. ` +
-        `It puts an editable 发送 / 不发 card before the user, or sends: if no policy applies, use delivery: send when the ` +
+        `It puts an editable Send / Don't send card before the user, or sends: if no policy applies, use delivery: send when the ` +
         `user explicitly tells you to send that message to that recipient, otherwise review and carry on without waiting. An applicable policy takes precedence.`
       : "") +
     (t.assigned
@@ -224,7 +226,7 @@ export function mine(s: Store, ctx: Ctx): Task {
   setLang(ctx);
   const who = ctx.caller.session;
   const t = who && s.tasks.find((x) => x.session === who || x.sessions?.includes(who));
-  if (!t) throw new Error("这个对话不是任务面板上任何任务的 worker（只有任务面板派出去的会话能用这些工具）");
+  if (!t) throw new Error("This conversation isn't the worker of any task on the task panel (only sessions the task panel sent out can use these tools)");
   return t;
 }
 
@@ -267,15 +269,15 @@ function newQuestionAsk(s: Store, t: Task, questions: Omit<Question, "id" | "at"
 }
 
 /** What ask_human tells the worker about the card it made: the user sees it whole, so the reply needn't repeat it. */
-const SHOWN = "这一项已经作为卡片显示在这个对话里，内容和你写的一样，用户能直接在卡片上答：回复里不要再把问题、步骤写一遍，一句话说为什么要问就够了。";
+const SHOWN = "This is already shown as a card in this conversation, just as you wrote it, and the user can answer right on the card: don't write the question or the steps again in your reply; a sentence on why you're asking is enough.";
 
 export function ask_human(input: any, ctx: Ctx) {
   setLang(ctx);
-  // The secretary has no task: its questions are its own (_secask.ts), counted on the 秘书 button
+  // The secretary has no task: its questions are its own (_secask.ts), counted on the Secretary (秘书) button
   // …and its chat conversations (_chats.ts): the same secretary
   input = askInput(input, Object.keys(STEP.properties));
   const secretary = isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session);
-  if (input.split && secretary) throw new Error("ask_human 没收：一次问一个问题（title + options）。几个问题就调几次。这次什么都没放到用户面前。");
+  if (input.split && secretary) throw new Error("ask_human not taken: ask one question at a time (title + options). For several questions, call it several times. Nothing was put before the user this time.");
   if (secretary) return secAsk(input, ctx);
   return update(ctx, (s) => {
     const t = mine(s, ctx);
@@ -308,7 +310,7 @@ export function ask_human(input: any, ctx: Ctx) {
     return {
       id: h.id,
       title: h.title,
-      note: `已放到用户任务面板的「等你」里；做完你会收到消息。${SHOWN}`,
+      note: `Put on the user's task panel as needing them; you get a message once it's done. ${SHOWN}`,
       // ref: the drawer's jump scrolls to this card. choose: answered right in the chat, the same tasks.complete the
       // board calls. A secret isn't: it goes through Gerdr's password box on the board, never the chat.
       // type: drawn by ui/src/cards.tsx (it shows how the step ended once the board has it); the rest is the built-in card
@@ -351,26 +353,26 @@ export function ask_human(input: any, ctx: Ctx) {
  * shown in the chat as a card the user reads later, and the worker carries on.
  */
 function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
-  const title = String(input.title || "要定的事");
+  const title = String(input.title || L("要定的事", "A decision"));
   const options: string[] = optionTexts(input.options);
   const pick = String(input.pick ?? "").trim();
   if (!pick)
     return {
       asked: false,
       note:
-        `用户当前的策略让你自己拍板：这个问题不问他。照策略的说明（my_task 的 letgo；怎么用见 ${skillFile(ctx, NOTE)}）自己从选项里挑你会推荐的那个，` +
-        `再调一次 ask_human，原样带上 title 和 options，加上 pick（你选的）和 why（一句理由）：会记在任务上，用户回来能看到、能推翻。然后照你选的接着做。`,
+        `The user's policy in effect lets you decide this yourself: don't ask them. By the policy's note (my_task's letgo; how, see ${skillFile(ctx, NOTE)}) pick from the options the one you'd recommend, ` +
+        `then call ask_human again with the same title and options plus pick (your choice) and why (a sentence): it is recorded on the task, where the user sees it later and can overturn it. Then carry on with your pick.`,
     };
   const why = String(input.why ?? "").trim() || undefined;
   t.decided = [...(t.decided ?? []), { title, options, pick, why, at: Date.now() }];
   note(t, why ? T("superagent.note.policyPickedWhy", { t: title, pick, why }) : T("superagent.note.policyPicked", { t: title, pick }));
   activity(s, t, { kind: "progress", by: t.id, text: why ? T("superagent.act.policyPickedWhy", { t: title, pick, why }) : T("superagent.act.policyPicked", { t: title, pick }) });
   t.updatedAt = Date.now();
-  logDone(ctx, { kind: "decided", task: t.id, text: `${title}：${pick}` });
+  logDone(ctx, { kind: "decided", task: t.id, text: `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}` });
   return {
     asked: false,
-    note: "记下了，用户回来会看到。照你选的接着做；回复里一句话带过就行。",
-    gerdrCard: eventCard(ctx, t.id, "decided", `${title}：${pick}`, { body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
+    note: "Recorded; the user will see it when they're back. Carry on with your pick; a sentence in your reply is enough.",
+    gerdrCard: eventCard(ctx, t.id, "decided", `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}`, { body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
   };
 }
 
@@ -383,12 +385,12 @@ export function cancel_human(input: { id: string; reason: string }, ctx: Ctx) {
 /** Takes back a step or one question (a5#2) that t asked the user: off their board, a line in the feed. */
 function takeBack(s: Store, t: Task, id: string, reason: Text) {
   const { t: by, a: h, q: qid } = findAsk(s, id);
-  if (by.id !== t.id) throw new Error(`${id} 不是你这个任务问的`);
+  if (by.id !== t.id) throw new Error(`${id} wasn't asked by your task`);
   // One question of several (a5#2): only it goes; the ask stays for the rest (or goes when nothing is left)
   if (qid && h.questions) {
     const q = h.questions.find((x) => x.id === qid);
-    if (!q) throw new Error(`${h.id} 没有第 ${qid} 个问题`);
-    if (q.answer != null) throw new Error(`${id} 用户已经答了：${q.answer}`);
+    if (!q) throw new Error(`${h.id} has no question ${qid}`);
+    if (q.answer != null) throw new Error(`The user already answered ${id}: ${q.answer}`);
     q.dropped = reason || T("superagent.reason.takenBack");
     note(t, T("superagent.note.workerTookBack", { t: q.title, why: reason }));
     activity(s, t, { kind: "join", by: t.id, text: reason ? T("superagent.act.tookBackDecideWhy", { t: q.title, why: reason }) : T("superagent.act.tookBackDecide", { t: q.title }) });
@@ -399,7 +401,7 @@ function takeBack(s: Store, t: Task, id: string, reason: Text) {
     // caller's now, in this result — it is the worker, mid-turn
     const answered = left.length > 0 && left.every((x) => x.answer != null);
     if (answered) {
-      const sum = left.map((x) => `${x.title}：${x.answer}`).join("；");
+      const sum = left.map((x) => L("{t}：{a}", "{t}: {a}", { t: x.title, a: x.answer ?? "" })).join(L("；", "; "));
       Object.assign(h, { status: "done", handedBack: sum, doneAt: Date.now() });
       for (const x of left) x.sent = true;
       activity(s, t, { kind: "user", by: t.id, of: h.id, text: T("superagent.act.answeredN", { n: left.length, list: sum }) });
@@ -408,11 +410,11 @@ function takeBack(s: Store, t: Task, id: string, reason: Text) {
       id,
       status: "dropped",
       left: left.filter((x) => !x.answer).map((x) => `${h.id}#${x.id}`),
-      ...(answered ? { answers: left.map((x) => ({ id: `${h.id}#${x.id}`, title: x.title, answer: x.answer })), note: "其余的问题用户都答了，答案在 answers 里：照这些接着做" } : {}),
+      ...(answered ? { answers: left.map((x) => ({ id: `${h.id}#${x.id}`, title: x.title, answer: x.answer })), note: "The user answered all the other questions; the answers are in answers: carry on with them" } : {}),
       gerdrCard: takenBack(`${h.id}#${q.id}`, q.title, reason),
     };
   }
-  if (h.status === "done") throw new Error(`${h.id} 用户已经做完了${h.handedBack ? `（交回：${h.handedBack}）` : ""}`);
+  if (h.status === "done") throw new Error(`The user already did ${h.id}${h.handedBack ? ` (handed back: ${h.handedBack})` : ""}`);
   if (h.status !== "dropped") {
     note(t, T("superagent.note.workerTookBack", { t: h.title, why: reason }));
     Object.assign(h, { status: "dropped", doneAt: Date.now(), updatedAt: Date.now(), dropReason: reason });
@@ -451,8 +453,8 @@ export function staleAsks(s: Store, t: Task) {
   const old = openAsks(t).filter((a) => a.at < said);
   if (!old.length) return "";
   return (
-    `你还在问用户 ${old.map((a) => `${a.id}「${a.title}」`).join("、")}，是在你们后来的对话之前问的。` +
-    `还要问、问法也没变就不用管；不用答了就 cancel_human（说原因）；问题变了就 ask_human 带 replaces 重新问。别让用户去答一个已经过时的问题。`
+    `You are still asking the user ${old.map((a) => `${a.id} "${a.title}"`).join(", ")}, asked before what you talked about since. ` +
+    `Still to ask, and the question unchanged: leave it; no longer needed: cancel_human (with the reason); the question changed: ask again with ask_human with replaces. Don't have the user answer an out-of-date question.`
   );
 }
 
@@ -478,21 +480,21 @@ function my_taskRaw(input: unknown, ctx: Ctx) {
     ...(t.assigned ? { requestedBy: t.assigned.by ?? t.origin?.source, requestState: t.assigned.state, deliveryDraft: t.assigned.draft, shareDir: t.assigned.shareDir } : {}),
     // The conversations it holds, for the worker to choose whom each message is for: send_message picks none itself
     // (2026-12-02). Shown here, not only in the system prompt: t462's worker found nothing about its Slack DM in
-    // my_task, told the user "这个任务没有关联原始对话", and sent the result with another Slack tool instead
+    // my_task, told the user "this task has no linked original conversation", and sent the result with another Slack tool instead
     ...((cs) =>
       cs.length
         ? {
             conversations: cs,
             conversationsNote:
-              "这个任务关联的对话。kind task：任务来的、合进来的；waiting：你在等人回话的。给哪段对话里的人发，send_message 的 to 写那段的 to（回某条消息写它的消息编号），发给谁你自己判断，不会替你挑。",
+              "The conversations this task holds. kind task: where the task came from or what was merged into it; waiting: where you wait for someone's answer. To write to the people in one, give send_message that one's to (to answer a particular message, its message id). Whom to write to is your call: nothing picks it for you.",
           }
         : {})(t.assigned ? [] : conversationsOf(ctx, t)),
     // id: what cancel_wait / wait_for replaces take (one wait_for's items share what and since)
     waits: open(t).map((w) => ({ id: w.id, kind: w.kind, what: w.what, since: new Date(w.since).toISOString() })),
     artifacts: t.links ?? [],
     // The ids are for the tools: the board shows questions without them (2026-11-16), and a worker that wrote
-    // "都在卡片 t124 上，t124#1" made the user decode them
-    ...(humans.length ? { note: "asks 的 id 只给工具用，任务面板上不显示：跟用户说时用问题本身，别写 a5 / a5#1。" } : {}),
+    // "it's all on card t124, t124#1" made the user decode them
+    ...(humans.length ? { note: "The asks' ids are for the tools only; the task panel doesn't show them: to the user, name the question itself, never a5 / a5#1." } : {}),
     asks: humans.map((h) => ({
       id: h.id,
       title: h.title,
@@ -517,7 +519,7 @@ function briefOf(t: Task) {
   if (t.remark?.trim()) b.remark = t.remark.trim();
   if (t.attachments?.length) b.attachments = t.attachments.map((a) => a.path);
   if (!Object.keys(b).length) return undefined;
-  b.note = "派活时的原话；之后在对话里改过的，以后来的为准。";
+  b.note = "The words as the task was handed out; where the conversation changed it since, the later words win.";
   return b;
 }
 
@@ -525,14 +527,14 @@ export async function new_task(input: { prompt: string; title?: string; repo?: s
   setLang(ctx);
   const t = mine(load(ctx).store, ctx);
   const n = await newFrom({ ...input, id: t.id }, ctx);
-  return { task: n.id, title: n.title, session: n.session, note: `${n.id} 已经派出去了。在回复里告诉用户是哪个任务，不用等它。` };
+  return { task: n.id, title: n.title, session: n.session, note: `${n.id} is sent out. Say in your reply which task it is; don't wait for it.` };
 }
 
 export async function hand_back(input: { event: string; reason: string }, ctx: Ctx) {
   setLang(ctx);
   const { store } = load(ctx);
   const t = mine(store, ctx);
-  if (!input?.reason?.trim()) throw new Error("写一句为什么不是这个任务的事");
+  if (!input?.reason?.trim()) throw new Error("reason: a sentence on why it isn't this task's");
   const r = await handBack(ctx, t.id, input.event, input.reason.trim(), store.tasks);
   return { ...r, gerdrCard: eventCard(ctx, t.id, "handBack", input.reason.trim()) };
 }
@@ -544,7 +546,7 @@ export async function hand_back(input: { event: string; reason: string }, ctx: C
 function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx) {
   const decide = opens(ctx, "decide", t.repo);
   if (decide && list.some((q) => optionTexts(q.options).length))
-    throw new Error("ask_human 没收：当前策略让你自己定这类决定，要一个一个来：每个问题调一次 ask_human（title + options），按返回的说明带上 pick 和 why。这次什么都没放到用户面前。");
+    throw new Error("ask_human not taken: the policy in effect has you decide these yourself, one at a time: call ask_human once per question (title + options) and add pick and why as its result says. Nothing was put before the user this time.");
   const h = newQuestionAsk(s, t, list.map((q) => {
     const options = optionTexts(q.options);
     return options.length
@@ -555,12 +557,12 @@ function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown;
   const cards = h.questions!.map((q) => questionCard(h, ctx, q));
   return {
     id: cards.map((c) => c.ref).join(","),
-    note: `${cards.length} 个问题放在同一组（${h.id}），都答完你会一次收到答案。${SHOWN}`,
+    note: `${cards.length} questions in one group (${h.id}); once all are answered you get the answers together. ${SHOWN}`,
     gerdrCard: { type: "task-steps", ref: h.id, project: ctx.workspace.project, title: cards.map((c) => c.title).join(" / "), steps: cards },
   };
 }
 
-/** Each question has its own card reference for answering and jumping from 等你. */
+/** Each question has its own card reference for answering and jumping from Needs you (等你). */
 function questionCard(h: Ask, ctx: Ctx, q: Question) {
   return {
     type: "task-step",
@@ -576,31 +578,31 @@ function questionCard(h: Ask, ctx: Ctx, q: Question) {
 
 /**
  * The worker answers whoever asked for its task (assign.ts): said now, or (deliver) its delivery note, kept on the
- * task for the user to send with 回复并交付 — only a person delivers.
+ * task for the user to send with Reply and deliver (回复并交付) — only a person delivers.
  */
 export async function reply_requester(input: { text: string; deliver?: boolean }, ctx: Ctx) {
   setLang(ctx);
   const t = mine(load(ctx).store, ctx);
-  if (!t.assigned || !t.origin?.reply) throw new Error(`${t.id} 不是别人请用户做的任务：结论写在回复里就行`);
+  if (!t.assigned || !t.origin?.reply) throw new Error(`${t.id} isn't a task someone asked of the user: just write the conclusion in your reply`);
   const text = input.text?.trim();
-  if (!text) throw new Error("text 不能为空");
+  if (!text) throw new Error("text can't be empty");
   if (input.deliver && t.assigned.unattended) {
-    // 无人值守: nobody here to look first — it goes to whoever asked, who accepts or returns it
-    if (t.assigned.state !== "agreed") throw new Error(`${t.id} 已经交付过了：要补充就 deliver false 说给对方`);
+    // Unattended (无人值守): nobody here to look first — it goes to whoever asked, who accepts or returns it
+    if (t.assigned.state !== "agreed") throw new Error(`${t.id} was delivered already: to add something, tell them with deliver false`);
     await replyOrigin({ id: t.id, text, deliver: true }, ctx);
-    return `无人值守：已经交付给 ${t.assigned.by ?? "对方"}，等对方验收；打回的话你会收到消息。`;
+    return `Unattended: delivered to ${t.assigned.by ?? "them"}, waiting for them to accept it; if they send it back, you get a message.`;
   }
   if (input.deliver) {
-    if (t.assigned.state !== "agreed") throw new Error(t.assigned.state === "ask" ? "用户还没同意做这件事" : `${t.id} 已经交付过了：要补充就 deliver false 说给对方`);
+    if (t.assigned.state !== "agreed") throw new Error(t.assigned.state === "ask" ? "The user hasn't agreed to do this yet" : `${t.id} was delivered already: to add something, tell them with deliver false`);
     update(ctx, (s) => {
       const x = find(s, t.id);
       x.assigned = { ...x.assigned!, draft: text };
       x.updatedAt = Date.now();
     });
-    return `交付说明写好了，在用户的「回复并交付」框里等他看过再发；他改了或打回，你会收到消息。`;
+    return `The delivery note is written: it waits in the user's Reply and deliver box until they look at it and send it; if they change it or send it back, you get a message.`;
   }
   await replyOrigin({ id: t.id, text, byAgent: t.agent || "agent" }, ctx);
-  return `已发给 ${t.assigned.by ?? "对方"}。`;
+  return `Sent to ${t.assigned.by ?? "them"}.`;
 }
 
 /**
@@ -612,32 +614,32 @@ export async function send_message(
   ctx: Ctx,
 ) {
   setLang(ctx);
-  // The secretary has no task: it writes for the user when they tell it to (2026-12-11: "让秘书代回" picked on its card,
+  // The secretary has no task: it writes for the user when they tell it to (2026-12-11: "let the secretary answer" picked on its card,
   // and send_message refused it as no task's worker, so the user had to answer Shawn themselves)
   if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) return secSend(input, ctx);
   const t = mine(load(ctx).store, ctx);
   const text = input?.text?.trim();
-  if (!text) throw new Error("text 不能为空");
+  if (!text) throw new Error("text can't be empty");
   // No default: a task may hold two people's conversations, and which one a message is for is the worker's call, not
-  // the panel's (the user, 2026-12-02: "不应该由我们程序来判断，而是 AI 可以自己判断"). It used to answer the origin
+  // the panel's (the user, 2026-12-02: "our code shouldn't decide that, the AI can judge for itself"). It used to answer the origin
   const want = input?.to?.trim();
-  if (!want) throw new Error(`to 要写发给谁：任务的对话看 my_task 的 conversations（每段的 to），回某条消息写它的消息编号；找别人写私信 id、成员 id 或链接`);
+  if (!want) throw new Error(`to: whom it goes to. The task's conversations are in my_task's conversations (each with its to); to answer a message, its message id; anyone else, a DM id, a member id or a link`);
   if (input.delivery !== undefined && input.delivery !== "send" && input.delivery !== "review")
-    throw new Error("delivery 必须是 send 或 review");
+    throw new Error("delivery must be send or review");
   const ev = (ctx as any).events;
-  if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
+  if (!ev?.reply) throw new Error("This Gerdr has no events yet: it needs a Gerdr update");
   // A message the task got (its id, given with each message passed to the worker): answered through its own reply
   // address, its thread. Anything else: outsideTarget — workers wrote to colleagues with their own Slack tools before,
   // and the user saw only a shell command, not what was said (2026-12-02, t345)
   const got = knownEvent(ctx, t, want);
-  if (got && !got.reply) throw new Error(`消息 ${want} 没有可以回的地方`);
+  if (got && !got.reply) throw new Error(`Message ${want} has nowhere to answer`);
   const to = got ? { ...got, where: placeOf({ ...got, who: input.name?.trim() || got.who } as any), followed: true, conversation: want } : outsideTarget(ctx, t, want, input.name?.trim(), input.via?.trim());
   const where = to.where;
   // The task's own conversations (where it came from, and those added to it: two people's messages made one task) are
   // the ones whose words the user looks at first. One it follows only because it waits on a colleague there (wait_for)
   // is someone else's: a nudge there is sent like any message to a colleague
   const own = (!!t.origin && to.id === t.origin.id) || threadsOf(t).some((x) => x.source === to.source && !!to.key && x.key === to.key);
-  if (own && t.assigned) throw new Error(`${t.id} 是别人通过另一个面板请用户做的任务：回发起人用 reply_requester`);
+  if (own && t.assigned) throw new Error(`${t.id} is a task someone asked of the user through another panel: answer them with reply_requester`);
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
   // Taken back first: whether this one goes at once or waits, the old draft must not be sent after it
   const replaced = input.replaces?.trim();
@@ -646,11 +648,11 @@ export async function send_message(
   const kept = confirmFor(policy, to as any);
   const policySends = policy?.gates.includes("message");
   // The task's own conversation: a draft unless the policy or the user says send. Anyone else: sent, the card only says
-  // so (the user, 2026-12-02: "不是一个让我点的卡片，只是一个发送了的提示"), unless the worker asks for review
+  // so (the user, 2026-12-02: "not a card for me to click, just a note that it was sent"), unless the worker asks for review
   const send = own ? (policySends ?? input.delivery === "send") : input.delivery !== "review";
   if (!kept && send) {
     ev.reply(msg, text);
-    if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: `${where}：${text}` });
+    if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
     update(ctx, (s) => {
       const x = find(s, t.id);
       note(x, T("superagent.note.sentTo", { w: where, text }));
@@ -658,9 +660,9 @@ export async function send_message(
     });
     return {
       note:
-        `已发给 ${where}。不用在回复里再贴一遍，卡片上有。` +
-        (!own && !to.followed ? `要等对方回话，wait_for 加一项 message，conversation 写 ${to.conversation}。` : ""),
-      // Whom it was for heads the card, the words below it, then 已发送 and the time (the user, 2026-12-02), as a draft card the user sent
+        `Sent to ${where}. No need to paste it again in your reply: the card shows it. ` +
+        (!own && !to.followed ? `To wait for their answer, wait_for with a message item, conversation ${to.conversation}.` : ""),
+      // Whom it was for heads the card, the words below it, then Sent (已发送) and the time (the user, 2026-12-02), as a draft card the user sent
       gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: where }) }),
     };
   }
@@ -669,9 +671,9 @@ export async function send_message(
   const others = pendingFor(find(load(ctx).store, t.id), msg).filter((x) => x.id !== o.id);
   return {
     note:
-      (kept ? `当前策略里「${kept}」仍要用户过目，所以这条没直接发。` : "") +
-      "交给用户过目了：他决定发不发，你不会收到结果。不用等、不用问，接着做你的事；这段话也不用在回复里再写一遍。" +
-      (others.length ? `\n同一段对话里你还有没发的草稿：\n${draftLines(others)}\n被这条取代或已经过时的，现在就 drop_reply 撤掉。` : ""),
+      (kept ? `The policy in effect still has the user look first at "${kept}", so this wasn't sent directly. ` : "") +
+      "Handed to the user to look at: they decide whether it goes, and you won't hear the outcome. Don't wait, don't ask, carry on with your work; no need to write these words again in your reply." +
+      (others.length ? `\nYou have other unsent drafts in the same conversation:\n${draftLines(others)}\nAny replaced by this one or out of date, take back now with drop_reply.` : ""),
     gerdrCard: { type: "task-outgoing", ref: `${t.id}~${o.id}`, project: ctx.workspace.project, task: t.id, where, text },
   };
 }
@@ -685,15 +687,15 @@ export async function send_message(
  */
 function secSend(input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review" }, ctx: Ctx) {
   const text = input?.text?.trim();
-  if (!text) throw new Error("text 不能为空");
+  if (!text) throw new Error("text can't be empty");
   const want = input?.to?.trim();
-  if (!want) throw new Error("to 要写发给谁：回外面来的一条消息写它的编号（c12），找别人写私信 id、成员 id 或链接");
-  if (input.delivery !== undefined && input.delivery !== "send" && input.delivery !== "review") throw new Error("delivery 必须是 send 或 review");
+  if (!want) throw new Error("to: whom it goes to. To answer a message from outside, its id (c12); anyone else, a DM id, a member id or a link");
+  if (input.delivery !== undefined && input.delivery !== "send" && input.delivery !== "review") throw new Error("delivery must be send or review");
   const ev = (ctx as any).events;
-  if (!ev?.reply) throw new Error("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用");
+  if (!ev?.reply) throw new Error("This Gerdr has no events yet: it needs a Gerdr update");
   const items = mainState(ctx).items;
   const it = items.find((x) => x.id === want) ?? items.filter((x) => x.event.id === want).pop();
-  if (it && !it.event.reply) throw new Error(`消息 ${want} 没有可以回的地方`);
+  if (it && !it.event.reply) throw new Error(`Message ${want} has nowhere to answer`);
   const to = it
     ? { ...it.event, where: placeOf({ ...it.event, who: input.name?.trim() || it.event.who } as any) }
     : outsideTarget(ctx, undefined, want, input.name?.trim(), input.via?.trim());
@@ -701,13 +703,13 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   const replaced = input.replaces?.trim().replace(/^.*~/, "");
   if (replaced) secWithdraw(ctx, replaced, T("superagent.reason.replacedByNewer"));
   const open = it && (it.state === "pending" || it.state === "waiting" || it.state === "unavailable");
-  const settle = open ? `${it!.id} 还没定：回完了没别的事就 superagent.decide 把它 ignore（reason 写已代回），要做的照常 accept / attach。` : "";
+  const settle = open ? `${it!.id} isn't settled yet: if answering was all, superagent.decide it as ignore (reason: answered for the user); if there's work in it, accept / attach as usual.` : "";
   const send = it ? input.delivery === "send" : input.delivery !== "review";
   if (send) {
     ev.reply(msg, text);
-    logDone(ctx, { kind: "sent", text: `${to.where}：${text}` });
+    logDone(ctx, { kind: "sent", text: L("{w}：{text}", "{w}: {text}", { w: to.where, text }) });
     return {
-      note: `已发给 ${to.where}。不用在回复里再贴一遍，卡片上有。` + settle,
+      note: `Sent to ${to.where}. No need to paste it again in your reply: the card shows it. ` + settle,
       gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: to.where }) }),
     };
   }
@@ -715,9 +717,9 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   const others = secDrafts(ctx).filter((x) => x.state === "pending" && x.id !== o.id && x.to.source === msg.source && (x.to.key ?? "") === (msg.key ?? ""));
   return {
     note:
-      "交给用户过目了：他在卡片上改、决定发不发，结果会在你下一条消息里告诉你。不用等、不用问；这段话也不用在回复里再写一遍。" +
+      "Handed to the user to look at: they edit it on the card and decide whether it goes; your next message tells you the outcome. Don't wait, don't ask; no need to write these words again in your reply. " +
       settle +
-      (others.length ? `\n同一段对话里你还有没发的草稿：\n${draftLines(others)}\n被这条取代或已经过时的，现在就 drop_reply 撤掉。` : ""),
+      (others.length ? `\nYou have other unsent drafts in the same conversation:\n${draftLines(others)}\nAny replaced by this one or out of date, take back now with drop_reply.` : ""),
     gerdrCard: { type: "task-outgoing", ref: `${SEC}~${o.id}`, project: ctx.workspace.project, where: to.where, text },
   };
 }
@@ -757,7 +759,7 @@ function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, 
     if (web && (!x.url || new URL(x.url).host !== new URL(web).host)) continue;
     kinds.set(x.source, x.reply!.kind);
   }
-  if (via && !kinds.has(via)) throw new Error(`via「${via}」最近没有能回话的消息进来，发不了：能用的有 ${[...kinds.keys()].join("、") || "（没有）"}`);
+  if (via && !kinds.has(via)) throw new Error(`via "${via}"has had no message come in lately that can be answered, so it can't send: available are ${[...kinds.keys()].join(", ") || "(none)"}`);
   // Several sources can answer (a chat and a work-item tracker): only those keying their conversations the way `to`
   // is written. An id like D09…/U0… (capitals and digits) is a chat's; a tracker keys space/123. Told by the shape,
   // so the panel still names no source; via settles what this can't
@@ -767,10 +769,10 @@ function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, 
   if (!sources.length)
     throw new Error(
       web
-        ? `没找到「${c}」：最近 30 天没有从这个网站来、能回话的消息。换成它对应的对话（私信 id、消息链接），或者在回复里写给用户`
-        : "没有能发消息的聊天插件（最近 30 天没有带回复地址的消息进来）：这条发不了，在回复里写给用户",
+        ? `Didn't find "${c}": no message that can be answered came from this site in the last 30 days. Use its conversation instead (a DM id, a message link), or write it to the user in your reply`
+        : "No chat add-on can send messages (no message with a reply address came in in the last 30 days): this can't be sent; write it to the user in your reply",
     );
-  if (sources.length > 1) throw new Error(`有几个聊天插件都能发（${sources.join("、")}），用 via 说走哪个`);
+  if (sources.length > 1) throw new Error(`Several chat add-ons can send (${sources.join(", ")}): say which with via`);
   const source = sources[0];
   // Keyed as the add-on keys that conversation when it can be told from `to` (a DM / channel id, a thread), so the
   // sent message sits with the replies that come back there
@@ -784,15 +786,15 @@ export function drop_reply(input: { id: string; reason: string }, ctx: Ctx) {
   setLang(ctx);
   const id = input?.id?.trim().replace(/^.*~/, "");
   const reason = input?.reason?.trim();
-  if (!id) throw new Error("id 不能为空（草稿的编号，比如 o1）");
-  if (!reason) throw new Error("reason 不能为空");
+  if (!id) throw new Error("id can't be empty (the draft's id, like o1)");
+  if (!reason) throw new Error("reason can't be empty");
   if (isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session)) {
     const o = secWithdraw(ctx, id, reason);
-    return `撤回了要发给 ${o.where} 的草稿 ${id}。`;
+    return `Took back draft ${id} to ${o.where}.`;
   }
   const t = mine(load(ctx).store, ctx);
   const o = withdraw(ctx, t.id, id, reason);
-  return `撤回了要发给 ${o.where} 的草稿 ${id}。`;
+  return `Took back draft ${id} to ${o.where}.`;
 }
 
 /** A message the task got or came from, by its id (each message passed to the worker names it). */
@@ -822,7 +824,7 @@ function conversationsOf(ctx: Ctx, t: Task) {
     return {
       kind: mineConv.some((x) => x.source === c.source && x.key === c.key) ? "task" : "waiting",
       where: e ? placeOf(e as any) : `${c.source} · ${c.key}`,
-      ...(e ? { to: e.id, last: `${e.who ? `${e.who}：` : ""}${(e.text ?? e.title ?? "").replace(/\s+/g, " ").slice(0, 80)}` } : { to: undefined, note: "这里没有能回的消息" }),
+      ...(e ? { to: e.id, last: `${e.who ? `${e.who}: ` : ""}${(e.text ?? e.title ?? "").replace(/\s+/g, " ").slice(0, 80)}` } : { to: undefined, note: "no message here that can be answered" }),
       url: e?.url,
     };
   });

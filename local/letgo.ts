@@ -46,7 +46,8 @@ function untilOf(v: unknown): number | undefined {
   return d.getTime();
 }
 
-const KIND: Record<Done["kind"], string> = { dispatched: "直接派出去", decided: "替你定了", sent: "直接发出去", secretary: "秘书自己定了" };
+/** Each kind of thing done without asking, in the briefing request to the secretary. */
+const KIND: Record<Done["kind"], string> = { dispatched: "handed out directly", decided: "decided for the user", sent: "sent directly", secretary: "the secretary decided itself" };
 
 /**
  * schedules/letgo.json, every few minutes: notes the policies in effect; when they change and something was done without
@@ -60,7 +61,7 @@ export async function tick(input: unknown, ctx: Ctx) {
   const was = s.last?.policy ?? "";
   if (s.last && was === now) return { policy: now };
   const log = s.log ?? [];
-  const before = was.split(",").map((id) => c.letgo.policies.find((p) => p.id === id)?.name).filter(Boolean).map((n) => `「${n}」`).join("、");
+  const before = was.split(",").map((id) => c.letgo.policies.find((p) => p.id === id)?.name).filter(Boolean).map((n) => `"${n}"`).join(", ");
   updateState(ctx, (x) => {
     x.last = { policy: now, since: Date.now() };
     x.log = [];
@@ -68,14 +69,14 @@ export async function tick(input: unknown, ctx: Ctx) {
     if (x.manual && x.manual.until <= Date.now()) delete x.manual;
   });
   if (!log.length) return { policy: now, was };
-  const lines = log.map((d) => `- ${hhmm(d.at)} ${KIND[d.kind]}${d.task ? ` · ${d.task}` : ""}：${d.text}`);
+  const lines = log.map((d) => `- ${hhmm(d.at)} ${KIND[d.kind]}${d.task ? ` · ${d.task}` : ""}: ${d.text}`);
   await toMain(
     ctx,
     [
-      `[策略换了] ${before ? `策略${before}` : "上一段"}从 ${hhmm(s.last?.since)} 到现在结束了，现在是${policyText(c)}。\n` +
-        `那段时间没问用户就做了的：\n${lines.join("\n")}\n\n` +
-        `给用户写一份简报：做完了什么、替他定了什么（他可能想推翻）、以他的名义发了什么、还有哪些在等他（\`gerdr panel run tasks.list\` 里 column 是 you 的）。` +
-        `按简报的写法写（secretary.md），只写要他知道的。`,
+      `[Policy changed] ${before ? `Policy ${before}` : "The last stretch"}, from ${hhmm(s.last?.since)} until now, has ended; now: ${policyText(c, "en")}.\n` +
+        `Done in that time without asking the user:\n${lines.join("\n")}\n\n` +
+        `Write the user a brief: what got done, what was decided for them (they may want to overturn it), what was sent in their name, and what still waits on them (column you in \`gerdr panel run tasks.list\`). ` +
+        `Write it the way briefs are written ("Briefs ([Brief])" in secretary.md), only what they need to know.`,
     ],
     "brief",
     undefined,

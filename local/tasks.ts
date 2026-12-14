@@ -4,6 +4,7 @@ import { tellBadge } from "./_badge";
 import { DIR as PARTS, pathOf, type PartFile } from "./_parts";
 import { DATA, skillFile } from "./_user";
 import { makeGeneral, workflow } from "./_config";
+import { ackFor } from "../ui/src/lib/settings";
 import { forWorker } from "./memory";
 import { activity, blockersDone, going, draftOf, find, findAsk, ignoredLead, load, noteIgnored, noticeAgent, members, newTask, note, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
 import { open, syncAgents, syncSessions, wakeText } from "./_waits";
@@ -16,7 +17,7 @@ import { isMain, mains, rerouteTask, routeTask, sweep, toMain } from "./_main";
 import { isChat } from "./_chats";
 import { compactCommand } from "./_compact";
 import { liveTasks, said } from "./_clues";
-import { L, T, foldOpts, say as sayT, sayAll, setLang, type Text } from "./_i18n";
+import { L, T, foldOpts, lang, say as sayT, sayAll, setLang, type Text } from "./_i18n";
 
 /** The title of a task the person opened themselves (local/blank.ts) until its first message names it. */
 export const BLANK_TITLE = "新任务";
@@ -45,6 +46,8 @@ function workerProtocol(ctx: Ctx, id: string) {
 This is task ${id} on the user's Superagent task panel: opening it there opens this chat. Nothing to report: say it
 in your replies, conclusion first. How to work on it (waiting on others, asking them, sessions you start) is their
 superagent-panel skill: read ${skillFile(ctx, "superagent-panel/references/task.md")} first.
+The user's language is ${lang() === "en" ? "English" : "Chinese"}: everything people read (your summary, ask_human
+titles / steps / options, send_message drafts, card text) is written in it.
 `;
 }
 
@@ -129,7 +132,7 @@ async function listRaw(input: unknown, ctx: Ctx) {
       // Stopped on an approval only a person gives (Gerdr's permission prompt): no turn end comes until they answer
       if (t.follow && sess?.status === "waiting" && sess.waitingSince && t.follow.waitTold !== sess.waitingSince) {
         t.follow.waitTold = sess.waitingSince;
-        progress.push({ id: t.id, title: t.title, state: `停下来等你批准：${sess.waiting ?? ""}`.trim(), text: "", back: t.follow.back });
+        progress.push({ id: t.id, title: t.title, state: `stopped, waiting for the user's approval: ${sess.waiting ?? ""}`.trim(), text: "", back: t.follow.back });
       }
       // What the user typed in its chat (Gerdr's personSaid): the feed shows it, or the lines after it make no sense
       // (t52: "等扶摇审批" with nothing saying the user asked for 扶摇)
@@ -163,7 +166,7 @@ async function listRaw(input: unknown, ctx: Ctx) {
       // (theirs), nor upkeep (/compact said nothing about the work), nor one already passed on as an answer there
       if (t.follow && sess.updatedAt > t.follow.at + 1000 && !cancelled && !upkeep(t, sess) && !relayed)
         // Its conclusion (Gerdr's finalReply: after its last tool call), not the notes it wrote before each one — the
-        // first [t240 的进度] carried a dozen of them. A Gerdr without it: the whole turn
+        // first [t240 progress] carried a dozen of them. A Gerdr without it: the whole turn
         progress.push({ id: t.id, title: t.title, state: followState(t, sess), text: String((sess as any).finalReply || sess.reply || "").trim(), back: t.follow.back });
       if (going(t) && sess.status === "idle" && !settled(t) && !cancelled && !busyBehind(sess) && t.assigned?.state !== "delivered") {
         // Its turn ended and it waits on nothing: what it said last becomes the card's line; the task stays in its
@@ -186,7 +189,7 @@ async function listRaw(input: unknown, ctx: Ctx) {
   });
   for (const n of nudge) {
     await ctx.sessions
-      .send(n.session, `[任务面板] 你把活派出去了，但没有等它（任务 ${n.id}）：${n.out.join("；")}。照 task.md「等别人」用 wait_for 等它（带超时），然后结束这一轮。`, foldOpts(T("superagent.fold.remindWait")) as any)
+      .send(n.session, `[Task panel] You handed work out but aren't waiting on it (task ${n.id}): ${n.out.join("; ")}. Per task.md "Waiting on others", wait for it with wait_for (with a timeout), then end this turn.`, foldOpts(T("superagent.fold.remindWait")) as any)
       .catch(() => {});
   }
   // Workers' system files follow the user's memory (a worker restarted later reads what was learned since)
@@ -215,24 +218,24 @@ async function listRaw(input: unknown, ctx: Ctx) {
   // Task changes aren't sent to the secretary any more (2026-11-11, the user: the board is where they work, the secretary
   // helps; it looks at tasks when a schedule asks it to, secretary.checkStuck)
   for (const a of answered) {
-    const text = `[${a.id} 的回答]（用户问的：${a.asked.length > 80 ? a.asked.slice(0, 80) + "…" : a.asked}）\n\n${a.text || "（它这一轮没说话）"}`;
+    const text = `[${a.id} answer] (the user asked: ${a.asked.length > 80 ? a.asked.slice(0, 80) + "…" : a.asked})\n\n${a.text || "(it said nothing this turn)"}`;
     // Asked from one of the secretary's chats: the answer goes back there, where the user asked
     await (a.back ? ctx.sessions.send(a.back, text, { show: true, now: true } as any) : toMain(ctx, [text], "notice", undefined, false)).catch((err: any) =>
-      ctx.log(`${a.id} 的回答没转给秘书：${err?.message ?? err}`),
+      ctx.log(`${a.id}'s answer wasn't passed to the secretary: ${err?.message ?? err}`),
     );
   }
   // The secretary's questions passing on a worker's ask the user settled in that worker's chat: taken back (_secask.ts)
   try {
     await settleRelayed(ctx, s);
   } catch (err: any) {
-    ctx.log(`秘书替 worker 问的问题没能撤回：${err?.message ?? err}`);
+    ctx.log(`couldn't take back the secretary's question asked for a worker: ${err?.message ?? err}`);
   }
   for (const p of progress) {
-    const text = `[${p.id} 的进度]（你在跟「${p.title}」：${p.state}）` + (p.text ? `\n\n${p.text}` : "");
+    const text = `[${p.id} progress] (you are following "${p.title}": ${p.state})` + (p.text ? `\n\n${p.text}` : "");
     // The chat that asked may be gone since (closed): the main conversation then, rather than nowhere
     const toMainNow = () => toMain(ctx, [text], "notice", undefined, false);
     await (p.back ? ctx.sessions.send(p.back, text, { show: true, now: true } as any).catch(toMainNow) : toMainNow()).catch((err: any) =>
-      ctx.log(`${p.id} 的进度没转给秘书：${err?.message ?? err}`),
+      ctx.log(`${p.id}'s progress wasn't passed to the secretary: ${err?.message ?? err}`),
     );
   }
   const board = teams(s, tasks);
@@ -285,7 +288,7 @@ function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpe
     ...(awaitsDispatch(t) && ack?.ack === "dispatch"
       ? {
           canReply: true,
-          replyDraft: t.replyOnStart ?? ((ack.aiReply && t.replySuggest) || ack.ackText.split("{id}").join(t.id).split("{title}").join(t.title)),
+          replyDraft: t.replyOnStart ?? ((ack.aiReply && t.replySuggest) || ackFor(ack.ackText, lang()).split("{id}").join(t.id).split("{title}").join(t.title)),
           replyByAi: t.replyOnStart === undefined && ack.aiReply && !!t.replySuggest ? true : undefined,
         }
       : {}),
@@ -606,7 +609,7 @@ const WORKER_COMPACT = "superagent-panel/references/worker-compact.md";
 export async function compactWorkers(input: { dry?: boolean } | null, ctx: Ctx) {
   setLang(ctx);
   const { percent, idleMinutes } = workflow(ctx).workerCompact;
-  if (!percent) return "设置里关掉了 worker 自动压缩";
+  if (!percent) return L("设置里关掉了 worker 自动压缩", "Worker auto-compaction is off in Settings");
   const { store } = load(ctx);
   const picked: { id: string; session: string; command: string; line: string }[] = [];
   for (const t of store.tasks) {
@@ -619,9 +622,9 @@ export async function compactWorkers(input: { dry?: boolean } | null, ctx: Ctx) 
     if (used < percent) continue;
     const command = compactCommand(ctx, sess, WORKER_COMPACT);
     if (!command) continue;
-    picked.push({ id: t.id, session: sess.id, command, line: `${t.id}「${t.title}」上下文 ${used}%（${c.tokens}/${c.window}）` });
+    picked.push({ id: t.id, session: sess.id, command, line: L("{id}「{title}」上下文 {used}%（{tokens}/{window}）", "{id} \"{title}\" context {used}% ({tokens}/{window})", { id: t.id, title: t.title, used, tokens: c.tokens, window: c.window }) });
   }
-  if (!picked.length) return `没有要压缩的 worker（上下文 ≥ ${percent}%、闲了 ${idleMinutes} 分钟以上）`;
+  if (!picked.length) return L("没有要压缩的 worker（上下文 ≥ {percent}%、闲了 {idle} 分钟以上）", "No worker to compact (context ≥ {percent}%, idle {idle} min or more)", { percent, idle: idleMinutes });
   if (input?.dry) return picked.map((p) => p.line);
   const results: string[] = [];
   for (const p of picked) {
@@ -633,9 +636,9 @@ export async function compactWorkers(input: { dry?: boolean } | null, ctx: Ctx) 
     });
     try {
       await ctx.sessions.send(p.session, p.command);
-      results.push(`${p.line}：已发起压缩`);
+      results.push(p.line + L("：已发起压缩", ": compaction started"));
     } catch (e: any) {
-      results.push(`${p.line}：发起压缩失败，${e?.message ?? e}`);
+      results.push(p.line + L("：发起压缩失败，", ": couldn't start compaction, ") + (e?.message ?? e));
     }
   }
   return results.join("\n");
@@ -745,11 +748,11 @@ async function startUnblocked(ctx: Ctx) {
     const before = (t.blockedBy ?? [])
       .map((id) => store.tasks.find((x) => x.id === id))
       .filter((x): x is Task => !!x)
-      .map((x) => [`- ${x.id}「${x.title}」${x.status === "dropped" ? "放弃了" : "做完了"}${x.summary ? `：${x.summary}` : ""}`, ...(x.links ?? []).map((l) => `  - ${l.label ?? "链接"}：${l.url}`), x.session ? `  - 它的对话：gerdr session read ${x.session}` : ""].filter(Boolean).join("\n"));
+      .map((x) => [`- ${x.id} "${x.title}" ${x.status === "dropped" ? "dropped" : "done"}${x.summary ? `: ${x.summary}` : ""}`, ...(x.links ?? []).map((l) => `  - ${l.label ?? "link"}: ${l.url}`), x.session ? `  - its conversation: gerdr session read ${x.session}` : ""].filter(Boolean).join("\n"));
     edit({ id: t.id, startWhenFree: undefined }, ctx);
-    const prompt = before.length ? `${t.prompt ?? t.title}\n\n## 你等的任务\n${before.join("\n")}` : undefined;
+    const prompt = before.length ? `${t.prompt ?? t.title}\n\n## The tasks you waited for\n${before.join("\n")}` : undefined;
     await start({ id: t.id, prompt }, ctx).catch((e: any) => {
-      ctx.log(`${t.id} 等的任务做完了，但没派出去：${e?.message ?? e}`);
+      ctx.log(`what ${t.id} waited for is done, but it wasn't sent out: ${e?.message ?? e}`);
       update(ctx, (s) => note(find(s, t.id), T("superagent.note.autoStartFailed", { e: String(e?.message ?? e) })));
     });
   }
@@ -782,7 +785,7 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
       try {
         (ctx as any).artifacts.rename(input.id, input.title);
       } catch (err: any) {
-        ctx.log(`任务文件夹改名失败：${err?.message ?? err}`);
+        ctx.log(`renaming the task folder failed: ${err?.message ?? err}`);
       }
     }
   }
@@ -805,9 +808,9 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
  * (<repo>.worktrees/<id>) until 2026-12-04, and a worker told to open its own nested a second inside it.
  * Agent / model / effort not given: the task's, else the user's worker defaults (设置), else Gerdr's.
  */
-/** The user's 备注 on a card from outside, after its prompt (the message as it came) in what a worker is sent. */
+/** The user's note (备注) on a card from outside, after its prompt (the message as it came) in what a worker is sent. */
 export function remarkOf(t: Task) {
-  return t.remark?.trim() ? `\n\n## 我的备注\n${t.remark.trim()}` : "";
+  return t.remark?.trim() ? `\n\n${L("## 我的备注", "## My note")}\n${t.remark.trim()}` : "";
 }
 
 export async function start(
@@ -830,7 +833,7 @@ export async function start(
   if (!repo) {
     // The user doesn't pick repositories: the panel's agent knows the projects and decides. A second start without a repo
     // (the panel's agent itself forgetting it) is an error instead of another round trip.
-    if (t.routing) throw new Error(`${t.id} 要给 repo（仓库绝对路径）：tasks.start {"id":"${t.id}","repo":"…"}`);
+    if (t.routing) throw new Error(`${t.id} needs a repo (the repository's absolute path): tasks.start {"id":"${t.id}","repo":"…"}`);
     return route(t.id, prompt, ctx);
   }
   await makeGeneral(ctx, repo);
@@ -861,7 +864,7 @@ export async function start(
   } as any);
   // Carried on from a conversation the person had (import): it has said nothing new yet, and they speak next
   if (!input.continueFrom && !input.quiet)
-    await ctx.sessions.send(sess.id, (prompt || "看附件，照里面的做。") + remarkOf(t), {
+    await ctx.sessions.send(sess.id, (prompt || L("看附件，照里面的做。", "See the attachments and do what they say.")) + remarkOf(t), {
       attachments: (t.attachments ?? []).map((a) => a.path),
       show: true,
     } as any);
@@ -880,7 +883,7 @@ export async function start(
     try {
       (ctx as any).events.reply(out.origin, "", { step: "session", panel: ctx.workspace.project, session: sess.id, ...(out.assigned.share !== undefined ? { share: out.assigned.share } : {}) });
     } catch (err: any) {
-      ctx.log(`告诉 ${out.origin.source} 对话 id 失败：${err?.message ?? err}`);
+      ctx.log(`telling ${out.origin.source} the conversation id failed: ${err?.message ?? err}`);
     }
   }
   // What the user wrote in the card's 回复对方 box goes now that it's out (empty: nothing)
@@ -889,7 +892,7 @@ export async function start(
       try {
         (ctx as any).events.reply({ ...out.origin, at: 0 }, out.replyOnStart);
       } catch (err: any) {
-        ctx.log(`回复 ${out.origin.source}/${out.origin.kind} 失败：${err?.message ?? err}`);
+        ctx.log(`replying on ${out.origin.source}/${out.origin.kind} failed: ${err?.message ?? err}`);
       }
     return update(ctx, (s) => {
       const x = find(s, out.id);
@@ -937,13 +940,13 @@ export function reply(input: { id: string; text: string }, ctx: Ctx) {
 /** Tells the person whose message a task came from that it's taken, in the words of 设置 → 回复对方. */
 export function ackOrigin(ctx: Ctx, t: Task) {
   setLang(ctx);
-  const ackText = workflow(ctx).ackText;
-  if (!t.origin?.reply || !ackText) return; // 回复内容 emptied: nothing to send
+  const ackText = ackFor(workflow(ctx).ackText, lang());
+  if (!t.origin?.reply || !ackText) return; // the reply text emptied: nothing to send
   const text = ackText.split("{id}").join(t.id).split("{title}").join(t.title);
   try {
     (ctx as any).events.reply({ ...t.origin, at: 0 }, text);
   } catch (err: any) {
-    ctx.log(`回复 ${t.origin.source}/${t.origin.kind} 失败：${err?.message ?? err}`);
+    ctx.log(`replying on ${t.origin.source}/${t.origin.kind} failed: ${err?.message ?? err}`);
   }
 }
 
@@ -1093,7 +1096,7 @@ export async function reject(input: { id: string; feedback: string }, ctx: Ctx) 
     return t;
   });
   // Folded to what the user said (like an answer, deliver): shown whole, the panel's wrapping read as typed by the user
-  await wake(ctx, t.id, { how: T("superagent.act.sentBack", { text: input.feedback.trim() }), text: `验收没通过：${input.feedback.trim()}\n改完在回复里说改了什么。` });
+  await wake(ctx, t.id, { how: T("superagent.act.sentBack", { text: input.feedback.trim() }), text: `Didn't pass review: ${input.feedback.trim()}\nOnce fixed, say in your reply what you changed.` });
   return t;
 }
 
@@ -1116,12 +1119,12 @@ export async function complete(input: { id: string; value?: string }, ctx: Ctx) 
     return { t, h };
   });
   let back = "";
-  if (h.handBack.kind === "value") back = `\n交回的${h.handBack.label || "值"}：${h.handedBack}`;
-  if (h.handBack.kind === "secret") back = `\n密钥已存为面板密钥「${h.handBack.name}」（只有面板的本地函数能读，你看不到值）。`;
+  if (h.handBack.kind === "value") back = `\nThe ${h.handBack.label || "value"} handed back: ${h.handedBack}`;
+  if (h.handBack.kind === "secret") back = `\nThe secret is stored as the panel secret "${h.handBack.name}" (only the panel's local functions can read it; you can't see the value).`;
   const text =
     h.handBack.kind === "choice"
-      ? `你问的「${h.title}」（${h.id}），用户的决定：${h.handedBack}\n照这个接着做。`
-      : `你请用户做的「${h.title}」（${h.id}）他做完了。${back}\n先按你说的方式核验${h.verify ? `（${h.verify}）` : ""}，没问题再继续；核验不过就用 ask_human 再问一次，说明哪里不对。`;
+      ? `You asked "${h.title}" (${h.id}); the user's decision: ${h.handedBack}\nCarry on with that.`
+      : `The user did "${h.title}" (${h.id}), which you asked of them.${back}\nFirst verify it the way you said${h.verify ? ` (${h.verify})` : ""}, then carry on; if it doesn't check out, ask again with ask_human and say what's wrong.`;
   // Its wait on h ended in the write above (_waits.ts sync); this only tells the worker, the one way every wake goes
   const woke = t.session && t.status !== "dropped";
   if (woke) await wake(ctx, t.id, { how: h.handBack.kind === "choice" ? T("superagent.wait.end.answeredV", { v: h.handedBack ?? "" }) : T("superagent.act.didT", { t: h.title }), text });
@@ -1144,7 +1147,7 @@ export async function redo(input: { id: string }, ctx: Ctx) {
   // Folded (like an answer, deliver): shown whole, the panel's instructions read as a message the user typed
   await wake(ctx, t.id, {
     how: T("superagent.wake.redo", { t: h.title }),
-    text: `你请用户做的「${h.title}」（${h.id}）过期了，用户还没来得及做。重新生成一个（新的链接 / 验证码），再用 ask_human 问一次。`,
+    text: `"${h.title}" (${h.id}), which you asked the user to do, expired before they got to it. Make a fresh one (a new link / code) and ask again with ask_human.`,
   });
   return { asked: t.id };
 }
@@ -1163,7 +1166,7 @@ export async function dropAsk(input: { id: string; reason?: string }, ctx: Ctx) 
     activity(s, t, { kind: "user", by: t.id, of: h.id, text: why ? T("superagent.act.notNeededWhy", { t: h.title, why }) : T("superagent.act.notNeeded", { t: h.title }) });
     return { t, h };
   });
-  if (worker(t)) await wake(ctx, t.id, { how: T("superagent.act.notNeeded", { t: h.title }), text: `你请用户做 / 答的「${h.title}」（${h.id}），用户说不用了${why ? `：${why}` : ""}。别再等它：换个做法接着做，真的少不了就用 ask_human 说明为什么再问一次。` }).catch(() => {});
+  if (worker(t)) await wake(ctx, t.id, { how: T("superagent.act.notNeeded", { t: h.title }), text: `The user says "${h.title}" (${h.id}), which you asked them to do / answer, isn't needed${why ? `: ${why}` : ""}. Stop waiting on it: carry on another way; if it really can't be done without, ask again with ask_human and say why.` }).catch(() => {});
   return { ask: h, task: t.id };
 }
 
@@ -1187,15 +1190,15 @@ export async function refreshAsk(input: { id: string }, ctx: Ctx) {
   if (h.status !== "open") throw new Error(L("「{t}」已经不在等你了", "\"{t}\" no longer waits for you", { t: h.title }));
   if (!w.session) throw new Error(L("{id} 没有 worker 对话", "{id} has no worker conversation", { id: w.id }));
   const qs = (h.questions ?? []).filter((q) => !q.dropped && q.answer == null);
-  const ids = qs.length ? qs.map((q) => `${h.id}#${q.id}「${q.title}」`).join("、") : `${h.id}「${h.title}」`;
+  const ids = qs.length ? qs.map((q) => `${h.id}#${q.id} "${q.title}"`).join(", ") : `${h.id} "${h.title}"`;
   update(ctx, (s) => Object.assign(findAsk(s, h.id).a, { refreshing: Date.now() }));
   await wake(ctx, w.id, {
     how: T("superagent.wake.refresh", { t: h.title }),
     text:
-      `[任务面板] 用户请你把还在问他的 ${ids} 按现在的情况更新：这些是在你们后来的对话之前问的。\n` +
-      `- 还要问但问法变了：ask_human 带 replaces（写上旧的 id）重新问，写清现在的情况和选项；\n` +
-      `- 已经不用问了：cancel_human，说明原因；\n` +
-      `- 还是原样要问：不用改，在回复里说一句「这个问题还是要你定」。\n做完就结束这一轮。`,
+      `[Task panel] The user asks you to bring ${ids}, which you are still asking them, up to date: these were asked before what you talked about since.\n` +
+      `- Still to ask, but the question changed: ask again with ask_human with replaces (the old id), saying how things stand now and the options;\n` +
+      `- No longer needed: cancel_human, with the reason;\n` +
+      `- Still to ask as it is: change nothing, and say in your reply that this one is still for them to decide.\nThen end this turn.`,
     feed: T("superagent.act.refresh", { w: w.repo?.split("/").pop() || w.id, t: h.title }),
   });
   return { sent: w.id };
@@ -1227,7 +1230,7 @@ export async function message(input: { id: string; to?: string[]; text: string; 
     return m;
   });
   const name = (m: Task) => m.repo?.split("/").pop() || m.id;
-  const list = files.length ? `\n附件：\n${files.map((a) => `- ${a.name ?? a.path.split("/").pop()}：${a.path}`).join("\n")}` : "";
+  const list = files.length ? `\nAttachments:\n${files.map((a) => `- ${a.name ?? a.path.split("/").pop()}: ${a.path}`).join("\n")}` : "";
   // The files go with the line (feedFiles): the feed shows them under the words, as the chat does
   const feed = T("superagent.act.told", { w: targets.map(name).join(", "), text });
   for (const [i, m] of targets.entries()) {
@@ -1236,7 +1239,7 @@ export async function message(input: { id: string; to?: string[]; text: string; 
       how: T("superagent.wake.sentMessage"),
       fold: false, // the user's question, as they asked it
       text:
-        `[任务面板] 用户在秘书那里问你：\n\n${text}${list}`,
+        `[Task panel] The user asks you, through the secretary:\n\n${text}${list}`,
       files: files.map((a) => a.path),
       // One line for all of them, written with the first
       feed: i === 0 ? feed : undefined,
@@ -1250,21 +1253,21 @@ export async function message(input: { id: string; to?: string[]; text: string; 
   return { sent: targets.map((m) => m.id) };
 }
 
-/** Where a followed task stands once its worker stopped, in a few words for the secretary's [tN 的进度] line. */
+/** Where a followed task stands once its worker stopped, in a few words for the secretary's [tN progress] line. */
 function followState(t: Task, sess: any) {
-  if (sess?.status === "error") return `出错了${sess.error ? `：${cutLine(String(sess.error), 120)}` : ""}`;
+  if (sess?.status === "error") return `failed${sess.error ? `: ${cutLine(String(sess.error), 120)}` : ""}`;
   const mine = open(t).filter((w) => w.user);
-  if (mine.length) return `停下来等你：${mine.map((w) => cutLine(w.what, 60)).join("；")}`;
-  if (open(t).length) return `在等：${open(t).map((w) => cutLine(w.what, 60)).join("；")}`;
-  if (busyBehind(sess)) return "后台还有活在跑，跑完它会接着做";
-  if (sess?.stopReason && sess.stopReason !== "end_turn") return `这一轮没正常结束（${sess.stopReason}）`;
-  return "这一轮停了，没在等什么";
+  if (mine.length) return `stopped, waiting for the user: ${mine.map((w) => cutLine(w.what, 60)).join("; ")}`;
+  if (open(t).length) return `waiting on: ${open(t).map((w) => cutLine(w.what, 60)).join("; ")}`;
+  if (busyBehind(sess)) return "work still running in the background; it carries on once that's done";
+  if (sess?.stopReason && sess.stopReason !== "end_turn") return `this turn didn't end normally (${sess.stopReason})`;
+  return "this turn stopped, waiting on nothing";
 }
 
 /**
- * The secretary follows a task's progress for the user ("跟一下 t12 的进度"): { id }. From now on each time its worker
+ * The secretary follows a task's progress for the user ("follow t12"): { id }. From now on each time its worker
  * stops (a turn ends, it asks the user, waits on an approval, fails), what it said goes to the secretary's
- * conversation that asked, as [tN 的进度]: right away, the board's sync runs on every session change
+ * conversation that asked, as [tN progress]: right away, the board's sync runs on every session change
  * (triggers/sessions.json). Until tasks.unfollow, or the user moves the task to done / drops it. A requirement's card
  * (its members do the work) follows every member with a worker. Returns where each stands now, for the first answer.
  */
@@ -1274,21 +1277,21 @@ export function follow(input: { id: string }, ctx: Ctx) {
   return update(ctx, (s) => {
     const t = find(s, input.id);
     const targets = (t.session ? [t] : members(s, t).filter((m) => m.session)).filter((m) => m.status !== "done" && m.status !== "dropped");
-    if (!targets.length) throw new Error(t.status === "done" || t.status === "dropped" ? `${t.id} 已经${t.status === "done" ? "完成" : "放弃"}了` : `${t.id} 还没派出去，没有 worker 可跟`);
+    if (!targets.length) throw new Error(t.status === "done" || t.status === "dropped" ? `${t.id} is ${t.status === "done" ? "done" : "dropped"} already` : `${t.id} isn't sent out yet: no worker to follow`);
     return {
       following: targets.map((m) => {
         m.follow = { at: Date.now(), back };
         const sess = ctx.sessions.get(m.session!) as any;
         const now = !sess
-          ? "对话不在了"
+          ? "its conversation is gone"
           : sess.status === "running" || sess.status === "starting"
-            ? "正在做"
+            ? "working"
             : sess.status === "waiting"
-              ? `在等你批准：${sess.waiting ?? ""}`
+              ? `waiting for the user's approval: ${sess.waiting ?? ""}`
               : followState(m, sess);
         return { id: m.id, title: m.title, now, said: m.summary };
       }),
-      note: "从现在起它每次停下，原话会作为 [tN 的进度] 发进这段对话。用户说不用跟了就 tasks.unfollow。",
+      note: "From now on, each time it stops, its own words come into this conversation as [tN progress]. When the user says to stop following, tasks.unfollow.",
     };
   });
 }
@@ -1339,16 +1342,16 @@ export async function drop(input: { id: string; reason?: Text }, ctx: Ctx) {
 async function redraft(t: Task, feedback: string, ctx: Ctx) {
   if (t.routing) throw new Error(L("{id} 秘书正在派，等它派完再说", "The secretary is sending {id} out: wait until it's done", { id: t.id }));
   const block = [
-    `[重排 ${t.id}] ${t.title}`,
-    `这张卡还在待办、没派出去，用户看了不满意，要你按他的意见重排。`,
-    `现在的卡：仓库 ${t.repo ?? "（没选）"}${t.agent ? `，agent ${t.agent}` : ""}${t.model ? `，模型 ${t.model}` : ""}`,
-    t.origin ? `来源：${t.origin.title ?? t.origin.source}${t.origin.url ? ` ${t.origin.url}` : ""}` : "",
-    `现在的说明：\n${t.prompt ?? t.title}`,
-    t.remark?.trim() ? `用户的备注（他自己写的，派出去时附在说明后面）：${t.remark.trim()}` : "",
-    `用户的意见：${feedback}`,
-    `照意见改这张卡：tasks.edit '{"id":"${t.id}","title":"…","prompt":"…","repo":"/绝对路径","agent":"…"}'（只写要改的）；` +
-      `要拆成几件，这张改成第一件，其余用 tasks.add 建成新卡（不加 start，留在待办）；整件事不用做了，tasks.drop 写 reason。` +
-      `**改完留在待办，不要派出去**，用户要再看一遍；除非他的意见里明说了改好就派。`,
+    `[Redraft ${t.id}] ${t.title}`,
+    `This card is still in To do, not sent out; the user looked at it, isn't happy, and wants you to redo it by their feedback.`,
+    `The card now: repository ${t.repo ?? "(none picked)"}${t.agent ? `, agent ${t.agent}` : ""}${t.model ? `, model ${t.model}` : ""}`,
+    t.origin ? `Source: ${t.origin.title ?? t.origin.source}${t.origin.url ? ` ${t.origin.url}` : ""}` : "",
+    `Its prompt now:\n${t.prompt ?? t.title}`,
+    t.remark?.trim() ? `The user's note (their own words, added after the prompt when it's sent out): ${t.remark.trim()}` : "",
+    `The user's feedback: ${feedback}`,
+    `Change this card by the feedback: tasks.edit '{"id":"${t.id}","title":"…","prompt":"…","repo":"/absolute/path","agent":"…"}' (only what changes); ` +
+      `to split it into several, make this card the first and add the rest as new cards with tasks.add (no start: they stay in To do); if none of it needs doing, tasks.drop with a reason. ` +
+      `**Leave it in To do when done, don't send it out**: the user wants to look again, unless their feedback says outright to send it once fixed.`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -1377,7 +1380,7 @@ export async function reroute(input: { id: string; feedback: string }, ctx: Ctx)
   if (!feedback) throw new Error(L("写一下哪里不对，调度照这个重新安排", "Say what's wrong, and it will be rearranged by that"));
   const { store } = load(ctx);
   const root = reqOf(store, find(store, input.id));
-  if (!root) throw new Error(`没有 ${input.id}`);
+  if (!root) throw new Error(L("没有 {id}", "No {id}", { id: input.id }));
   if (root.status === "todo" && !root.session) return redraft(root, feedback, ctx);
   if (root.status === "done" || root.status === "dropped") throw new Error(root.status === "done" ? L("{id} 已经完成了", "{id} is done", { id: root.id }) : L("{id} 已经放弃了", "{id} was dropped", { id: root.id }));
   const lines = members(store, root)
@@ -1386,21 +1389,21 @@ export async function reroute(input: { id: string; feedback: string }, ctx: Ctx)
       const sess = m.session ? ctx.sessions.get(m.session) : undefined;
       const said = lastWords(String((sess as any)?.reply ?? ""));
       return [
-        `- ${m.id}${m === root ? "（负责人）" : ""}：仓库 ${m.repo ?? "（无）"}，${m.status}${m.agent ? `，agent ${m.agent}` : ""}`,
-        m !== root && m.prompt ? `  它这份：${oneLine(m.prompt, 200)}` : "",
-        m.summary ? `  进展：${m.summary}` : "",
-        said ? `  最后说：${said}` : "",
-        m.session ? `  对话：gerdr session read ${m.session}` : "",
+        `- ${m.id}${m === root ? " (lead)" : ""}: repository ${m.repo ?? "(none)"}, ${m.status}${m.agent ? `, agent ${m.agent}` : ""}`,
+        m !== root && m.prompt ? `  its part: ${oneLine(m.prompt, 200)}` : "",
+        m.summary ? `  progress: ${m.summary}` : "",
+        said ? `  said last: ${said}` : "",
+        m.session ? `  conversation: gerdr session read ${m.session}` : "",
       ]
         .filter(Boolean)
         .join("\n");
     });
   const block = [
-    `[重新安排 ${root.id}] ${root.title}`,
-    `原始需求：${root.request ?? root.prompt ?? root.title}`,
-    `现在的安排：\n${lines.join("\n")}`,
-    `用户的反馈：${feedback}`,
-    `照反馈重新安排这张卡，item 写 "${root.id}"（parts / attach / stop，见上面的说明）。`,
+    `[Rearrange ${root.id}] ${root.title}`,
+    `The original request: ${root.request ?? root.prompt ?? root.title}`,
+    `How it's arranged now:\n${lines.join("\n")}`,
+    `The user's feedback: ${feedback}`,
+    `Rearrange this card by the feedback, with item "${root.id}" (parts / attach / stop, see the instructions above).`,
   ].join("\n");
   update(ctx, (s) => {
     const t = find(s, root.id);
@@ -1445,13 +1448,13 @@ function takeOver(ctx: Ctx, id: string, from: string) {
 /** What a handover worker is told about the task it takes over: what it was for, how far it got, where to read more. */
 function handover(t: Task, said: string) {
   return [
-    `## 交接：接手 ${t.id}「${t.title}」（它已停掉）`,
-    `它要做的：${t.request ?? t.prompt ?? t.title}`,
-    t.repo && `它的仓库：${t.repo}（它要是开了 worktree，改动可能还在那个分支上：看它的对话）`,
-    t.summary && `它最后的进展：${t.summary}`,
-    t.links?.length && `它的产物：\n${t.links.map((l) => `- ${l.label}：${l.url}`).join("\n")}`,
-    said && `它最后说：${said}`,
-    t.session && `它做到哪、试过什么，读它的对话：gerdr session read ${t.session}。先接着它的进度做，别从头再来。`,
+    `## Handover: taking over ${t.id} "${t.title}" (it has been stopped)`,
+    `What it was to do: ${t.request ?? t.prompt ?? t.title}`,
+    t.repo && `Its repository: ${t.repo} (if it opened a worktree, the changes may still be on that branch: see its conversation)`,
+    t.summary && `Its last progress: ${t.summary}`,
+    t.links?.length && `What it produced:\n${t.links.map((l) => `- ${l.label}: ${l.url}`).join("\n")}`,
+    said && `It said last: ${said}`,
+    t.session && `How far it got and what it tried: read its conversation, gerdr session read ${t.session}. Carry on from where it got to; don't start over.`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -1495,7 +1498,7 @@ export function search(input: { q: string; limit?: number }, ctx: Ctx) {
 function searchRaw(input: { q: string; limit?: number }, ctx: Ctx) {
   setLang(ctx);
   const words = (input?.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) throw new Error('q 写要找的词，空格分开：{"q":"模型 客服"}');
+  if (!words.length) throw new Error('q: the words to find, separated by spaces: {"q":"model support"}');
   const hit = (...xs: (string | undefined)[]) => {
     const all = xs.filter(Boolean).join("\n").toLowerCase();
     return words.filter((w) => all.includes(w)).length;
@@ -1507,16 +1510,16 @@ function searchRaw(input: { q: string; limit?: number }, ctx: Ctx) {
   for (const t of tasks) {
     const own = hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text)));
     const n = live.has(t.id) ? hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text)), said(ctx, t)) : own;
-    if (n) rows.push({ at: t.updatedAt ?? t.createdAt, n, line: `- ${t.id}「${t.title}」(${t.status})${t.origin?.title ? ` 来自 ${cut(t.origin.title, 40)}` : ""}${t.summary ? `：${cut(t.summary, 120)}` : ""}${n > own ? "（词在它的对话里）" : ""}` });
+    if (n) rows.push({ at: t.updatedAt ?? t.createdAt, n, line: `- ${t.id} "${t.title}" (${t.status})${t.origin?.title ? ` from ${cut(t.origin.title, 40)}` : ""}${t.summary ? `: ${cut(t.summary, 120)}` : ""}${n > own ? " (the words are in its conversation)" : ""}` });
   }
   for (const g of archived({ limit: 1000 }, ctx).groups)
     for (const t of g.tasks as any[]) {
       const n = hit(t.id, t.title, t.summary, t.repo);
-      if (n) rows.push({ at: t.doneAt ?? 0, n, line: `- ${t.id}「${t.title}」(已归档)${t.summary ? `：${cut(t.summary, 120)}` : ""}` });
+      if (n) rows.push({ at: t.doneAt ?? 0, n, line: `- ${t.id} "${t.title}" (archived)${t.summary ? `: ${cut(t.summary, 120)}` : ""}` });
     }
   rows.sort((a, b) => b.n - a.n || b.at - a.at);
   const lim = input?.limit ?? 20;
-  return rows.length ? rows.slice(0, lim).map((r) => r.line).join("\n") + (rows.length > lim ? `\n（还有 ${rows.length - lim} 个，换更具体的词）` : "") : `没有任务带「${words.join("」「")}」`;
+  return rows.length ? rows.slice(0, lim).map((r) => r.line).join("\n") + (rows.length > lim ? `\n(${rows.length - lim} more: use more specific words)` : "") : `No task has "${words.join('" "')}"`;
 }
 
 /** Puts an archived requirement (the one holding task `id`) back on the board, under 已完成. */
@@ -1561,18 +1564,18 @@ type Part = { repo: string; agent?: string; model?: string; effort?: string; tit
 export async function dispatch(input: { id: string; title?: string; parts: Part[]; from?: string }, ctx: Ctx) {
   setLang(ctx);
   const parts = input?.parts ?? [];
-  if (!parts.length) throw new Error(`parts 至少一份：{"id":"${input?.id}","parts":[{"repo":"/绝对路径"}]}`);
+  if (!parts.length) throw new Error(`parts needs at least one: {"id":"${input?.id}","parts":[{"repo":"/absolute/path"}]}`);
   for (const p of parts) {
-    if (!p?.repo?.trim()) throw new Error("parts 里每一份都要有 repo（工作目录的绝对路径；不属于任何仓库的活用设置里的通用工作目录）");
+    if (!p?.repo?.trim()) throw new Error("every part needs a repo (the working directory's absolute path; work that belongs to no repository uses the general working directory in Settings)");
     await makeGeneral(ctx, p.repo);
-    if (!ctx.dirs.stat(p.repo)?.dir) throw new Error(`仓库目录不存在：${p.repo}`);
+    if (!ctx.dirs.stat(p.repo)?.dir) throw new Error(`No such repository folder: ${p.repo}`);
   }
   const split = parts.length > 1;
-  if (split && parts.some((p) => !p.prompt?.trim())) throw new Error("拆成几份时每份都要写 prompt：这一份做什么");
+  if (split && parts.some((p) => !p.prompt?.trim())) throw new Error("when split into several, each part needs a prompt: what this part does");
   // A handover ("关闭 t11，新建一个任务来交接"): this task takes over `from`, told how far it got — in its prompt, or
   // in the first part's when split (that is what its worker is told then). Once: a retry finds `from` already set.
   if (input?.from) {
-    if (input.from === input.id) throw new Error("from 是它要接手的那个任务，不是它自己");
+    if (input.from === input.id) throw new Error("from is the task it takes over, not itself");
     const old = find(load(ctx).store, input.from);
     const t = find(load(ctx).store, input.id);
     const told = handover(old, lastWords(String((old.session && ctx.sessions.get(old.session)?.reply) ?? "")));
@@ -1598,10 +1601,10 @@ export async function dispatch(input: { id: string; title?: string; parts: Part[
         )) as Task,
       );
     } catch (e: any) {
-      errors.push(`${p.title ?? p.repo}：${e?.message ?? e}`);
+      errors.push(`${p.title ?? p.repo}: ${e?.message ?? e}`);
     }
   }
-  if (errors.length) throw new Error(`已派出 ${out.map((x) => x.id).join("、")}；没派出去的：\n${errors.join("\n")}`);
+  if (errors.length) throw new Error(`Sent out ${out.map((x) => x.id).join(", ")}; not sent out:\n${errors.join("\n")}`);
   return out;
 }
 
@@ -1616,7 +1619,7 @@ export async function dispatch(input: { id: string; title?: string; parts: Part[
 export async function newFrom(input: { id: string; prompt: string; title?: string; repo?: string; agent?: string; model?: string; effort?: string }, ctx: Ctx) {
   setLang(ctx);
   const old = find(load(ctx).store, input?.id);
-  if (!input.prompt?.trim()) throw new Error("prompt 写新任务要做什么，写给没看过你对话的人：目标、背景、做到哪、接下来做什么、东西在哪");
+  if (!input.prompt?.trim()) throw new Error("prompt: what the new task is to do, for someone who hasn't seen your conversation: the goal, the background, how far it got, what's next, where things are");
   // "secretary": the new task goes to the secretary, which picks its working directory and agent like any task the
   // user adds without one (the user, 2026-11-27, on work in another repository: "也可以交给秘书呀")
   if ((input.repo ?? "").trim() === "secretary") {
@@ -1624,7 +1627,7 @@ export async function newFrom(input: { id: string; prompt: string; title?: strin
     return await start({ id: t.id }, ctx);
   }
   const repo = (input.repo ?? old.repo ?? "").trim();
-  if (!repo) throw new Error("repo 写新任务的仓库绝对路径");
+  if (!repo) throw new Error("repo: the new task's repository, as an absolute path");
   if (!ctx.dirs.stat(repo)?.dir) throw new Error(L("仓库目录不存在：", "No such repository folder: ") + repo);
   const t = (await add({ title: input.title?.trim() || undefined, prompt: input.prompt.trim(), from: old.id } as any, ctx)) as Task;
   try {
@@ -1805,7 +1808,7 @@ export async function answerQuestion(input: { id: string; q: string; value: stri
   const { t, h } = update(ctx, (s) => {
     const { t, a: h } = findAsk(s, input.id);
     const q = h.questions?.find((x) => x.id === String(input.q));
-    if (!q) throw new Error(`${h.id} 没有第 ${input.q} 个问题`);
+    if (!q) throw new Error(L("{id} 没有第 {q} 个问题", "{id} has no question {q}", { id: h.id, q: input.q }));
     if (h.status === "dropped" || q.dropped) throw new Error(L("这个问题已经不需要了", "This question isn't needed any more"));
     changed = null;
     finished = false;
@@ -1830,7 +1833,7 @@ export async function answerQuestion(input: { id: string; q: string; value: stri
     // Folded like the first answer (deliver): shown whole, the panel's wrapping read as a message the user typed
     await wake(ctx, t.id, {
       how: T("superagent.wake.changedAnswer", { old: c.old, v: value }),
-      text: `用户改了「${c.q.title}」（${h.id}）的答案：原来是「${c.old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来。`,
+      text: `The user changed the answer to "${c.q.title}" (${h.id}): it was "${c.old}", now it is "${value}".\nGo by the new one; whatever you already did by the old answer, change it.`,
     }).catch(() => {});
   }
   return { ask: h, task: t.id, done: h.status === "done" };
@@ -1857,12 +1860,12 @@ async function deliver(ctx: Ctx, t: Task, h: Ask, noticeOnly = false) {
   if (!worker(t)) return;
   const skipped = (h.questions ?? []).filter((q) => q.skipped);
   const text =
-    `你问的问题（${h.id}），用户${asked(h).length ? "答了" : "都没答"}：\n${asked(h).map((q, i) => `${i + 1}. ${q.title}\n   → ${q.answer}`).join("\n")}` +
-    (skipped.length ? `\n用户说不用答了（已经过时，别再按它们做）：${skipped.map((q) => `「${q.title}」`).join("、")}` : "") +
-    `\n照这些接着做。`;
-  // Folded to one line that carries the answers: shown whole, the panel's wrapping (你问的问题…照这些接着做) read as a
-  // message the user typed themselves (2026-11-25); the folded row's own look says it came from the panel, so the line
-  // is just 「你答了：…」 (a 「[任务面板]」 in front made the user's answer read as the panel's)
+    `The questions you asked (${h.id}); the user ${asked(h).length ? "answered" : "answered none"}:\n${asked(h).map((q, i) => `${i + 1}. ${q.title}\n   → ${q.answer}`).join("\n")}` +
+    (skipped.length ? `\nThe user says these needn't be answered (out of date, don't act on them any more): ${skipped.map((q) => `"${q.title}"`).join(", ")}` : "") +
+    `\nCarry on with these.`;
+  // Folded to one line that carries the answers: shown whole, the panel's wrapping (the questions you asked … carry on)
+  // read as a message the user typed themselves (2026-11-25); the folded row's own look says it came from the panel, so
+  // the line is just "You answered: …" (a "[Task panel]" in front made the user's answer read as the panel's)
   const how = asked(h).length ? T("superagent.wait.end.answeredV", { v: asked(h).map((q) => q.answer).join(" · ") }) : T("superagent.wake.noneNeeded", { t: h.title });
   if (noticeOnly) {
     if (!noticeAgent(ctx, t.session, `ignored:${h.id}`, text, sayT(how))) {
@@ -1887,7 +1890,7 @@ async function setAsideQuestion(input: { id: string; q: string }, ctx: Ctx, noti
   const { t, h, hasUnsentAnswers } = update(ctx, (s) => {
     const { t, a: h } = findAsk(s, input.id);
     const q = h.questions?.find((x) => x.id === String(input.q));
-    if (!q) throw new Error(`${h.id} 没有第 ${input.q} 个问题`);
+    if (!q) throw new Error(L("{id} 没有第 {q} 个问题", "{id} has no question {q}", { id: h.id, q: input.q }));
     if (h.status !== "open" || q.dropped) throw new Error(L("这个问题已经不在等你了", "This question no longer waits for you"));
     if (q.answer != null) throw new Error(L("这个问题你已经答了：", "You answered this question already: ") + q.answer);
     finished = false;
@@ -1959,8 +1962,8 @@ export async function sendAnswered(input: { id: string }, ctx: Ctx) {
     await wake(ctx, t.id, {
       how: T("superagent.act.sentSoFar", { list: fresh.map((q) => q.answer).join(" · ") }),
       text:
-        `用户先把答了的发给你（${h.id}）：\n${fresh.map((q) => `- ${q.title}\n  → ${q.answer}`).join("\n")}\n` +
-        `还没答、之后再答的：${rest.map((q) => `${h.id}#${q.id}「${q.title}」`).join("、")}（答了会再发给你）。能照已答的先做的就先做；还没答的里已经不用问的，cancel_human 它。`,
+        `The user sends you what they answered so far (${h.id}):\n${fresh.map((q) => `- ${q.title}\n  → ${q.answer}`).join("\n")}\n` +
+        `Not answered yet, to be answered later: ${rest.map((q) => `${h.id}#${q.id} "${q.title}"`).join(", ")} (sent to you once answered). Do first what you can by the answers given; any unanswered one no longer needed, cancel_human it.`,
     }).catch(() => {});
   return { sent: fresh.length };
 }
@@ -1972,8 +1975,8 @@ function asked(h: Ask) {
 
 function summary(h: Ask) {
   return asked(h)
-    .map((q) => `${q.title}：${q.answer ?? "（没答）"}`)
-    .join("；");
+    .map((q) => L("{t}：{a}", "{t}: {a}", { t: q.title, a: q.answer ?? L("（没答）", "(not answered)") }))
+    .join(L("；", "; "));
 }
 
 /**
@@ -1998,13 +2001,13 @@ export async function reanswer(input: { id: string; value: string }, ctx: Ctx) {
     return { t, h };
   });
   if (old === value) return { ask: h, changed: false };
-  const what = h.handBack.kind === "choice" ? "决定" : h.handBack.label || "交回的值";
+  const what = h.handBack.kind === "choice" ? "decision" : h.handBack.label || "value handed back";
   const told = t.session && t.status !== "dropped";
   // Folded like the first answer (complete): shown whole, the panel's wrapping read as a message the user typed
   if (told)
     await wake(ctx, t.id, {
       how: T("superagent.wake.changedV", { w: h.handBack.kind === "choice" ? T("superagent.word.decision") : h.handBack.label || T("superagent.word.value"), old, v: value }),
-      text: `用户改了「${h.title}」（${h.id}）的${what}：原来是「${old}」，现在是「${value}」。\n按新的来；已经照旧答案做了的，改过来（改不了的用 ask_human 说明）。`,
+      text: `The user changed the ${what} for "${h.title}" (${h.id}): it was "${old}", now it is "${value}".\nGo by the new one; whatever you already did by the old answer, change it (what can't be changed, say so with ask_human).`,
     }).catch(() => {});
   return { ask: h, changed: true, told: told ? [t.id] : [] };
 }

@@ -9,7 +9,10 @@
 //   gets, say() where it goes into an agent's message. Data written before 2026-12-10 holds plain sentences: they pass
 //   through as they are.
 //
-// Prompts to agents stay Chinese (they read either; the panel's skills are Chinese).
+// Text only agents read (the secretary's brief, the messages that wake a worker or the secretary, instructions in tool
+// results, errors only agents trigger) is plain English, never a pair: models read English fine, and one language keeps
+// it in step with the panel's skills, which are English. What agents write for people is in the user's language: the
+// secretary's brief says which (lang()).
 //
 // The language is set once per function call by the entry point through setLang(ctx); helpers that have no ctx still
 // read it.

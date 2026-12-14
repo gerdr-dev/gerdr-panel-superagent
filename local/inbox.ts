@@ -175,7 +175,7 @@ export function setSource(input: { on: string; enabled: boolean; key?: string; t
 export async function onEvent(input: { event: GerdrEvent; trigger?: string; allow?: string[]; deny?: string[]; off?: boolean }, ctx: Ctx) {
   setLang(ctx);
   const e = input?.event;
-  if (!e?.id) throw new Error("没有事件（这个函数由 triggers/*.json 调用）");
+  if (!e?.id) throw new Error("No event (this function is called by triggers/*.json)");
   // One of the panel's own triggers this person switched off (setBuiltin)
   if (input.off) return { off: true };
   const { store } = load(ctx);

@@ -11,8 +11,12 @@ import { secAsks } from "./_secask";
 import { intakeLabel, otherIntakes } from "./_intakes";
 import { L, T, say as sayT, sayAll, setLang, type KeyText, type Text } from "./_i18n";
 
-/** Where a follow-up starts in a to-do's description: a paragraph opening "补充…" or "<who> 接着说：" (_main.ts followUp). The todo page cuts its bubbles at the same place. */
-const FOLLOW_UP = /\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:])/;
+/**
+ * Where a follow-up starts in a to-do's description: a paragraph opening "Addendum…" / "补充…" (the secretary's own) or
+ * "<who> went on:" / "<who> 接着说：" (_main.ts followUp; the Chinese forms in descriptions written in Chinese and before
+ * 2026-12-14). The todo page cuts its bubbles at the same place.
+ */
+const FOLLOW_UP = /\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:]|Addendum[ (:]|[^\n]{0,60}?went on:)/;
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
@@ -31,17 +35,17 @@ type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignor
 export async function decide(input: { decisions: Decision[] }, ctx: Ctx) {
   setLang(ctx);
   const ds = input?.decisions;
-  if (!Array.isArray(ds) || !ds.length) throw new Error(`decisions 至少一条：{"decisions":[{"item":"t12","parts":[{"repo":"/绝对路径"}]}]}`);
+  if (!Array.isArray(ds) || !ds.length) throw new Error(`decisions needs at least one: {"decisions":[{"item":"t12","parts":[{"repo":"/absolute/path"}]}]}`);
   const done: unknown[] = [];
   const errors: string[] = [];
   for (const d of ds) {
     try {
       done.push(await one(d, ctx));
     } catch (e: any) {
-      errors.push(`${d?.item ?? "?"}：${e?.message ?? e}`);
+      errors.push(`${d?.item ?? "?"}: ${e?.message ?? e}`);
     }
   }
-  if (errors.length) throw new Error(`${done.length ? `其余 ${done.length} 条已处理。` : ""}没处理成的（改了只重发这几条）：\n${errors.join("\n")}`);
+  if (errors.length) throw new Error(`${done.length ? `The other ${done.length} were handled. ` : ""}These failed (fix them and resend only these):\n${errors.join("\n")}`);
   return done;
 }
 
@@ -49,8 +53,8 @@ async function one(d: Decision, ctx: Ctx) {
   if (/^t\d+$/.test(d?.item ?? "")) return boardTask(d, ctx);
   const it = findItem(state(ctx), d?.item ?? "");
   // Closed by the user from 去向 while it was being judged: nothing left to do, not an error for the secretary
-  if (it.dismissed && it.state === "ignored") return { item: it.id, note: "用户已经手动关掉了这条，不用再处理" };
-  if (it.state !== "pending" && it.state !== "unavailable" && it.state !== "waiting") throw new Error(`已经处理过了（${it.state}）`);
+  if (it.dismissed && it.state === "ignored") return { item: it.id, note: "The user closed this one by hand: nothing more to do" };
+  if (it.state !== "pending" && it.state !== "unavailable" && it.state !== "waiting") throw new Error(`Already handled (${it.state})`);
   const e = it.event;
   const settle = (patch: Partial<Item>) =>
     updateState(ctx, (s) => Object.assign(findItem(s, it.id), { decidedAt: Date.now(), ...patch }));
@@ -60,39 +64,39 @@ async function one(d: Decision, ctx: Ctx) {
   }
   switch (d.decision) {
     case "accept": {
-      if (e.me) throw new Error("这是用户本人说的话，不开新任务：对跟着这段对话的待办卡片用 stop / attach，和它无关就 ignore");
-      if (!d.parts?.length) throw new Error("accept 要给 parts");
+      if (e.me) throw new Error("These are the user's own words: no new task. Use stop / attach on the To do cards following this conversation, or ignore if it has nothing to do with them");
+      if (!d.parts?.length) throw new Error("accept needs parts");
       return accept(ctx, it, d.title, d.parts, d.dispatch === true, d.draftReply);
     }
     case "attach": {
       const t = receiver(live(ctx, d.task));
       // Why this task: the user asks "why did that message go there?" and the secretary, asked later, has no memory of
       // it (c700 → t202, 2026-11-25: attached without a word, nobody could say why). 去向 shows it.
-      if (!d.reason?.trim()) throw new Error("attach 要写 reason：为什么是这个任务（消息里哪句话、和任务的哪件事对上）");
+      if (!d.reason?.trim()) throw new Error("attach needs a reason: why this task (which words in the message match which part of the task)");
       // A card still in 待办 is what the user reads before sending it out, and what its worker is sent: the message's
-      // material (a trace, the expected value, who said what) is folded into it, not left as a raw "接着说" tail nor
-      // promised for later. 2026-11-26, c898: a trace for t341 was judged ignore with "派的时候我一起带上" — the
+      // material (a trace, the expected value, who said what) is folded into it, not left as a raw "went on" tail nor
+      // promised for later. 2026-11-26, c898: a trace for t341 was judged ignore with "I'll bring it along when it's handed out" — the
       // secretary remembers nothing between turns, so it would never have been.
       const todo = t.status === "todo" && !t.session;
       if (todo && !d.told && !d.edited && !d.prompt?.trim())
         throw new Error(
-          `${t.id} 还在待办，没派出去：并进时带上 "prompt"，把这条消息带来的材料整理进它的说明（整段新的说明，原来的要求和已有材料都留着，新材料放到对应的地方），用户派之前看的就是它；` +
-            `已经用 tasks.edit 把材料写进说明了，就写 "edited": true，不要再给 prompt`,
+          `${t.id} is still in To do, not handed out: attach it with "prompt", working the material this message brings into its description (a whole new description: keep the original request and existing material, put the new material where it belongs); it is what the user reads before handing it out. ` +
+            `If you already wrote the material into the description with tasks.edit, give "edited": true and no prompt`,
         );
       // prompt replaces the whole description. A pointer in its place ("见 tasks.edit 已更新") wiped out what the
       // secretary had just written with tasks.edit, round after round (t574 / t585, 2026-12-10: the card read only that
       // line). One far shorter than what's there drops the original request: refused before anything else happens.
       // Measured against the request as first written down, not the whole description: follow-ups appended to it
-      // ("补充…", "<who> 接着说：…") are what a rewrite should fold together, and a dozen repeats of one alert summed up
-      // in a line made the rewrite "too short" and refused, so the secretary appended yet another 补充 (the person,
+      // ("Addendum…", "<who> went on: …") are what a rewrite should fold together, and a dozen repeats of one alert summed up
+      // in a line made the rewrite "too short" and refused, so the secretary appended yet another addendum (the person,
       // 2026-12-14: the card grew longer with every firing)
       const cur = String(t.request ?? t.prompt ?? "").trim();
       const first = cur.split(FOLLOW_UP)[0].trim();
       const next = d.prompt?.trim() ?? "";
       if (todo && next && first.length > 80 && next.length < first.length / 2)
         throw new Error(
-          `"prompt" 会整段替换 ${t.id} 现在的说明，你给的只有 ${next.length} 字，比最早那段要求（${first.length} 字）短了一半多，原来的要求会丢：` +
-            `要么给整段新的说明（最早的要求留着，后来的补充可以合并、总结），要么已经用 tasks.edit 改好了就写 "edited": true、不给 prompt`,
+          `"prompt" replaces ${t.id}'s whole current description, and yours is only ${next.length} characters, less than half of the original request (${first.length} characters): the original request would be lost. ` +
+            `Either give a whole new description (keep the original request; later addenda can be merged and summed up), or, if you already changed it with tasks.edit, give "edited": true and no prompt`,
         );
       const linked =
         !!e.key &&
@@ -119,14 +123,14 @@ async function one(d: Decision, ctx: Ctx) {
     }
     case "stop": {
       const t = live(ctx, d.task);
-      if (!d.reason) throw new Error("stop 要写 reason");
+      if (!d.reason) throw new Error("stop needs a reason");
       // Only a card still in 待办: once handed out, its worker knows where it stands and the user decides whether it
       // stops (workers can't, nor should the secretary on a guess). 2026-12-02, c1686: 千一's "好的" to t492's own answer
       // was read as "done, stop it" and the running task was dropped.
       if (t.status !== "todo" || t.session)
         throw new Error(
-          `${t.id} 已经派出去了（${t.status}），不能从消息停掉：用 attach 把这条交给它，worker 看完会自己说清楚，停不停由用户定。` +
-            `对方确实说了不用做了，就在 attach 的 reason 里写明`,
+          `${t.id} is already handed out (${t.status}) and can't be stopped from a message: give it this message with attach; the worker will make clear where it stands, and the user decides whether it stops. ` +
+            `If the other side really said it's no longer needed, say so in attach's reason`,
         );
       await drop({ id: t.id, reason: e.me ? T("superagent.reason.answeredThere", { why: d.reason ?? "" }) : T("superagent.reason.saidStop", { who: e.who ?? e.source, why: d.reason ?? "" }) }, ctx);
       settle({ state: "stopped", tasks: [t.id], reason: d.reason });
@@ -138,22 +142,22 @@ async function one(d: Decision, ctx: Ctx) {
     case "wait": {
       // Asked the user first (2026-11-24, c623: "要不要建个任务估排期？"): its own state, not 没判断成, until a later
       // decide settles it
-      if (!d.reason?.trim()) throw new Error("wait 要写 reason：问了用户什么");
+      if (!d.reason?.trim()) throw new Error("wait needs a reason: what you asked the user");
       // The question must be a card (ask_human), not words in the reply: 2026-11-25, c764 / c765 were put on wait,
       // the question was only a sentence in the secretary's reply ("c764、c765 还在等你回"), nothing lit 等你, and the
       // user, who doesn't read the secretary's chat, never saw it. The card is made by ask_human (its gerdrCard is
       // drawn where the tool was called), so decide can't make it: it only checks one is open and links it.
       const askId = String(d.ask ?? "").split("#")[0].trim();
-      const how = `先用 ask_human 问用户（卡片才会出现在对话里、「秘书」那一行才亮「等你」；只写在回复里他看不到），再带上它返回的 id：{"item":"${it.id}","decision":"wait","ask":"s8","reason":"…"}`;
-      if (!askId) throw new Error(`wait 要给 ask：${how}`);
+      const how = `First ask the user with ask_human (only then does a card appear in the conversation and the "Secretary" row light "Waiting for you"; written only in your reply they won't see it), then give the id it returned: {"item":"${it.id}","decision":"wait","ask":"s8","reason":"…"}`;
+      if (!askId) throw new Error(`wait needs ask: ${how}`);
       const a = (state(ctx).asks ?? []).find((x) => x.id === askId);
-      if (!a) throw new Error(`没有 ${askId} 这个问题：${how}`);
-      if (a.status !== "open") throw new Error(`${askId}「${a.title}」已经${a.status === "done" ? `答了（${a.answer ?? "做完了"}），照回答给 ${it.id} decide` : "不在等用户了"}；还要问就重新 ask_human`);
+      if (!a) throw new Error(`There is no question ${askId}: ${how}`);
+      if (a.status !== "open") throw new Error(`${askId} "${a.title}" ${a.status === "done" ? `was answered already (${a.answer ?? "done"}): decide ${it.id} by the answer` : "no longer waits on the user"}; to ask again, ask_human anew`);
       settle({ state: "waiting", reason: d.reason.trim(), ask: askId });
-      return { item: it.id, waiting: true, ask: askId, note: `用户答了 ${askId} 以后再 decide 这一条` };
+      return { item: it.id, waiting: true, ask: askId, note: `Decide this one once the user has answered ${askId}` };
     }
     case "ignore": {
-      if (!d.reason) throw new Error("ignore 要写 reason");
+      if (!d.reason) throw new Error("ignore needs a reason");
       settle({ state: "ignored", reason: d.reason });
       // The user's own words are never answered back to themselves
       if (d.reply?.trim() && !e.me) answer(ctx, it, d.reply.trim());
@@ -162,7 +166,7 @@ async function one(d: Decision, ctx: Ctx) {
     case "handoff":
       return handoff(ctx, it, d, settle);
     default:
-      throw new Error(`decision 是 accept / attach / stop / ignore / wait / handoff 之一，不是「${d.decision ?? ""}」`);
+      throw new Error(`decision is one of accept / attach / stop / ignore / wait / handoff, not "${d.decision ?? ""}"`);
   }
 }
 
@@ -177,11 +181,11 @@ async function one(d: Decision, ctx: Ctx) {
 async function boardTask(d: Decision, ctx: Ctx) {
   const self = find(load(ctx).store, d.item);
   if (self.reroute?.was !== undefined)
-    throw new Error(`${self.id} 还没派出去，是让你改卡，不用 decide：tasks.edit {"id":"${self.id}",…} 改好留在待办（拆就 tasks.add，不做就 tasks.drop）`);
+    throw new Error(`${self.id} isn't handed out yet: you are asked to change the card, no decide needed: tasks.edit {"id":"${self.id}",…} and leave it in To do (to split it, tasks.add; not needed, tasks.drop)`);
   if (self.reroute) return rearrange(d, self, ctx);
   throw new Error(
-    `任务面板上的任务不用 decide，用任务面板的命令：派出去 tasks.dispatch {"id":"${self.id}","parts":[…]}；停掉别的任务 tasks.drop {"id":"tN","reason":"…"}；` +
-      `转告 tasks.say {"id":"tN","text":"…"}；它只是条指令、照做完了 tasks.edit {"id":"${self.id}","status":"done","summary":"…"}`,
+    `Tasks on the task panel need no decide; use the task panel's commands: hand out with tasks.dispatch {"id":"${self.id}","parts":[…]}; stop another task with tasks.drop {"id":"tN","reason":"…"}; ` +
+      `pass something on with tasks.say {"id":"tN","text":"…"}; it is only an instruction and it's done: tasks.edit {"id":"${self.id}","status":"done","summary":"…"}`,
   );
 }
 
@@ -204,18 +208,18 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
   const card = members(load(ctx).store, self).filter((m) => m.status !== "dropped" && (m === self || m.status !== "done"));
   const onCard = (id: string) => {
     const m = card.find((x) => x.id === id);
-    if (!m) throw new Error(`${id} 不在 ${self.id} 这张卡上（${card.map((x) => x.id).join("、")}）`);
+    if (!m) throw new Error(`${id} isn't on ${self.id}'s card (${card.map((x) => x.id).join(", ")})`);
     return m;
   };
   switch (d.decision ?? "accept") {
     case "attach": {
       const t = d.task ? onCard(d.task) : self;
-      await say({ id: t.id, text: `用户对这件事的安排有意见，调度转给你，照着调整：${fb}${d.reason ? `\n调度补充：${d.reason}` : ""}` }, ctx);
+      await say({ id: t.id, text: `The user objects to how this was arranged; the dispatcher passes it to you to adjust by: ${fb}${d.reason ? `\nThe dispatcher adds: ${d.reason}` : ""}` }, ctx);
       settle(T("superagent.act.feedbackPassed", { m: memberName(t) }));
       return { item: self.id, tasks: [t.id] };
     }
     case "stop": {
-      if (!d.reason) throw new Error("stop 要写 reason");
+      if (!d.reason) throw new Error("stop needs a reason");
       update(ctx, (s) => (find(s, self.id).reroute = undefined));
       await drop({ id: self.id, reason: T("superagent.reason.stoppedByFeedback", { why: d.reason ?? "" }) }, ctx);
       return { item: self.id, stopped: self.id };
@@ -223,28 +227,28 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
     case "accept":
       break;
     default:
-      throw new Error(`重新安排的 decision 是 accept（给 parts）/ attach / stop 之一，不是「${d.decision}」`);
+      throw new Error(`A rearranging decision is one of accept (with parts) / attach / stop, not "${d.decision}"`);
   }
   const parts = d.parts ?? [];
-  if (!parts.length) throw new Error(`重新派要给 parts（新的完整安排）；只让现在的 worker 自己改就写 "decision": "attach"`);
+  if (!parts.length) throw new Error(`Handing it out again needs parts (the new complete arrangement); to have the current worker fix it itself, give "decision": "attach"`);
   const kept = new Map<string, Part>();
   for (const p of parts) {
     if (p.task) {
       onCard(p.task);
-      if (kept.has(p.task)) throw new Error(`${p.task} 在 parts 里出现了两次`);
+      if (kept.has(p.task)) throw new Error(`${p.task} appears twice in parts`);
       kept.set(p.task, p);
-    } else if (!p.repo?.trim() || !ctx.dirs.stat(p.repo)?.dir) throw new Error(`仓库目录不存在：${p.repo ?? "（没写 repo）"}`);
+    } else if (!p.repo?.trim() || !ctx.dirs.stat(p.repo)?.dir) throw new Error(`The repository folder doesn't exist: ${p.repo ?? "(no repo given)"}`);
   }
   const fresh = parts.filter((p) => !p.task);
-  if (!kept.has(self.id) && !fresh.length) throw new Error(`负责人 ${self.id} 不留，就要有一份新的（不写 task）接它的位置`);
-  if (fresh.length + kept.size > 1 && fresh.some((p) => !p.prompt?.trim())) throw new Error("几份一起做时，新的每份都要写 prompt：这一份做什么、和别的怎么配合");
+  if (!kept.has(self.id) && !fresh.length) throw new Error(`Not keeping the lead ${self.id} needs a new part (without task) to take its place`);
+  if (fresh.length + kept.size > 1 && fresh.some((p) => !p.prompt?.trim())) throw new Error("With several parts, each new one needs a prompt: what this part does and how it works with the others");
   const gone = card.filter((m) => !kept.has(m.id));
   const req = self.request ?? self.prompt ?? self.title;
   if (!self.request && self.prompt) edit({ id: self.id, request: self.prompt }, ctx);
   // What the stopped ones got to, read before their conversations close
   const before = gone.map((m) => {
     const said = lastWords(String((m.session && ctx.sessions.get(m.session)?.reply) ?? ""));
-    return [`- ${m.id} 在 ${m.repo ?? "（无仓库）"}`, said && `，最后说：${said}`, m.session && `（对话：gerdr session read ${m.session}）`].filter(Boolean).join("");
+    return [L("- {id} 在 {r}", "- {id} in {r}", { id: m.id, r: m.repo ?? L("（无仓库）", "(no repository)") }), said && L("，最后说：{s}", ", last said: {s}", { s: said }), m.session && L("（对话：gerdr session read {s}）", " (conversation: gerdr session read {s})", { s: m.session })].filter(Boolean).join("");
   });
   for (const m of gone) if (m.session) await ctx.sessions.close(m.session).catch(() => {});
   update(ctx, (s) => {
@@ -256,7 +260,9 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
       Object.assign(x, { status: "dropped", doneAt: Date.now(), updatedAt: Date.now() });
     }
   });
-  const told = `\n\n## 用户对上一次安排的意见\n${fb}` + (before.length ? `\n\n停掉的之前的 worker（有用的结论可以去它的对话里找，但按上面的意见做，别沿用它错的前提）：\n${before.join("\n")}` : "");
+  const told =
+    `\n\n${L("## 用户对上一次安排的意见", "## The user's view on the last arrangement")}\n${fb}` +
+    (before.length ? `\n\n${L("停掉的之前的 worker（有用的结论可以去它的对话里找，但按上面的意见做，别沿用它错的前提）：", "The earlier workers, now stopped (useful conclusions may be in their conversations, but work by the view above and don't carry on their wrong premises):")}\n${before.join("\n")}` : "");
   const changes: KeyText[] = [];
   const errors: string[] = [];
   let rest = fresh;
@@ -275,18 +281,18 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
       )) as Task;
       changes.push(T("superagent.change.added", { m: memberName(t) }));
     } catch (e: any) {
-      errors.push(`${p.title ?? p.repo}：${e?.message ?? e}`);
+      errors.push(`${p.title ?? p.repo}: ${e?.message ?? e}`);
     }
   }
   for (const m of gone) if (m.id !== self.id) changes.push(T("superagent.change.stopped", { m: memberName(m) }));
   for (const [id, p] of kept) {
     const m = find(load(ctx).store, id);
-    const yours = p.prompt?.trim() ? `\n你这份现在是：${p.prompt.trim()}` : "";
-    await say({ id, text: `调度按用户的意见重新安排了这件事。用户说：${fb}${yours}` }, ctx).catch((e: any) => errors.push(`${id}：${e?.message ?? e}`));
+    const yours = p.prompt?.trim() ? `\nYour part is now: ${p.prompt.trim()}` : "";
+    await say({ id, text: `The dispatcher rearranged this by the user's view. The user said: ${fb}${yours}` }, ctx).catch((e: any) => errors.push(`${id}: ${e?.message ?? e}`));
     if (p.prompt?.trim()) changes.push(T("superagent.change.nowDoes", { m: memberName(m), p: p.prompt.trim().slice(0, 40) }));
   }
   settle(T("superagent.act.rearranged", { list: changes.length ? changes.reduce((a, b) => T("superagent.list.pair", { a, b })) : T("superagent.word.unchanged") }));
-  if (errors.length) throw new Error(`已重新安排 ${self.id}；没成的：\n${errors.join("\n")}`);
+  if (errors.length) throw new Error(`Rearranged ${self.id}; these failed:\n${errors.join("\n")}`);
   // The card and the cards split off it that are still going
   const now = load(ctx).store.tasks.filter((m) => (m.id === self.id || m.from === self.id) && m.status !== "dropped" && m.status !== "done");
   return { item: self.id, tasks: now.map((m) => m.id) };
@@ -301,8 +307,9 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
   const { ack } = workflow(ctx);
   const settle = (patch: Partial<Item>) => updateState(ctx, (s) => Object.assign(findItem(s, it.id), { decidedAt: Date.now(), ...patch }));
   const text = (e.text ?? "").trim() || e.title || "";
-  const from = [e.who && `来自 ${e.who}`, `${e.source}/${e.kind}`].filter(Boolean).join("，");
-  const source = `（${from}${e.url ? `：${e.url}` : ""}）`;
+  // The description people read (and its worker gets): in the user's language
+  const from = [e.who && L("来自 {w}", "from {w}", { w: e.who }), `${e.source}/${e.kind}`].filter(Boolean).join(L("，", ", "));
+  const source = L("（{f}）", "({f})", { f: `${from}${e.url ? `${L("：", ": ")}${e.url}` : ""}` });
   // Let it go (inbox): sent out instead of a 待办 card when the policy in effect lets go every part's repository.
   // told: the user already said to send it out (answering the secretary's question: "需要做，派出去"). The 待办 card is
   // there for them to look first, which they just did: before this, decide put it in 待办 and the secretary sent it
@@ -336,20 +343,20 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
       ids.push(((await add({ title: p.title, prompt: `${p.prompt?.trim() || text}\n\n${source}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: e.files, from: t.id, router: mainId(ctx) } as any, ctx)) as Task).id);
     settle({ state: "accepted", tasks: ids, reason: T("superagent.reason.putInTodo") });
     if (ack === "accept") ackOrigin(ctx, find(load(ctx).store, t.id));
-    return { item: it.id, tasks: ids, review: "放进了待办，用户看过、改好再派出去" };
+    return { item: it.id, tasks: ids, review: "Put in To do: the user looks at it, adjusts it and hands it out" };
   }
   try {
     ids = ((await dispatch({ id: t.id, parts }, ctx)) as Task[]).map((x) => x.id);
   } catch (err: any) {
     // Accepted all the same: the task is on the board; only sending it out is to redo, as a board task
     settle({ state: "accepted", tasks: ids, reason: undefined });
-    throw new Error(`建了任务 ${t.id}，但没派出去：${err?.message ?? err}。改了用 tasks.dispatch {"id":"${t.id}","parts":[…]} 再派`);
+    throw new Error(`Created task ${t.id} but couldn't hand it out: ${err?.message ?? err}. Fix it and hand it out with tasks.dispatch {"id":"${t.id}","parts":[…]}`);
   }
   settle({ state: "accepted", tasks: ids, reason: undefined });
   if (ack !== "never") ackOrigin(ctx, find(load(ctx).store, t.id));
   // The policy's doing only when the user hadn't said so: 已放开 lists what was done without them
-  if (letgo && !told) logDone(ctx, { kind: "dispatched", task: ids.join("、"), text: `${e.who ? `${e.who} 的` : ""}${firstLine(text) || e.title || "消息"}` });
-  return { item: it.id, tasks: ids, note: told ? "照用户的话直接派出去了，没进待办" : letgo ? "当前策略放开了外面来的活：没进待办，直接派出去了" : undefined };
+  if (letgo && !told) logDone(ctx, { kind: "dispatched", task: ids.join(L("、", ", ")), text: `${e.who ? L("{w} 的", "{w}: ", { w: e.who }) : ""}${firstLine(text) || e.title || L("消息", "a message")}` });
+  return { item: it.id, tasks: ids, note: told ? "Handed out directly as the user said, not via To do" : letgo ? "The current policy lets go of work from outside: handed out directly, not via To do" : undefined };
 }
 
 /**
@@ -359,30 +366,30 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
  */
 async function handoff(ctx: Ctx, it: Item, d: Decision, settle: (patch: Partial<Item>) => void) {
   const e = it.event;
-  if (!d.reason?.trim()) throw new Error("handoff 要写 reason：为什么交给这个收件口");
+  if (!d.reason?.trim()) throw new Error("handoff needs a reason: why this intake");
   const key = d.intake?.trim() ?? "";
   const all = otherIntakes(ctx);
   const x = all.find((y) => y.key === key);
-  if (!x) throw new Error(all.length ? `没有收件口「${key}」，可以交的：${all.map((y) => y.key).join("、")}` : "没有别的面板的收件口（Gerdr 太旧或者没有面板声明），照常 accept / ignore");
+  if (!x) throw new Error(all.length ? `No intake "${key}"; these can take it: ${all.map((y) => y.key).join(", ")}` : "No other panel has an intake (Gerdr too old, or no panel declares one): accept / ignore as usual");
   const text = (e.text ?? "").trim() || e.title || "";
   const before = contextLines(e);
   const from = [e.who, e.place, `${e.source}/${e.kind}`].filter(Boolean).join(" · ");
-  const body = [text, before && `\n这段对话之前说的：\n${before}`, `\n（${from}${e.url ? `：${e.url}` : ""}）`].filter(Boolean).join("\n");
+  const body = [text, before && `\nSaid earlier in this conversation:\n${before}`, `\n(${from}${e.url ? `: ${e.url}` : ""})`].filter(Boolean).join("\n");
   const r = await ctx.intakes!.send(x.key, {
     text: body,
     ...(e.files?.length ? { files: e.files.map((f) => f.path) } : {}),
     from: { label: e.who ? `${e.source} ${e.who}` : e.source, session: mainId(ctx) },
   });
-  const summary = String(r?.summary ?? "").trim() || "交过去了";
+  const summary = String(r?.summary ?? "").trim() || L("交过去了", "Handed over");
   const handed = { key: x.key, name: intakeLabel(x), summary, ...(r?.session ? { session: String(r.session) } : {}), ...(r?.folder ? { folder: String(r.folder) } : {}) };
   settle({ state: "handedOff", reason: d.reason.trim(), handoff: handed });
   return { item: it.id, handoff: handed };
 }
 
 function live(ctx: Ctx, id?: string): Task {
-  if (!id) throw new Error("要给 task（tN）");
+  if (!id) throw new Error("Give task (tN)");
   const t = find(load(ctx).store, id);
-  if (t.status === "dropped") throw new Error(`${id} 已经放弃了`);
+  if (t.status === "dropped") throw new Error(`${id} was dropped`);
   return t;
 }
 
@@ -393,7 +400,7 @@ function live(ctx: Ctx, id?: string): Task {
  * the message goes with it when it is (followUp).
  */
 function receiver(t: Task): Task {
-  if (!t.session && t.status !== "todo") throw new Error(`${t.id} 没有 worker 对话，消息送不到；并进别的任务，或者 ignore`);
+  if (!t.session && t.status !== "todo") throw new Error(`${t.id} has no worker conversation, so the message can't reach anyone; attach it to another task, or ignore it`);
   return t;
 }
 
@@ -589,7 +596,7 @@ function threadsRaw(input: { q?: string }, ctx: Ctx) {
 export function unfollow(input: { task: string; source: string; key: string }, ctx: Ctx) {
   setLang(ctx);
   const { task, source, key } = input ?? ({} as any);
-  if (!task || !source || !key) throw new Error(`要给 task、source、key：{"task":"t12","source":"slack-me","key":"…"}（gerdr panel run superagent.threads 里有）`);
+  if (!task || !source || !key) throw new Error(L("要给 task、source、key：{ex}（gerdr panel run superagent.threads 里有）", "Give task, source and key: {ex} (gerdr panel run superagent.threads lists them)", { ex: `{"task":"t12","source":"slack-me","key":"…"}` }));
   const t = find(load(ctx).store, task);
   const had = threadsOf(t).some((x) => x.source === source && x.key === key);
   if (had)
@@ -598,9 +605,11 @@ export function unfollow(input: { task: string; source: string; key: string }, c
       x.threads = threadsOf(x).filter((y) => !(y.source === source && y.key === key));
     });
   const waits = waitingOn(t).some((x) => x.source === source && x.key === key);
-  if (!had && !waits) throw new Error(`${task} 没有跟着这段对话`);
+  if (!had && !waits) throw new Error(L("{t} 没有跟着这段对话", "{t} doesn't follow this conversation", { t: task }));
   return {
     unfollowed: had,
-    note: waits ? `${task} 还在等这段对话里的回复（wait_for），等到之前那里的消息仍会给它；要它别等了用 tasks.say 告诉它` : `之后那里的消息先给秘书判断`,
+    note: waits
+      ? L("{t} 还在等这段对话里的回复（wait_for），等到之前那里的消息仍会给它；要它别等了用 tasks.say 告诉它", "{t} still waits for an answer in this conversation (wait_for): until it comes, messages there still go to it; to have it stop waiting, tell it with tasks.say", { t: task })
+      : L("之后那里的消息先给秘书判断", "Messages there now go to the secretary first"),
   };
 }
