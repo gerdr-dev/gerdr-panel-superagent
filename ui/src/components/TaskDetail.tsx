@@ -1213,6 +1213,44 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
 // chat will draw them. 16px on an iPhone, both ways: below it WebKit zooms into the box being edited
 const bubbleSize = "text-[length:var(--gerdr-font,14px)] max-md:supports-[-webkit-touch-callout:none]:text-[16px]";
 
+/** A brief cut where each follow-up starts: a paragraph opening "补充…" or "<who> 接着说：" (local/_main.ts followUp). */
+function splitFollowUps(text: string): string[] {
+  return text
+    .split(/\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:])/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
+/** A bubble's words, cut at a height with 展开全部 when longer; measured, not guessed from its lines. */
+function Folded({ text, light }: { text: string; light: boolean }) {
+  const [open, setOpen] = useState(false);
+  const quote = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = quote.current;
+    if (!el) return;
+    const check = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  return (
+    <>
+      <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
+        <Md chat className={bubbleSize}>
+          {text}
+        </Md>
+      </div>
+      {(cut || open) && (
+        <button className={clsx("mt-1 text-[12px] underline-offset-2 hover:underline", light ? "text-white/80" : "text-muted-foreground")} onClick={() => setOpen(!open)}>
+          {open ? L("收起", "Show less") : L("展开全部", "Show all")}
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Gerdr's showInCodeView with `inPane` (a Gerdr before it ignores the option and opens the conversation as usual). */
 const putInPane = (session: string, pane?: string) =>
   (core as unknown as { showInCodeView?: (s: string, r?: string, o?: { inPane?: string }) => void }).showInCodeView?.(session, undefined, pane ? { inPane: pane } : undefined);
@@ -1247,18 +1285,6 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   const [reply, setReply] = useState(t.replyDraft ?? "");
   // What was sent, drawn as the bubble until the worker's conversation takes the pane
   const [sent, setSent] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const quote = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const el = quote.current;
-    if (!el) return;
-    const check = () => setCut(el.scrollHeight > el.clientHeight + 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [t.prompt, open, sent, edit === null]);
   const box = useRef<HTMLTextAreaElement>(null);
   // Focused once, as the page opens: a ref made anew each render refocused it on every render, taking the caret from
   // the bubble being edited and the reply box (each keystroke there renders)
@@ -1345,6 +1371,10 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     }
   };
   const bubbleText = sent ?? brief;
+  // What came in after it was written down (local/_main.ts followUp: "<who> 接着说：…"; the secretary's own
+  // "补充：…") is appended to the brief, so a long first message folded them all away under 展开全部 and the bubble
+  // read as only the first message (the person, 2026-12-14). Each its own bubble, as messages sent one after another
+  const parts = sent !== null ? [bubbleText] : splitFollowUps(bubbleText);
   // tasks.start routes a missing repo through Superagent. Show that even before routing reaches the list,
   // otherwise the first frame incorrectly announces a worker. Keep one status until the chat takes over.
   const progress = t.status !== "todo" ? null
@@ -1384,20 +1414,15 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                     className={`block w-full resize-none bg-transparent ${bubbleSize} leading-[1.5] text-foreground outline-none`}
                   />
                 ) : (
-                  <>
-                    <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
-                      <Md chat className={bubbleSize}>
-                        {bubbleText}
-                      </Md>
-                    </div>
-                    {(cut || open) && (
-                      <button className={clsx("mt-1 text-[12px] underline-offset-2 hover:underline", sent !== null ? "text-white/80" : "text-muted-foreground")} onClick={() => setOpen(!open)}>
-                        {open ? L("收起", "Show less") : L("展开全部", "Show all")}
-                      </button>
-                    )}
-                  </>
+                  <Folded text={parts[0]} light={sent !== null} />
                 )}
               </div>
+              {edit === null &&
+                parts.slice(1).map((x, i) => (
+                  <div key={i} className={clsx("mt-1 min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", "w-fit max-w-[max(80%,280px)]")}>
+                    <Folded text={x} light={sent !== null} />
+                  </div>
+                ))}
               {canEdit && sent === null && (
                 <div className="flex items-center gap-1 text-[12px] text-muted-foreground">
                   {edit !== null ? (
