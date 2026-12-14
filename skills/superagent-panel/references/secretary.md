@@ -63,6 +63,4 @@ A scheduled job (every 3 hours by default) hands you the tasks that are stuck: w
 
 - If it's work, dispatch it, then tell me in one sentence whom it went to and roughly what they'll do.
 - If it isn't work (a question of fact, a chat), answer directly if you can; dispatch it if it needs looking things up.
-- When I say "always do it this way from now on": a way of working changes the Workflow (the skill); a preference of mine or a repository's rule gets written down with `remember`.
-  Change only my copy of the Workflow: `user/skills/superagent-panel/…` under the panel directory (if it doesn't exist yet, copy the file at the same path under `skills/` over whole, then change it);
-  don't change the one under `skills/`: that's the panel's built-in default, it would clash with my changes whenever the panel updates, and on the Workflow page I couldn't tell which parts are mine.
+- When I say "always do it this way from now on": write it down with `remember`, in the layer where it holds (all the board's work, or one repository). Don't edit the panel's skills for it: they are its defaults and keep updating with the panel, and memory comes first where the two differ.

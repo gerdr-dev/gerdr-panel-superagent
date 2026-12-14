@@ -19,7 +19,7 @@ For commands use the platform's CLI (`glab` on GitLab, `gh` on GitHub) or its AP
 
 ## How to handle it: the defaults
 
-These are defaults, changed to my habits (on the Workflow page): whether to ask before rebasing, how many approvals before merging, after how many rounds of changes to stop and ask.
+These are defaults; my own habits are in memory and win over them: whether to ask before rebasing, how many approvals before merging, after how many rounds of changes to stop and ask.
 What's specific to a repository (who merges, who approves releases) isn't written here; it's in memory.
 
 ### New review comments

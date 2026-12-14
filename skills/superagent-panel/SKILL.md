@@ -1,11 +1,11 @@
 ---
 name: superagent-panel
-description: How the user works (the panel's default way, which the user changes to their own habits on the Workflow page, 流程): when dispatching work (派活), how to pick the repository and model; once code is changed, how to deliver it (交付: open an MR or push straight); after opening an MR, how to see it through (review, pipeline, who merges, after the merge); when a step needs the user's own hands, how to hand it to them (not by asking in the chat); what goes into the user's memory (lasting rules, e.g. a repository that defaults to a worktree; and the matters and people of the moment: mid-term memory). Read this first when doing a task the task panel dispatched (任务面板派的任务), delivering a code change, getting news on an MR, or needing the user to do something.
+description: How the user works (the panel's default way; the user's own habits are in their memory and come first): when dispatching work (派活), how to pick the repository and model; once code is changed, how to deliver it (交付: open an MR or push straight); after opening an MR, how to see it through (review, pipeline, who merges, after the merge); when a step needs the user's own hands, how to hand it to them (not by asking in the chat); what goes into the user's memory (lasting rules, e.g. a repository that defaults to a worktree; and the matters and people of the moment: mid-term memory). Read this first when doing a task the task panel dispatched (任务面板派的任务), delivering a code change, getting news on an MR, or needing the user to do something.
 ---
 
 # How I work
 
-This is the panel's default way of working. I (the user, the "me" throughout) change it to my own habits on the Workflow page. Whatever the task itself says comes first; conventions in a repository's own AGENTS.md / CLAUDE.md are followed too.
+This is the panel's default way of working. My own habits (I, the user, am the "me" throughout) are in my memory, and where they differ from this, memory wins. Whatever the task itself says comes first; conventions in a repository's own AGENTS.md / CLAUDE.md are followed too.
 
 Read each reference below only when you need it; skip the ones that don't apply. Values like which model to use or which repositories there are live in the panel's Settings,
 not here: when you need them, the dispatch message gives them to you.
