@@ -1394,12 +1394,15 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   // Who gets the reply: the sender as the event named them; an older card has only the message's title
   const replyTo = t.origin?.who || (t.origin?.title ? t.origin.title.split(/[:：]/)[0].slice(0, 40) : L("对方", "the sender"));
   const replyOpen = sent === null && !t.routing && !!(t.canReply || t.canMessage);
-  const replyBox = (replyOpen || t.outbox?.some((o) => o.mine)) && (
+  // Inside the composer, a strip over its box: the reply goes out with what the composer sends (the person,
+  // 2026-12-14). In the column only when there is no composer
+  const inComposer = foot && !progress;
+  const replyBox = replyOpen && (
     <ReplyArea
       t={t}
       act={act}
       to={replyTo}
-      open={replyOpen}
+      bare={inComposer}
       text={reply}
       setText={(v) => ((typed.current = true), setReply(v))}
       on={replyOn}
@@ -1486,7 +1489,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
           <Links t={t} />
           {t.assigned?.state === "ask" && <AssignBox t={t} act={act} save={save} />}
           {t.assigned && t.assigned.state !== "ask" && !t.session && <ReplyBox t={t} act={act} />}
-          {replyBox}
+          <SentReplies t={t} />
+          {!inComposer && replyBox}
           {err && (
             <p role="alert" className="text-[12px] text-bad">
               {err}
@@ -1497,6 +1501,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       {foot && !progress && (
         <div className="mx-auto w-full max-w-[800px] shrink-0 px-3 pb-3">
           <div className="gerdr-composer rounded-2xl">
+            {replyBox}
             <textarea
               ref={composerRef}
               rows={1}
@@ -1556,10 +1561,9 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
  * switch, when 设置 → 回复对方 is 派出去时). In the column, not the composer: on a phone the composer has no room for a
  * second box (the person, 2026-12-14), and a "Reply" button beside 派出去 read as "send it now".
  */
-function ReplyArea({ t, act, to, open, text, setText, on, setOn, onSent }: { t: Task; act: Act; to: string; open: boolean; text: string; setText: (v: string) => void; on: boolean; setOn: (on: boolean) => void; onSent: () => void }) {
+function ReplyArea({ t, act, to, bare, text, setText, on, setOn, onSent }: { t: Task; act: Act; to: string; bare: boolean; text: string; setText: (v: string) => void; on: boolean; setOn: (on: boolean) => void; onSent: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const mine = (t.outbox ?? []).filter((o) => o.mine);
   const grow = (el: HTMLTextAreaElement | null) => {
     if (!el) return;
     el.style.height = "auto";
@@ -1580,6 +1584,64 @@ function ReplyArea({ t, act, to, open, text, setText, on, setOn, onSent }: { t: 
     }
   };
   return (
+    <div className={bare ? "border-b border-border/60" : "rounded-2xl border border-border/60 bg-muted/30"}>
+      <div className="flex items-center gap-2 px-4 pt-2.5 text-[12px] text-muted-foreground">
+        <Reply className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate" title={t.origin?.title}>
+          {L("回复 {who}", "Reply to {who}", { who: to })}
+        </span>
+        {t.replyByAi && !!text.trim() && t.replyDraft === text && (
+          <span className="shrink-0 rounded-full bg-brand/10 px-1.5 text-[11px] text-brand">{L("秘书拟", "Drafted")}</span>
+        )}
+        <span className="flex-1" />
+        {t.canReply && (
+          <button type="button" role="switch" aria-checked={on} onClick={() => setOn(!on)} className="flex shrink-0 items-center gap-1.5 rounded-md py-0.5 hover:text-foreground" title={on ? L("派出去时把这句发给对方。点一下关掉", "Sent to them when assigned. Click to turn off") : L("派出去时不回复。点一下打开", "Nothing is sent when assigned. Click to turn on")}>
+            {L("派出去时发", "Send on assign")}
+            <span className={clsx("relative h-4 w-7 rounded-full transition-colors", on ? "bg-brand" : "bg-muted-foreground/30")}>
+              <span className={clsx("absolute top-0.5 size-3 rounded-full bg-background shadow transition-[left]", on ? "left-3.5" : "left-0.5")} />
+            </span>
+          </button>
+        )}
+      </div>
+      <div className="flex items-end gap-2 px-4 pt-1 pb-2.5">
+        <textarea
+          ref={grow}
+          rows={1}
+          value={text}
+          onChange={(e) => (setText(e.target.value), grow(e.target))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && t.canMessage) (e.preventDefault(), void sendNow());
+          }}
+          placeholder={t.canReply ? L("回给对方的话", "What to say to them") : L("直接回对方一句，不用派任务", "Answer them now, no task needed")}
+          className={clsx("block min-w-0 flex-1 resize-none bg-transparent leading-relaxed outline-none", txt, t.canReply && !on && "text-muted-foreground")}
+        />
+        {t.canMessage && (
+          <button
+            type="button"
+            disabled={!text.trim() || busy}
+            onClick={() => void sendNow()}
+            title={L("现在就发给 {who}（⌘/Ctrl+Enter），不派任务", "Send to {who} now (⌘/Ctrl+Enter), no task", { who: to })}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background px-2.5 text-[12px] text-foreground transition-opacity hover:bg-muted disabled:opacity-40"
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+            {L("现在发", "Send now")}
+          </button>
+        )}
+      </div>
+      {err && (
+        <p role="alert" className="px-4 pb-2 text-[12px] text-bad">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The person's own replies from the to-do page (tasks.reply), under the sender's message like messages sent. */
+function SentReplies({ t }: { t: Task }) {
+  const mine = (t.outbox ?? []).filter((o) => o.mine);
+  if (!mine.length) return null;
+  return (
     <div className="space-y-2">
       {mine.map((o) => (
         <div key={o.id} className="flex flex-col items-end gap-0.5">
@@ -1590,58 +1652,6 @@ function ReplyArea({ t, act, to, open, text, setText, on, setOn, onSent }: { t: 
           </span>
         </div>
       ))}
-      {open && (
-        <div className="rounded-2xl border border-border/60 bg-muted/30">
-          <div className="flex items-center gap-2 px-3.5 pt-2.5 text-[12px] text-muted-foreground">
-            <Reply className="size-3.5 shrink-0" />
-            <span className="min-w-0 truncate" title={t.origin?.title}>
-              {L("回复 {who}", "Reply to {who}", { who: to })}
-            </span>
-            {t.replyByAi && !!text.trim() && t.replyDraft === text && (
-              <span className="shrink-0 rounded-full bg-brand/10 px-1.5 text-[11px] text-brand">{L("秘书拟", "Drafted")}</span>
-            )}
-            <span className="flex-1" />
-            {t.canReply && (
-              <button type="button" role="switch" aria-checked={on} onClick={() => setOn(!on)} className="flex shrink-0 items-center gap-1.5 rounded-md py-0.5 hover:text-foreground" title={on ? L("派出去时把这句发给对方。点一下关掉", "Sent to them when assigned. Click to turn off") : L("派出去时不回复。点一下打开", "Nothing is sent when assigned. Click to turn on")}>
-                {L("派出去时发", "Send on assign")}
-                <span className={clsx("relative h-4 w-7 rounded-full transition-colors", on ? "bg-brand" : "bg-muted-foreground/30")}>
-                  <span className={clsx("absolute top-0.5 size-3 rounded-full bg-background shadow transition-[left]", on ? "left-3.5" : "left-0.5")} />
-                </span>
-              </button>
-            )}
-          </div>
-          <div className="flex items-end gap-2 px-3.5 pt-1 pb-2.5">
-            <textarea
-              ref={grow}
-              rows={1}
-              value={text}
-              onChange={(e) => (setText(e.target.value), grow(e.target))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && t.canMessage) (e.preventDefault(), void sendNow());
-              }}
-              placeholder={t.canReply ? L("回给对方的话", "What to say to them") : L("直接回对方一句，不用派任务", "Answer them now, no task needed")}
-              className={clsx("block min-w-0 flex-1 resize-none bg-transparent leading-relaxed outline-none", txt, t.canReply && !on && "text-muted-foreground")}
-            />
-            {t.canMessage && (
-              <button
-                type="button"
-                disabled={!text.trim() || busy}
-                onClick={() => void sendNow()}
-                title={L("现在就发给 {who}（⌘/Ctrl+Enter），不派任务", "Send to {who} now (⌘/Ctrl+Enter), no task", { who: to })}
-                className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-border/60 bg-background px-2.5 text-[12px] text-foreground transition-opacity hover:bg-muted disabled:opacity-40"
-              >
-                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-                {L("现在发", "Send now")}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {err && (
-        <p role="alert" className="text-[12px] text-bad">
-          {err}
-        </p>
-      )}
     </div>
   );
 }
