@@ -12,8 +12,7 @@ description: 用户的工作方式（面板带的默认做法，用户在「流�
 
 | 参考 | 什么时候看 |
 |---|---|
-| [references/task.md](references/task.md) | 你是任务面板派出去的 worker 时：一轮结束时怎么说、等别人（同事回话、job 跑完）怎么等、你开的会话来问问题时怎么办 |
-| [references/activity.md](references/activity.md) | 做任务面板任务时：怎么跟我说话、结论写在哪 |
+| [references/task.md](references/task.md) | 你是任务面板派出去的 worker 时：怎么跟我说话、一轮结束时怎么停、等别人（同事回话、job 跑完）怎么等、以我的名义发消息、动别的仓库、开 subagent |
 | [references/secretary.md](references/secretary.md) | 你是我的秘书（Superagent）时：怎么跟我说话、什么时候打扰我、简报怎么写 |
 | [references/compact.md](references/compact.md) | 压缩秘书的对话时：摘要里留什么（这份是交给压缩的，不用你照着做） |
 | [references/worker-compact.md](references/worker-compact.md) | 自动压缩 worker 的对话时：摘要里留什么（这份是交给压缩的，不用你照着做） |
@@ -24,4 +23,4 @@ description: 用户的工作方式（面板带的默认做法，用户在「流�
 | [references/memory.md](references/memory.md) | 我告诉你、纠正你、回答你的话里有对这个仓库以后都适用的（走不走 MR、谁来合、发布找谁批、默认开 worktree）：要不要记、怎么记 |
 | [references/mid-memory.md](references/mid-memory.md) | 等某个人、查出谁在推进一件事、我说我去问了谁、要把一条消息或一个人对上已有的事：中期记忆怎么记、怎么查 |
 | [references/letgo.md](references/letgo.md) | 我的策略（Let it go）让你不问我自己做的时候（秘书的消息开头有 [Let it go]，worker 的 `my_task` 里有 `letgo`）：工具怎么配合、照什么做 |
-| [references/human.md](references/human.md) | 有一步得我亲手做的时候（点授权、建账号、在后台开开关、交密码） |
+| [references/human.md](references/human.md) | 要我拍板，或者有一步得我亲手做的时候（点授权、建账号、在后台开开关、交密码）：`ask_human` 怎么写 |
