@@ -407,14 +407,18 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
   const workers = live.filter((t) => t.session);
   const cards = live.filter((t) => !t.session);
   for (const t of workers) {
+    // Unrelated words of the user's are handed back too: hand_back is what makes a task stop following a conversation.
+    // 2026-12-14: this line once said "no hand_back", so t388, attached to a whole DM by one top-level reply, kept getting
+    // the user's unrelated questions there and never let go of it.
     const drafts = ev.reply ? pendingFor(t, ev) : [];
     await wake(ctx, t.id, {
       how: T("superagent.wake.youSpoke"),
       fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
       text:
         `[${ev.source} 上用户本人说了]（任务 ${t.id}，消息 ${ev.id}${ev.place ? `，${ev.place}` : ""}）\n\n${text}\n\n` +
-        `这是用户自己在这段对话里说的，不是对方的新消息：不用回对方，也不用 hand_back。他可能已经答了对方、或者换了说法，接下来按这个调整：` +
-        `别再把他说过的话发一遍。` +
+        `这是用户自己在这段对话里说的，不是对方的新消息：不用回对方。和这个任务有关：他可能已经答了对方、或者换了说法，接下来按这个调整，` +
+        `别再把他说过的话发一遍。和这个任务无关（他在这段对话里聊别的事）：用 hand_back 交回这条消息，这个任务就不再跟着这段对话，` +
+        `之后那里的话先给秘书判断；只在回复里说「和我无关」不算。` +
         (drafts.length ? `\n\n你写给这段对话、还在等用户发的草稿：\n${draftLines(drafts)}\n过时了就 drop_reply 撤掉，要换个说法就 send_message 带 replaces。` : ""),
       on: ev.key ? { source: ev.source, key: ev.key } : undefined,
       followup: ev.id,

@@ -490,6 +490,8 @@ type Conv = {
   lastAt?: number;
   /** The newest message there in 去向. */
   last?: string;
+  /** Who spoke there (and in the chat a thread is in), as 去向 still holds them: what the search also looks in. */
+  names?: string[];
   tasks: { id: string; title: string; status: string; why: "thread" | "wait" }[];
   /** Where the next message there goes: straight to these tasks, or the secretary (why). */
   straight: boolean;
@@ -520,8 +522,16 @@ function threadsRaw(input: { q?: string }, ctx: Ctx) {
       const k = `${c.source}\u0000${c.key}`;
       let v = convs.get(k);
       if (!v) {
-        const seen = s.items.filter((x) => x.event.source === c.source && x.event.key === c.key).pop();
-        const ev = seen?.event ?? (t.origin?.source === c.source && t.origin?.key === c.key ? t.origin : undefined);
+        const here = s.items.filter((x) => x.event.source === c.source && x.event.key === c.key);
+        const seen = here[here.length - 1];
+        // Named after the other side: the user's own last line there made a DM read "私聊 · <the user>", and searching
+        // the colleague's name found nothing (2026-12-14, t388 following the user's DM with Liber)
+        const named = [...here].reverse().find((x) => !x.event.me)?.event ?? seen?.event;
+        const ev = named ?? (t.origin?.source === c.source && t.origin?.key === c.key ? t.origin : undefined);
+        // A thread nobody spoke in lately (only its key, "D09…/1796…") still carries the names of the chat it is in
+        const top = c.key.split("/")[0];
+        const outer = top !== c.key ? s.items.filter((x) => x.event.source === c.source && x.event.key === top) : [];
+        const names = [...new Set([...here, ...outer].map((x) => [x.event.who, x.event.place].filter(Boolean).join(" ")).filter(Boolean))];
         const r = routeOf(ctx, tasks, c);
         v = {
           source: c.source,
@@ -530,6 +540,7 @@ function threadsRaw(input: { q?: string }, ctx: Ctx) {
           url: ev?.url,
           lastAt: seen?.at,
           last: seen ? firstLine(seen.event.text || seen.event.title || "") : undefined,
+          names,
           tasks: [],
           straight: r.straight,
           to: r.straight ? r.owners.map((x) => x.id) : [],
@@ -544,7 +555,7 @@ function threadsRaw(input: { q?: string }, ctx: Ctx) {
   if (input?.q) {
     const ws = input.q.toLowerCase().split(/\s+/).filter(Boolean);
     out = out.filter((c) => {
-      const hay = [c.place, c.key, c.last, ...c.tasks.flatMap((t) => [t.id, t.title])].join(" ").toLowerCase();
+      const hay = [c.place, c.key, c.last, ...(c.names ?? []), ...c.tasks.flatMap((t) => [t.id, t.title])].join(" ").toLowerCase();
       return ws.every((w) => hay.includes(w));
     });
   }

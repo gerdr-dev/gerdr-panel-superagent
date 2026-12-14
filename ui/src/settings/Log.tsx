@@ -341,6 +341,7 @@ type Conv = {
   url?: string;
   lastAt?: number;
   last?: string;
+  names?: string[];
   tasks: { id: string; title: string; status: string; why: "thread" | "wait" }[];
   straight: boolean;
   to: string[];
@@ -360,7 +361,7 @@ function Threads({ onTask }: { onTask: (id: string) => void }) {
   useRefresh(load, [usePanelChange("user/data")], { poll: 10_000 });
   const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = (list ?? []).filter((c) => {
-    const hay = [c.place, c.key, c.last, ...c.tasks.flatMap((t) => [t.id, t.title])].join(" ").toLowerCase();
+    const hay = [c.place, c.key, c.last, ...(c.names ?? []), ...c.tasks.flatMap((t) => [t.id, t.title])].join(" ").toLowerCase();
     return ws.every((w) => hay.includes(w));
   });
   return (
