@@ -87,6 +87,7 @@
   "superagent.note.policyPickedWhy": "Decided \"{t}\" for the user by policy: {pick} ({why})",
   "superagent.note.replied": "{by}replied",
   "superagent.note.repliedOnStart": "Replied to them when sending it out: {text}",
+  "superagent.note.repliedNow": "Replied to {where} directly: {text}",
   "superagent.note.repliedText": "{by}replied: {text}",
   "superagent.note.reqDone": "The requirement was marked done",
   "superagent.note.restored": "Restored (drop undone)",

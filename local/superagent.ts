@@ -16,7 +16,7 @@ const FOLLOW_UP = /\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:])/;
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
-type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait" | "handoff"; intake?: string; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean };
+type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait" | "handoff"; intake?: string; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean; /** accept / attach to a 待办: the reply the secretary drafts for the sender (settings aiReply) */ draftReply?: string };
 
 /**
  * The main session's decisions on a batch, in one call: { decisions: [{ item, decision?, title?, parts?, task?,
@@ -62,7 +62,7 @@ async function one(d: Decision, ctx: Ctx) {
     case "accept": {
       if (e.me) throw new Error("这是用户本人说的话，不开新任务：对跟着这段对话的待办卡片用 stop / attach，和它无关就 ignore");
       if (!d.parts?.length) throw new Error("accept 要给 parts");
-      return accept(ctx, it, d.title, d.parts, d.dispatch === true);
+      return accept(ctx, it, d.title, d.parts, d.dispatch === true, d.draftReply);
     }
     case "attach": {
       const t = receiver(live(ctx, d.task));
@@ -108,6 +108,8 @@ async function one(d: Decision, ctx: Ctx) {
       if (!d.told) await followUp(ctx, t.id, e);
       // The rewrite replaces followUp's raw tail (the note it left in the card's history stays)
       // (request, when set, is what the card shows: it gets the same words)
+      // The secretary's draft of the reply, updated with what the message adds (settings aiReply)
+      if (todo && d.draftReply?.trim()) edit({ id: t.id, replySuggest: d.draftReply.trim() }, ctx);
       if (todo && d.prompt?.trim()) {
         const p = d.prompt.trim();
         edit({ id: t.id, prompt: p, ...(find(load(ctx).store, t.id).request ? { request: p } : {}) }, ctx);
@@ -294,7 +296,7 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
  * Accepting an event: a task from it, following its conversation, sent out as the parts say, and "taken" said where
  * it came from according to 设置 → 回复对方.
  */
-async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part[], told = false) {
+async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part[], told = false, draftReply?: string) {
   const e = it.event;
   const { ack } = workflow(ctx);
   const settle = (patch: Partial<Item>) => updateState(ctx, (s) => Object.assign(findItem(s, it.id), { decidedAt: Date.now(), ...patch }));
@@ -317,12 +319,13 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
       ...(named ? {} : { autoTitle: true }),
       prompt: `${split && first?.prompt?.trim() ? first.prompt.trim() : text}\n\n${source}`,
       attachments: e.files,
-      origin: { id: e.id, source: e.source, kind: e.kind, key: e.key, title: e.title, url: e.url, reply: e.reply },
+      origin: { id: e.id, source: e.source, kind: e.kind, key: e.key, title: e.title, url: e.url, reply: e.reply, who: e.who },
       threads: e.key ? [{ source: e.source, key: e.key }] : undefined,
       router: mainId(ctx),
       // To review (设置 → 外面来的消息): where the secretary would send it, already on the card for 派出去
       ...(review && first ? { repo: first.repo, agent: first.agent, model: first.model, effort: first.effort } : {}),
       ...(review && ack === "dispatch" ? { ackOnStart: true } : {}),
+      ...(review && draftReply?.trim() ? { replySuggest: draftReply.trim() } : {}),
     } as any,
     ctx,
   )) as Task;

@@ -185,8 +185,24 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
                 onChange={(v) => put("ack", v as Settings["ack"])}
               />
             </Row>
+            {s.ack === "dispatch" && (
+              <Row
+                label={L("回复怎么写", "Who writes the reply")}
+                hint={s.aiReply ? L("秘书看了消息替你拟一句，派之前在待办里改", "The secretary drafts one from the message; edit it in the to-do before assigning") : L("都用下面这句", "Always the text below")}
+              >
+                <Select
+                  className={W_SEL}
+                  value={s.aiReply ? "ai" : "fixed"}
+                  options={[
+                    { value: "fixed", label: L("固定的话", "Fixed text") },
+                    { value: "ai", label: L("秘书拟", "Secretary drafts") },
+                  ]}
+                  onChange={(v) => put("aiReply", v === "ai")}
+                />
+              </Row>
+            )}
             {s.ack !== "never" && (
-              <Row label={L("回复内容", "Reply text")} hint={L("{id} {title} 会换成任务号和标题；留空就不回", "{id} {title} become the task's id and title; empty sends nothing")}>
+              <Row label={s.aiReply && s.ack === "dispatch" ? L("拟不出时回", "Fallback text") : L("回复内容", "Reply text")} hint={L("{id} {title} 会换成任务号和标题；留空就不回", "{id} {title} become the task's id and title; empty sends nothing")}>
                 <input className={cn(input, W_TEXT)} value={s.ackText} placeholder={L("留空就不回", "Empty: no reply")} onChange={(e) => put("ackText", e.target.value)} />
               </Row>
             )}

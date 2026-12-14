@@ -123,6 +123,8 @@ export type Outgoing = {
   reason?: Text;
   /** The user changed the words before sending. */
   edited?: boolean;
+  /** The person's own reply from the to-do page (tasks.reply), not a worker's draft. */
+  mine?: boolean;
 };
 
 /**
@@ -243,7 +245,7 @@ export type Task = {
   threads?: { source: string; key: string }[];
   /** Everything it waits on, open and lately ended (_waits.ts): where it stands follows from these. */
   waits?: Wait[];
-  origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: { kind: string; data?: unknown } };
+  origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: { kind: string; data?: unknown }; /** The sender, as the event named them: who the reply goes to */ who?: string };
   /**
    * Work someone asked of the user through its origin (assign.ts): whether they agreed, delivered, and who asked.
    * Only these are agreed to, replied to and delivered from the task panel.
@@ -294,6 +296,8 @@ export type Task = {
    * is sent, not even the 回复对方 words). Kept on the task because 派出去 may first go to the secretary for a repository.
    */
   replyOnStart?: string;
+  /** The secretary's draft of the reply (settings aiReply, decide's draftReply): the box's words until the person writes their own. */
+  replySuggest?: string;
   /**
    * The user's own words on a card that came from outside (备注): its prompt is someone else's message, theirs to keep
    * as it was, so what the user adds goes here and rides with it to the worker (and the secretary when it routes).

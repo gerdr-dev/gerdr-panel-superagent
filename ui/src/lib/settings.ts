@@ -70,6 +70,11 @@ export type Settings = {
   /** What they hear: {id} and {title} are the task's. */
   ackText: string;
   /**
+   * The secretary drafts the reply of each 待办 from outside (decide's draftReply) when it writes or updates the card,
+   * in place of ackText: one fixed 「收到！」 fits no request in particular (the person, 2026-12-14). Off by default.
+   */
+  aiReply: boolean;
+  /**
    * The secretary's conversation is compacted (schedules/compact.json, hourly by default, once it has sat idle an
    * hour) when its context holds at least this percent of its window (a share, like workerCompact, not a token count:
    * the user, 2026-11-30, since windows differ by model). 1–100, required: there is no by-time mode any more (the user,
@@ -123,6 +128,7 @@ export const DEFAULTS: Settings = {
   followUps: "worker",
   ack: "dispatch",
   ackText: ACK_TEXT,
+  aiReply: false,
   compactPercent: 30,
   compactIdleMinutes: 60,
   workerCompact: { percent: 60, idleMinutes: 30 },
@@ -160,6 +166,7 @@ export function normalize(raw: any): Settings {
     ack: oneOf(r.ack, ["accept", "dispatch", "never"] as const, d.ack),
     // Emptied on purpose means say nothing: falling back to the default here put "收到。" back on every save (t725)
     ackText: str(r.ackText, d.ackText),
+    aiReply: typeof r.aiReply === "boolean" ? r.aiReply : d.aiReply,
     // The old compactTokens (a token count) can't be turned into a share without the window: it falls back to the default
     compactPercent: Math.min(100, count(r.compactPercent, d.compactPercent)) || d.compactPercent,
     compactIdleMinutes: count(r.compactIdleMinutes, d.compactIdleMinutes),

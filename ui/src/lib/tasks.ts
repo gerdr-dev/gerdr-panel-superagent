@@ -61,10 +61,14 @@ export type Task = {
   /** 设置 → 回复对方 is 派出去时 and it's still in 待办: the card's 回复对方 box, and what it starts with (local/tasks.ts list). */
   canReply?: boolean;
   replyDraft?: string;
+  /** replyDraft is the secretary's draft (settings aiReply), not the fixed reply text nor the person's own words. */
+  replyByAi?: boolean;
+  /** A 待办 from a conversation: the person can answer there now, without sending it out (local/tasks.ts reply). */
+  canMessage?: boolean;
   /** The user's 备注 on a card from outside, sent to the worker after the message (local/_store.ts). */
   remark?: string;
   /** What its worker wrote to a chat, held for the user to send or not (local/outbox.ts). */
-  outbox?: { id: string; text: string; where: string; at: number; state: "pending" | "sent" | "skipped" | "withdrawn"; doneAt?: number; edited?: boolean; reason?: string }[];
+  outbox?: { id: string; text: string; where: string; at: number; state: "pending" | "sent" | "skipped" | "withdrawn"; doneAt?: number; edited?: boolean; reason?: string; /** The person's own reply from the to-do page */ mine?: boolean }[];
   status: "todo" | "running" | "review" | "done" | "dropped";
   droppedFrom?: Task["status"];
   /** Images and files the user gave with it (local paths on Gerdr's machine). */
@@ -81,7 +85,7 @@ export type Task = {
   effort?: string;
   mode?: string;
   mentions?: string[];
-  origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: unknown };
+  origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: unknown; who?: string };
   from?: string;
   session?: string;
   sessions?: string[];

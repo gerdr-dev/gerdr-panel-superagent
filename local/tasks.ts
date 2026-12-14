@@ -281,8 +281,14 @@ function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpe
     said: idle && halted ? lastWords(String(sess.reply ?? "")) || undefined : undefined,
     latest: t.status !== "done" && t.status !== "dropped" && t.session ? newest(ctx, t.session) || undefined : undefined,
     ...(awaitsDispatch(t) && ack?.ack === "dispatch"
-      ? { canReply: true, replyDraft: t.replyOnStart ?? ack.ackText.split("{id}").join(t.id).split("{title}").join(t.title) }
+      ? {
+          canReply: true,
+          replyDraft: t.replyOnStart ?? ((ack.aiReply && t.replySuggest) || ack.ackText.split("{id}").join(t.id).split("{title}").join(t.title)),
+          replyByAi: t.replyOnStart === undefined && ack.aiReply && !!t.replySuggest ? true : undefined,
+        }
       : {}),
+    // A 待办 from a conversation can be answered there at once, without sending it out (tasks.reply)
+    ...(t.status === "todo" && t.origin?.reply ? { canMessage: true } : {}),
   };
 }
 
@@ -872,6 +878,34 @@ export async function start(
     return edit({ id: out.id, ackOnStart: undefined }, ctx);
   }
   return out;
+}
+
+/**
+ * The person answers whoever a 待办 came from, there and then, without sending it out: { id, text }. Seen and no task
+ * needed, but a word owed (the person, 2026-12-14). Kept in the task's outbox as sent, the page lists it; the reply on
+ * assigning is then off (replyOnStart ""), so sending it out later doesn't say 收到 after the real answer.
+ */
+export function reply(input: { id: string; text: string }, ctx: Ctx) {
+  setLang(ctx);
+  const text = String(input?.text ?? "").trim();
+  if (!text) throw new Error(L("内容是空的", "It's empty"));
+  const t = find(load(ctx).store, input.id);
+  if (!t.origin?.reply) throw new Error(L("{id} 不是从能回复的对话来的", "{id} didn't come from a conversation that can be answered", { id: t.id }));
+  const ev = (ctx as any).events;
+  if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
+  ev.reply({ ...t.origin, at: 0 }, text);
+  const where = t.origin.who || t.origin.title?.split(/[:：]/)[0].slice(0, 40) || t.origin.source;
+  return update(ctx, (s) => {
+    const x = find(s, t.id);
+    const n = (x.outbox ?? []).reduce((m, o) => Math.max(m, Number(o.id.slice(1)) || 0), 0) + 1;
+    const now = Date.now();
+    x.outbox = [...(x.outbox ?? []), { id: `o${n}`, text, to: x.origin as any, where, at: now, state: "sent", doneAt: now, mine: true }];
+    x.replyOnStart = "";
+    x.ackOnStart = undefined;
+    note(x, T("superagent.note.repliedNow", { where, text }));
+    x.updatedAt = now;
+    return x;
+  });
 }
 
 /** Tells the person whose message a task came from that it's taken, in the words of 设置 → 回复对方. */

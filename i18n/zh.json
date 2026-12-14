@@ -87,6 +87,7 @@
   "superagent.note.policyPickedWhy": "按策略替用户定了「{t}」：{pick}（{why}）",
   "superagent.note.replied": "{by}回复了",
   "superagent.note.repliedOnStart": "派出去时回了对方：{text}",
+  "superagent.note.repliedNow": "直接回了 {where}：{text}",
   "superagent.note.repliedText": "{by}回复了：{text}",
   "superagent.note.reqDone": "需求标为完成了",
   "superagent.note.restored": "恢复了（撤销放弃）",
