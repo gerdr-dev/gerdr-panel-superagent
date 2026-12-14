@@ -1312,6 +1312,40 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   };
   useLayoutEffect(() => grow(box.current, 0.3), [text]);
   const editBox = useRef<HTMLTextAreaElement>(null);
+  // The composer acts like the chat's (Gerdr's ChatView): focused when this pane gets the keyboard, a key typed with
+  // no box focused lands in it, a click on the page's empty space puts the caret there (the person, 2026-12-14).
+  // Not on a touch screen, where focusing pops the keyboard up. A Gerdr from before usePaneFocused: none of it
+  const focused = (core as unknown as { usePaneFocused?: () => boolean }).usePaneFocused?.() ?? false;
+  const typing = () => {
+    const a = document.activeElement as HTMLElement | null;
+    return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || !!a.closest("[role=dialog],[role=menu]"));
+  };
+  const toComposer = () => {
+    const el = box.current;
+    if (!el || touch) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  };
+  useEffect(() => {
+    if (!focused || touch) return;
+    if (!typing()) toComposer();
+    const refocus = () => !typing() && toComposer();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+      if (typing()) return;
+      toComposer(); // in keydown: the key's character lands in the box now focused
+    };
+    window.addEventListener("gerdr:refocus", refocus);
+    window.addEventListener("keydown", onKey);
+    return () => (window.removeEventListener("gerdr:refocus", refocus), window.removeEventListener("keydown", onKey));
+  }, [focused]);
+  const clickToType = (e: React.MouseEvent) => {
+    if (e.button !== 0 || touch) return;
+    if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary,label,video,audio,img,[role=button],[role=menuitem],[role=switch],[contenteditable=true]")) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return; // selecting text to copy
+    toComposer();
+  };
   // Focused as editing starts, the caret at the end
   const editRef = useCallback((el: HTMLTextAreaElement | null) => {
     editBox.current = el;
@@ -1425,7 +1459,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Trail header={header} task={t.id} version={t.updatedAt} onSession={(id) => openChat(id, t.id)} onTask={(id) => openTask(id)} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto" onClick={clickToType}>
         <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
           {bubbleText && (
             <div className={clsx("flex flex-col items-end gap-1 transition-opacity duration-500", sent !== null && "opacity-60")}>
