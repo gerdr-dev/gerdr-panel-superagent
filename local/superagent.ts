@@ -11,6 +11,9 @@ import { secAsks } from "./_secask";
 import { intakeLabel, otherIntakes } from "./_intakes";
 import { L, T, say as sayT, sayAll, setLang, type KeyText, type Text } from "./_i18n";
 
+/** Where a follow-up starts in a to-do's description: a paragraph opening "补充…" or "<who> 接着说：" (_main.ts followUp). The todo page cuts its bubbles at the same place. */
+const FOLLOW_UP = /\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:])/;
+
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
 type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait" | "handoff"; intake?: string; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean };
@@ -79,12 +82,17 @@ async function one(d: Decision, ctx: Ctx) {
       // prompt replaces the whole description. A pointer in its place ("见 tasks.edit 已更新") wiped out what the
       // secretary had just written with tasks.edit, round after round (t574 / t585, 2026-12-10: the card read only that
       // line). One far shorter than what's there drops the original request: refused before anything else happens.
+      // Measured against the request as first written down, not the whole description: follow-ups appended to it
+      // ("补充…", "<who> 接着说：…") are what a rewrite should fold together, and a dozen repeats of one alert summed up
+      // in a line made the rewrite "too short" and refused, so the secretary appended yet another 补充 (the person,
+      // 2026-12-14: the card grew longer with every firing)
       const cur = String(t.request ?? t.prompt ?? "").trim();
+      const first = cur.split(FOLLOW_UP)[0].trim();
       const next = d.prompt?.trim() ?? "";
-      if (todo && next && cur.length > 80 && next.length < cur.length / 2)
+      if (todo && next && first.length > 80 && next.length < first.length / 2)
         throw new Error(
-          `"prompt" 会整段替换 ${t.id} 现在的说明（${cur.length} 字），你给的只有 ${next.length} 字，原来的要求会丢：` +
-            `要么给整段新的说明（原来的都留着），要么已经用 tasks.edit 改好了就写 "edited": true、不给 prompt`,
+          `"prompt" 会整段替换 ${t.id} 现在的说明，你给的只有 ${next.length} 字，比最早那段要求（${first.length} 字）短了一半多，原来的要求会丢：` +
+            `要么给整段新的说明（最早的要求留着，后来的补充可以合并、总结），要么已经用 tasks.edit 改好了就写 "edited": true、不给 prompt`,
         );
       const linked =
         !!e.key &&
