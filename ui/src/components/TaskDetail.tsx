@@ -2,7 +2,7 @@
 // deleted 2026-11-27): a task's detail for one not handed out yet (Drawer: what was asked and by whom, repository and
 // agent, 备注, 回复对方, hand it out, give it up), an ask's own panel (AskDrawer: a secret, an expired link) and the
 // new-task form, all opened from Code's list (CodeSection).
-import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleDotDashed, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Pencil, Send, Undo2, X } from "lucide-react";
+import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleDotDashed, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Pencil, Reply, Send, Undo2, X } from "lucide-react";
 import { EditableTitle } from "../components/EditableTitle";
 import clsx from "clsx";
 import { type KeyboardEvent as ReactKeyEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -1283,6 +1283,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   // The bubble being edited: its words, or null
   const [edit, setEdit] = useState<string | null>(null);
   const [reply, setReply] = useState(t.replyDraft ?? "");
+  // The composer's 回复 switch: off sends no reply, the words kept for switching it back on
+  const [replyOn, setReplyOn] = useState(!!(t.replyDraft ?? "").trim());
   // What was sent, drawn as the bubble until the worker's conversation takes the pane
   const [sent, setSent] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -1351,7 +1353,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     setText("");
     let out: unknown;
     try {
-      out = await act("start", { id: t.id, ...(t.canReply ? { reply } : {}) });
+      out = await act("start", { id: t.id, ...(t.canReply ? { reply: replyOn || !foot ? reply : "" } : {}) });
     } catch (e: any) {
       setSent(null);
       setText(note);
@@ -1382,8 +1384,10 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     : t.routing || (sent !== null && !t.repo?.trim()) ? assigningText()
     : sent !== null ? L("正在启动 worker", "Starting the worker")
     : null;
-  // Above the composer, with what goes out on 派出去 (the person, 2026-12-14: under the brief it sat apart from the
-  // box that sends it); in the column when there is no composer
+  // Who gets the reply, as the label says it
+  const replyTo = t.origin?.title ? t.origin.title.split(/[:：]/)[0].slice(0, 40) : L("对方", "the sender");
+  // With no composer (the card waits on something), the box stays in the column. With one, the reply is a strip
+  // inside the composer with a 回复 switch in its row: a separate box over it looked bolted on (the person, 2026-12-14)
   const replyBox = t.canReply && !t.routing && sent === null && (
     <label className="block space-y-1.5">
       <span className="block text-[12px] text-muted-foreground">
@@ -1489,8 +1493,23 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       </div>
       {foot && !progress && (
         <div className="mx-auto w-full max-w-[800px] shrink-0 space-y-2 px-3 pb-3">
-          {replyBox && <div className="px-1">{replyBox}</div>}
           <div className="gerdr-composer rounded-2xl">
+            {replyBox && replyOn && (
+              <div className="flex items-start gap-2 border-b border-border/60 px-4 pt-2.5 pb-2">
+                <span className="shrink-0 pt-px text-[12px] leading-relaxed text-muted-foreground" title={t.origin?.title}>
+                  <Reply className="mr-1 inline size-3.5 -translate-y-px" />
+                  {L("派出去时回复 {who}", "On assign, reply to {who}", { who: replyTo })}
+                </span>
+                <textarea
+                  ref={(el) => grow(el, 0.2)}
+                  rows={1}
+                  value={reply}
+                  onChange={(e) => (setReply(e.target.value), grow(e.target, 0.2))}
+                  placeholder={L("回复的话", "What to reply")}
+                  className={`block min-w-0 flex-1 resize-none bg-transparent ${txt} leading-relaxed outline-none`}
+                />
+              </div>
+            )}
             <textarea
               ref={composerRef}
               rows={1}
@@ -1515,6 +1534,21 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                 <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
                 <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
               </div>
+              {replyBox && (
+                <button
+                  type="button"
+                  aria-pressed={replyOn}
+                  title={replyOn ? L("派出去时不回复 {who}", "Don't reply to {who} on assign", { who: replyTo }) : L("派出去时回复 {who}", "Reply to {who} on assign", { who: replyTo })}
+                  onClick={() => setReplyOn(!replyOn)}
+                  className={clsx(
+                    "flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] outline-none hover:bg-muted",
+                    replyOn ? "text-brand" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Reply className="size-3.5" />
+                  <span className="max-md:sr-only">{L("回复", "Reply")}</span>
+                </button>
+              )}
               {editable && !t.assigned && (
                 <Button
                   variant="ghost"
