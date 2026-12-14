@@ -1642,6 +1642,9 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               cwd={t.repo}
               submit={(c) => start(c)}
               sendLabel={L("派出去", "Assign")}
+              // The to-do's own text is what goes out; a note of the person's is optional (2026-12-14: an empty box
+              // couldn't assign). Needs a Gerdr whose DraftComposer takes emptyOk; an older one ignores it
+              emptyOk={canStart}
               placeholder={touch ? L("补充你的判断和约束", "Your take and constraints") : L("补充你的判断和约束（接在上面这段后面），回车派出去", "Your take and constraints (sent after the text above); Enter assigns")}
               top={replyBox || undefined}
               bar={composerBar}
