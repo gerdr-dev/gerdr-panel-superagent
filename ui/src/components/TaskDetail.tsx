@@ -1540,6 +1540,10 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
             {replyBox}
             <textarea
               ref={composerRef}
+              // Gerdr's mark for a pane's composer: its own copy-on-select puts the caret back here after a selection is
+              // copied, as in a chat (lib/copysel.ts looks for textarea[data-composer] in the pane). Empty, not the pane
+              // id: ⌘S's stash keys Gerdr's own drafts by that id, which this box doesn't keep its words in
+              data-composer=""
               rows={1}
               value={text}
               onChange={(e) => setText(e.target.value)}
