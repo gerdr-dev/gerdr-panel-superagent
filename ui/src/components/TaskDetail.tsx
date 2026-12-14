@@ -1210,7 +1210,9 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
 
 
 // The bubble's words, read or edited, at one size: the chat's own message size (Gerdr's --gerdr-font), as the worker's
-// chat will draw them. 16px on an iPhone, both ways: below it WebKit zooms into the box being edited
+// chat will draw them. 16px on an iPhone, both ways: below it WebKit zooms into the box being edited. Set on the
+// bubble, not only on Md: Gerdr's .gerdr-md has an unlayered `font-size: 1em` that beats the class, so the read bubble
+// took the column's text-sm while the edit box had this (the person, 2026-12-14). Its line height is .gerdr-md's 1.7
 const bubbleSize = "text-[length:var(--gerdr-font,14px)] max-md:supports-[-webkit-touch-callout:none]:text-[16px]";
 
 /** A brief cut where each follow-up starts: a paragraph opening "补充…" or "<who> 接着说：" (local/_main.ts followUp). */
@@ -1429,7 +1431,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
             <div className={clsx("flex flex-col items-end gap-1 transition-opacity duration-500", sent !== null && "opacity-60")}>
               {/* Grey while it hasn't gone out, told apart from the person's sent messages (the person, 2026-12-12); the
                   chat's own colour once sent, as the worker's conversation will draw it */}
-              <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere] transition-colors duration-300", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
+              <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, "transition-colors duration-300", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
                 {edit !== null ? (
                   <textarea
                     ref={editRef}
@@ -1439,7 +1441,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                       if (e.key === "Escape") return void (e.preventDefault(), setEdit(null));
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return void (e.preventDefault(), void doneEditing());
                     }}
-                    className={`block w-full resize-none bg-transparent ${bubbleSize} leading-[1.5] text-foreground outline-none`}
+                    className={`block w-full resize-none bg-transparent ${bubbleSize} leading-[1.7] text-foreground outline-none`}
                   />
                 ) : (
                   <Folded text={parts[0]} light={sent !== null} />
@@ -1447,7 +1449,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               </div>
               {edit === null &&
                 parts.slice(1).map((x, i) => (
-                  <div key={i} className={clsx("mt-1 min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", "w-fit max-w-[max(80%,280px)]")}>
+                  <div key={i} className={clsx("mt-1 min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", "w-fit max-w-[max(80%,280px)]")}>
                     <Folded text={x} light={sent !== null} />
                   </div>
                 ))}
