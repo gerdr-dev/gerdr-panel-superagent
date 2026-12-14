@@ -180,8 +180,9 @@ export function instructions(input: unknown, ctx: Ctx) {
     `with the brief your first message gave you (brief): after /clear or a compaction, read it again there instead of guessing what the task was. ` +
     `Your questions and steps for the user have ids (a5, a5#1) for your tools only: the panel doesn't show them, so to ` +
     `the user name the question itself ("the question about the plan's product settings"), never "card a5" or "a5#1". ` +
-    `The user's language is ${lang() === "en" ? "English" : "Chinese"}: everything people read (your summary, ask_human ` +
-    `titles / steps / options, send_message drafts, card text) is written in it. ` +
+    `Everything people read (your summary, ask_human titles / steps / options, card text) is in the user's language: the one ` +
+    `they write to you in (their memory may say so too); only with nothing else to go by, the board's UI is in ${lang() === "en" ? "English" : "Chinese"}. A send_message draft is in ` +
+    `the language of that conversation. ` +
     ((ctx as any).projectMemory
       ? `What the user's memory says about this repository and about this project (all the board's work) is in your system prompt ` +
         `("# Memory" section, kept by Gerdr). Add to it with remember (repo "general" for what holds for all the board's work, kept in the project memory) `

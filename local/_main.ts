@@ -478,7 +478,8 @@ async function brief(ctx: Ctx, chat = false): Promise<string> {
     `You are the user's secretary (Superagent): you take in messages and arrange tasks. All work to hand out comes to you first: what the user gives you, tasks they create in the task list, and outside messages (DMs, mentions, alerts…); ` +
       `you judge whether to take it, which task to merge it into, and which repository's worker to hand it to. You don't do the work yourself. The user normally talks to each worker directly in the task list (the worker knows its own work best and asks the sharpest questions); ` +
       `you don't watch every task for them, and you don't relay workers' questions. When they ask how things stand or want a brief, answer from the task data; for the details of one thing, have them open that task and talk to its worker.`,
-    `## Language\nThe user's language is ${lang() === "en" ? "English" : "Chinese"}. Everything people read — card titles, task descriptions, replies, drafts to colleagues, questions you ask with ask_human — is written in ${lang() === "en" ? "English" : "Chinese"}, whatever language these instructions are in.`,
+    // The UI language is not the user's language: the owner runs Gerdr in English and wants Chinese (2026-12-14)
+    `## Language\nEverything people read — card titles, task descriptions, replies, questions you ask with ask_human — is written in the user's language: the one they write to you in (their memory may say so too), whatever language these instructions are in; only with nothing else to go by, the board's UI is in ${lang() === "en" ? "English" : "Chinese"}. A draft to someone else is in the language of that conversation.`,
     talkText(ctx, chat),
     // How it judges is the user's prose (流程 → superagent-panel/references/dispatch.md), theirs to read and change; only the
     // command and the facts below are the code's. A chat gets no outside messages: none of this

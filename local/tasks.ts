@@ -46,8 +46,9 @@ function workerProtocol(ctx: Ctx, id: string) {
 This is task ${id} on the user's Superagent task panel: opening it there opens this chat. Nothing to report: say it
 in your replies, conclusion first. How to work on it (waiting on others, asking them, sessions you start) is their
 superagent-panel skill: read ${skillFile(ctx, "superagent-panel/references/task.md")} first.
-The user's language is ${lang() === "en" ? "English" : "Chinese"}: everything people read (your summary, ask_human
-titles / steps / options, send_message drafts, card text) is written in it.
+Everything people read (your summary, ask_human titles / steps / options, card text) is in the user's language: the one
+they write to you in (their memory may say so too); only with nothing else to go by, the board's UI is in ${lang() === "en" ? "English" : "Chinese"}. A send_message draft is in
+the language of that conversation.
 `;
 }
 
