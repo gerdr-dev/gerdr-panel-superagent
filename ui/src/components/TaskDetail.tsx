@@ -17,6 +17,7 @@ import { Trail } from "../components/Trail";
 import { RepoBar, WhoBar } from "../components/WhoBar";
 import { ago, createdFull, day, findAsk, since, type Ask, type Task } from "../lib/tasks";
 import { run } from "../lib/gerdr";
+import { upload } from "../lib/upload";
 import * as core from "@gerdr/core";
 import { isSubmitEnter } from "../lib/utils";
 import { Md } from "../lib/markdown";
@@ -1253,6 +1254,51 @@ function Folded({ text, light }: { text: string; light: boolean }) {
   );
 }
 
+/** Gerdr's chat composer for a page with no conversation yet (core DraftComposer); absent on a Gerdr before it. */
+type DraftContent = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string } | { type: "resource_link"; uri: string; name: string })[];
+const gc = core as unknown as {
+  DraftComposer?: (p: {
+    id: string;
+    submit: (c: DraftContent) => Promise<void>;
+    agent?: string;
+    cwd?: string;
+    placeholder?: string;
+    bar?: React.ReactNode;
+    actions?: React.ReactNode;
+    top?: React.ReactNode;
+    sendLabel?: string;
+    initialText?: string;
+    handle?: (h: { focus(): void } | null) => void;
+  }) => React.ReactNode;
+  useDraftText?: (id: string) => string;
+  setDraftText?: (id: string, text: string) => void;
+};
+const DraftComposer = gc.DraftComposer;
+const useDraftText = gc.useDraftText ?? ((_id: string) => "");
+const setDraftText = (id: string, text: string) => gc.setDraftText?.(id, text);
+/** The words of what the composer sent: its text, without the "[Image #n]" labels it puts before each image. */
+const noteOf = (c: DraftContent) =>
+  c
+    .filter((b): b is { type: "text"; text: string } => b.type === "text" && !/^\[Image #\d+\]$/.test(b.text))
+    .map((b) => b.text)
+    .join("\n");
+/** Its images and files as the task's attachments: inline images uploaded to Gerdr's machine, files by their path. */
+async function filesOf(c: DraftContent) {
+  const out: { path: string; name: string; mime?: string }[] = [];
+  let n = 0;
+  for (const b of c) {
+    if (b.type === "resource_link") {
+      const path = b.uri.replace(/^file:\/\//, "");
+      out.push({ path, name: b.name || path.slice(path.lastIndexOf("/") + 1) });
+    } else if (b.type === "image") {
+      const bytes = Uint8Array.from(atob(b.data), (ch) => ch.charCodeAt(0));
+      const name = `image-${++n}.${b.mimeType.split("/")[1] || "png"}`;
+      out.push({ path: await upload(new File([bytes], name, { type: b.mimeType })), name, mime: b.mimeType });
+    }
+  }
+  return out;
+}
+
 /** Gerdr's showInCodeView with `inPane` (a Gerdr before it ignores the option and opens the conversation as usual). */
 const putInPane = (session: string, pane?: string) =>
   (core as unknown as { showInCodeView?: (s: string, r?: string, o?: { inPane?: string }) => void }).showInCodeView?.(session, undefined, pane ? { inPane: pane } : undefined);
@@ -1282,6 +1328,13 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   const brief = t.prompt ?? t.title;
   const canEdit = editable && !quoted;
   const [text, setText] = useState(t.remark ?? "");
+  // Gerdr's own chat composer (core DraftComposer): images, paste, the add-ons (voice), drafts, ⌘S, as in a chat (the
+  // person, 2026-12-14). Its words live in Gerdr's drafts under the pane's id, not in `text`; the textarea below is for
+  // a Gerdr without it
+  const draftKey = pane ?? `todo:${t.id}`;
+  const draftText = useDraftText(draftKey);
+  const boxText = DraftComposer ? draftText : text;
+  const composerHandle = useRef<{ focus(): void } | null>(null);
   // The bubble being edited: its words, or null
   const [edit, setEdit] = useState<string | null>(null);
   const [reply, setReply] = useState(t.replyDraft ?? "");
@@ -1321,8 +1374,10 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || !!a.closest("[role=dialog],[role=menu]"));
   };
   const toComposer = () => {
+    if (touch) return;
+    if (composerHandle.current) return composerHandle.current.focus();
     const el = box.current;
-    if (!el || touch) return;
+    if (!el) return;
     el.focus({ preventScroll: true });
     el.setSelectionRange(el.value.length, el.value.length);
   };
@@ -1354,16 +1409,24 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     el.setSelectionRange(el.value.length, el.value.length);
   }, []);
   useLayoutEffect(() => grow(editBox.current, 0.6), [edit]);
-  const remarkDirty = editable && text.trim() !== (t.remark ?? "").trim();
+  const remarkDirty = editable && boxText.trim() !== (t.remark ?? "").trim();
   const briefDirty = canEdit && edit !== null && !!edit.trim() && edit.trim() !== brief.trim();
   const saving = useRef<Promise<boolean> | null>(null);
-  const save = () => {
-    if (saving.current) return saving.current;
-    const v = text.trim();
+  // note: the words to keep as the notes (the composer's, as sent: it has emptied itself by then); files: added to the
+  // task's attachments
+  const save = (note = boxText, files: { path: string; name: string; mime?: string }[] = []) => {
+    if (saving.current && !files.length && note === boxText) return saving.current;
+    const v = note.trim();
     const e = edit?.trim() ?? "";
+    const noteDirty = editable && v !== (t.remark ?? "").trim();
     const p = (async () => {
-      if (!remarkDirty && !briefDirty) return true;
-      return !!(await go("edit", "edit", { id: t.id, ...(remarkDirty ? { remark: v } : {}), ...(briefDirty ? { title: firstLine(e) || t.title, prompt: e } : {}) }));
+      if (!noteDirty && !briefDirty && !files.length) return true;
+      return !!(await go("edit", "edit", {
+        id: t.id,
+        ...(noteDirty ? { remark: v } : {}),
+        ...(briefDirty ? { title: firstLine(e) || t.title, prompt: e } : {}),
+        ...(files.length ? { attachments: [...(t.attachments ?? []), ...files] } : {}),
+      }));
     })().finally(() => (saving.current = null));
     saving.current = p;
     return p;
@@ -1373,8 +1436,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   };
   // Closed with words not saved yet (⌘W, the pane's ×: a focused box taken out of the page gets no blur): saved as it
   // goes, so ⇧⌘T or opening it again finds them. Not after it was handed out (sent): they went with it
-  const last = useRef({ text, edit, remarkDirty, briefDirty, sent, id: t.id, title: t.title });
-  last.current = { text, edit, remarkDirty, briefDirty, sent, id: t.id, title: t.title };
+  const last = useRef({ text: boxText, edit, remarkDirty, briefDirty, sent, id: t.id, title: t.title });
+  last.current = { text: boxText, edit, remarkDirty, briefDirty, sent, id: t.id, title: t.title };
   useEffect(
     () => () => {
       const x = last.current;
@@ -1387,10 +1450,20 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   const foot = t.status === "todo" && !t.routing && t.assigned?.state !== "ask";
   const stepBusy = busy !== "" && busy !== "edit";
   const canStart = foot && !t.reroute && !stepBusy && sent === null && (edit === null || !!edit.trim());
-  const start = async () => {
-    if (!canStart || !(await save())) return;
+  // content: what the chat composer sent (DraftComposer), its words and images; a throw puts them back in the box
+  const start = async (content?: DraftContent) => {
+    const fromBox = content !== undefined;
+    if (!canStart) {
+      if (fromBox) throw new Error(L("现在还不能派出去", "It can't be assigned yet"));
+      return;
+    }
+    const note = (fromBox ? noteOf(content) : boxText).trim();
+    const files = fromBox ? await filesOf(content) : [];
+    if (!(await save(note, files))) {
+      if (fromBox) throw new Error(L("没存上，再试一次", "Couldn't save, try again"));
+      return;
+    }
     // As the worker's first message will read (local/tasks.ts start: the brief, then remarkOf)
-    const note = text.trim();
     setSent((edit?.trim() || brief) + (note ? `\n\n## ${L("我的备注", "My notes")}\n${note}` : ""));
     setEdit(null);
     setText("");
@@ -1399,7 +1472,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       out = await act("start", { id: t.id, ...(t.canReply ? { reply: replyOn ? reply : "" } : {}) });
     } catch (e: any) {
       setSent(null);
-      setText(note);
+      if (!fromBox) setText(note);
+      else setDraftText(draftKey, note);
       toastError?.(String(e?.message ?? e));
       return;
     }
@@ -1408,10 +1482,11 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     if (session) putInPane(session, pane);
   };
   const reroute = async () => {
-    const v = text.trim();
+    const v = boxText.trim();
     if (!v || stepBusy) return;
     if (await go("reroute", "reroute", { id: t.id, feedback: v })) {
       setText("");
+      setDraftText(draftKey, "");
       if (t.remark) void act("edit", { id: t.id, remark: "" });
     }
   };
@@ -1445,6 +1520,25 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       setOn={setReplyOn}
       onSent={() => ((typed.current = true), setReply(""), setReplyOn(false))}
     />
+  );
+  // The composer's bottom row: where and as whom it goes out, saved on the card at once
+  const composerBar = (
+    <>
+      <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+      <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+    </>
+  );
+  const rerouteButton = editable && !t.assigned && (
+    <Button
+      variant="ghost"
+      className="shrink-0 text-[12px] text-muted-foreground"
+      disabled={!boxText.trim() || stepBusy || sent !== null}
+      title={L("把框里的话交给秘书，它按你的意见重排（换仓库、拆开、换人）", "Hand the box's words to the secretary to reassign (another repository, split, someone else)")}
+      onClick={() => void reroute()}
+    >
+      {busy === "reroute" ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5 md:hidden" />}
+      <span className="max-md:sr-only">{L("让秘书重排", "Ask secretary to reassign")}</span>
+    </Button>
   );
   const header = (toggle: React.ReactNode) => (
     // One line over the chat's column, so the bubble sits where the worker's chat will draw its first message
@@ -1536,6 +1630,21 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       </div>
       {foot && !progress && (
         <div className="mx-auto w-full max-w-[800px] shrink-0 px-3 pb-3">
+          {DraftComposer ? (
+            <DraftComposer
+              id={draftKey}
+              handle={(h) => (composerHandle.current = h)}
+              initialText={t.remark}
+              agent={t.agent}
+              cwd={t.repo}
+              submit={(c) => start(c)}
+              sendLabel={L("派出去", "Assign")}
+              placeholder={touch ? L("补充你的判断和约束", "Your take and constraints") : L("补充你的判断和约束（接在上面这段后面），回车派出去", "Your take and constraints (sent after the text above); Enter assigns")}
+              top={replyBox || undefined}
+              bar={composerBar}
+              actions={rerouteButton}
+            />
+          ) : (
           <div className="gerdr-composer rounded-2xl">
             {replyBox}
             <textarea
@@ -1563,21 +1672,9 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
             <div className="flex items-center gap-1 px-2 pb-2">
               {/* On a phone the chips keep their width (cut, "Auto" read "A") and the row scrolls sideways */}
               <div className="flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden max-md:[&_*]:shrink-0">
-                <RepoBar repo={t.repo ?? ""} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
-                <WhoBar t={t} onChange={(patch) => void go("edit", "edit", { id: t.id, ...patch })} />
+                {composerBar}
               </div>
-              {editable && !t.assigned && (
-                <Button
-                  variant="ghost"
-                  className="text-[12px] text-muted-foreground"
-                  disabled={!text.trim() || stepBusy || sent !== null}
-                  title={L("把框里的话交给秘书，它按你的意见重排（换仓库、拆开、换人）", "Hand the box's words to the secretary to reassign (another repository, split, someone else)")}
-                  onClick={() => void reroute()}
-                >
-                  {busy === "reroute" ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5 md:hidden" />}
-                  <span className="max-md:sr-only">{L("让秘书重排", "Ask secretary to reassign")}</span>
-                </Button>
-              )}
+              {rerouteButton}
               <button
                 aria-label={L("派出去", "Assign")}
                 title={L("派出去（回车）", "Assign (Enter)")}
@@ -1589,6 +1686,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               </button>
             </div>
           </div>
+          )}
         </div>
       )}
     </div>
