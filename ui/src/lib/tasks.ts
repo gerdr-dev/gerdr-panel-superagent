@@ -495,7 +495,7 @@ export function useTasks(opts?: { needDone?: boolean }) {
     }
     if (fn === "drop" && id && toast)
       // Its title, not only its number: "Dropped t613" said nothing about which one went (the person, 2026-12-14)
-      toast(task?.title ? L("已放弃「{t}」", "Dropped “{t}”", { t: task.title.length > 40 ? `${task.title.slice(0, 40)}…` : task.title }) : L("已放弃 {id}", "Dropped {id}", { id }), {
+      toast(task?.title ? L("已放弃「{t}」", "Dropped “{t}”", { t: task.title }) : L("已放弃 {id}", "Dropped {id}", { id }), {
         duration: 10000,
         action: {
           label: L("撤销", "Undo"),
