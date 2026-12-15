@@ -421,7 +421,7 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
         `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n${text}\n\n` +
         `The user said this themselves in this conversation; it is not a new message from the other side: don't answer the other side. If it is about this task: they may have answered the other side already, or put it differently; adjust to it from here on, ` +
         `and don't send what they said again. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
-        `and what is said there next goes to the secretary first; only saying "not mine" in your reply doesn't count.` +
+        `and what is said there next goes to the secretary first (an answer you wait_for there still comes straight to you, so that is no reason to keep it); only saying "not mine" in your reply doesn't count.` +
         (drafts.length ? `\n\nDrafts you wrote to this conversation, still waiting for the user to send:\n${draftLines(drafts)}\nOut of date → take them back with drop_reply; to say it differently → send_message with replaces.` : ""),
       on: ev.key ? { source: ev.source, key: ev.key } : undefined,
       followup: ev.id,
@@ -938,6 +938,9 @@ export async function evaluate(ctx: Ctx, ids: string[], tasks: Task[], hint?: st
 export async function handBack(ctx: Ctx, task: string, eventId: string, reason: string, tasks: Task[]) {
   const it = state(ctx).items.filter((x) => x.event.id === eventId && x.state === "delivered").pop();
   if (!it || !it.tasks?.includes(task)) throw new Error(`Message ${eventId} wasn't given to ${task} (use the message id written in the message you got)`);
+  // Only the thread entry goes: an open wait_for on the same conversation still routes its messages here (follows()).
+  // 2026-12-15: t229 kept an unrelated message of the user's in a DM because the tool said it "stops following" and
+  // feared losing the reply it was waiting for there; the descriptions now say the wait keeps it.
   // The task stops following that conversation: what's said there next goes to the secretary first again, until it
   // attaches something to this task again (thread or DM alike: some chats have no threads)
   const ev = it.event;
