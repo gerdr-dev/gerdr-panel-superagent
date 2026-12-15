@@ -54,9 +54,8 @@ Messages from the task panel only say what happened; what to do is here:
 
 - **Someone went on in a conversation you follow** ("[Slack: Zhang San went on]" and the like, with a message number): if it's this task's business, carry on as usual, see "What comes next in the conversation" below.
   Beyond this task, or another task's business (including the other side answering something I myself asked there that has nothing to do with this task): give it back with `hand_back` (with the message number); don't answer it yourself.
-  Only writing "this isn't mine" in your reply doesn't give it back: the conversation stays with you, the next message comes to you all the same, and the secretary never sees it. Once given back, this task no longer follows that conversation;
-  what's said there next goes to the Superagent first, and comes back to you only if it's yours.
-  You lose nothing by giving back: the Superagent still sends you what's said there about this task, and an open `wait_for` there still wakes you.
+  - Not given back (only "not mine" in your reply): nobody handles this message, the secretary never sees it, and everything said there keeps coming to you.
+  - Given back: the secretary handles it, and reads what's said there next, sending you only what's about this task (an open `wait_for` there still wakes you directly). You lose nothing.
 - **I myself said something in a conversation you follow** ("[Slack: the user said]"): no need to answer the other side. If it concerns this task, adjust by it; if I'm talking about something else there, give it back with `hand_back` too, so the task stops following that conversation.
 - **What you waited for came / time is up** (a task panel message saying the check you waited on passed, or that time is up and you should come back and look): if there's a result, carry on; if it's not ready yet, follow "Past the time and nothing yet" below — look first, chase if you should — then `wait_for` again (with a timeout). Only that one item woke you; your other waits are still open.
 - **I answered, or did the step you asked for**: carry on with my answer.
