@@ -883,7 +883,7 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
       : "",
     e.text || e.title || "",
     e.files?.length ? `Attachments:\n${e.files.map((f) => `- ${f.name}: ${f.path}`).join("\n")}` : "",
-    it.handBacks?.length ? `The workers it went to gave it back:\n${it.handBacks.map((h) => `- ${h.task}: ${h.reason}`).join("\n")}` : "",
+    it.handBacks?.length ? `The workers it went to gave it back (not theirs: don't attach it to them again):\n${it.handBacks.map((h) => `- ${h.task}: ${h.reason}`).join("\n")}` : "",
     related.length ? `Tasks in this conversation: ${related.map((t) => `${t.id} "${t.title}" (${t.status})`).join(", ")}` : "",
     hints.length ? `Clues (numbers and links in this message and the talk before it appeared in these tasks' conversations; whether it is the same matter is for you to judge):\n${hints.join("\n")}` : "",
     hint ? `The user asked you to judge this one again${it.reason ? ` (last time: ${it.state}, reason: ${say(it.reason, "en")})` : ""}. The user's view: ${hint}\nDecide again by it.` : "",

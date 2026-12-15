@@ -73,6 +73,13 @@ async function one(d: Decision, ctx: Ctx) {
       // Why this task: the user asks "why did that message go there?" and the secretary, asked later, has no memory of
       // it (c700 → t202, 2026-11-25: attached without a word, nobody could say why). 去向 shows it.
       if (!d.reason?.trim()) throw new Error("attach needs a reason: why this task (which words in the message match which part of the task)");
+      // Its worker already said it isn't theirs (hand_back): attaching it back only bounces it again. Only the user's
+      // own say-so (去向's 重新判断, which sets hint) sends it back there.
+      const back = it.handBacks?.find((h) => h.task === t.id);
+      if (back && !it.hint)
+        throw new Error(
+          `${t.id}'s worker gave this message back ("${back.reason}"): don't attach it to ${t.id} again. Attach it to another task, make it a new one, or ignore it; if you think it really is ${t.id}'s, leave it (ignore) and say so in the reason, so the user can send it back with 重新判断`,
+        );
       // A card still in 待办 is what the user reads before sending it out, and what its worker is sent: the message's
       // material (a trace, the expected value, who said what) is folded into it, not left as a raw "went on" tail nor
       // promised for later. 2026-11-26, c898: a trace for t341 was judged ignore with "I'll bring it along when it's handed out" — the
