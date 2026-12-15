@@ -421,7 +421,7 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
         `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n${text}\n\n` +
         `The user said this themselves in this conversation; it is not a new message from the other side: don't answer the other side. If it is about this task: they may have answered the other side already, or put it differently; adjust to it from here on, ` +
         `and don't send what they said again. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
-        `and what is said there next goes to the secretary first (an answer you wait_for there still comes straight to you, so that is no reason to keep it); only saying "not mine" in your reply doesn't count.` +
+        `and what is said there next goes to the secretary first; only saying "not mine" in your reply doesn't count.` +
         (drafts.length ? `\n\nDrafts you wrote to this conversation, still waiting for the user to send:\n${draftLines(drafts)}\nOut of date → take them back with drop_reply; to say it differently → send_message with replaces.` : ""),
       on: ev.key ? { source: ev.source, key: ev.key } : undefined,
       followup: ev.id,
