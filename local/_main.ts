@@ -936,7 +936,10 @@ export async function evaluate(ctx: Ctx, ids: string[], tasks: Task[], hint?: st
  * hand it back").
  */
 export async function handBack(ctx: Ctx, task: string, eventId: string, reason: string, tasks: Task[]) {
-  const it = state(ctx).items.filter((x) => x.event.id === eventId && x.state === "delivered").pop();
+  // Every state in which a message went to a task: "delivered" (followed straight to its owners), "attached" (the
+  // secretary judged it part of an existing task) and "accepted" (it started a task). Only "delivered" was accepted
+  // until 2026-12-15, so an alert the secretary attached to t1091 could not be given back.
+  const it = state(ctx).items.filter((x) => x.event.id === eventId && (x.state === "delivered" || x.state === "attached" || x.state === "accepted")).pop();
   if (!it || !it.tasks?.includes(task)) throw new Error(`Message ${eventId} wasn't given to ${task} (use the message id written in the message you got)`);
   // Only the thread entry goes: an open wait_for on the same conversation still routes its messages here (follows()).
   // 2026-12-15: t229 kept an unrelated message of the user's in a DM because the tool said it "stops following" and
