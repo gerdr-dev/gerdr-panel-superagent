@@ -4,6 +4,17 @@
   "assistant": "/part/secretary",
   "parts": [
     {
+      "path": "/part/tasks",
+      "title": "任务列表",
+      "titles": {
+        "en": "Tasks"
+      },
+      "description": "所有任务按状态分组，等你的排前面",
+      "descriptions": {
+        "en": "Every task by status, the ones that need you first"
+      }
+    },
+    {
       "path": "/part/secretary",
       "title": "秘书",
       "titles": {

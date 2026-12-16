@@ -1154,7 +1154,7 @@ const needsPerson = (t: Task) => t.column === "you" || heldOut(t).length > 0;
  * 已完成 can still ask them something or hold a reply to send, and its row said nothing (the person, 2026-12-01:
  * "待验收，似乎连 等你都不显示了"). The backend's column is the status there, so its asks are read here.
  */
-const waitsOn = (t: Task) => t.status !== "todo" && t.status !== "dropped" && (needsPerson(t) || openAsks(t).length > 0);
+export const waitsOn = (t: Task) => t.status !== "todo" && t.status !== "dropped" && (needsPerson(t) || openAsks(t).length > 0);
 
 /**
  * What its worker waits on outside (wait_for: a reply, a check, a time, another task), one per wait_for — its waits
@@ -1172,7 +1172,7 @@ function waitGroups(t: Task): { ref: string; what: string; at?: number }[] {
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 const wakeAt = (at?: number) => (at ? L(" · {t} 叫醒", " · wakes {t}", { t: hhmm(at) }) : "");
 /** The row's line while it waits: the first wait, how many more, and when the clock wakes it. */
-function waitLine(t: Task): string {
+export function waitLine(t: Task): string {
   const gs = waitGroups(t);
   if (!gs.length) return "";
   return `${L("在等：", "Waiting: ")}${sameStart(gs[0].what, t.title)}${gs.length > 1 ? L("（共 {n} 件）", " ({n} in all)", { n: gs.length }) : ""}${wakeAt(gs[0].at)}`;
@@ -1204,7 +1204,7 @@ function sameStart(text: string, title: string): string {
 
 /** What the row says under its title, as plain text: workers write Markdown (**bold**, `code`, [links](…)) and the
  * row is one truncated line of plain text, where the markers showed as literal ** and backticks (the person, t304) */
-function lineOf(t: Task): string {
+export function lineOf(t: Task): string {
   return plainLine(rawLineOf(t));
 }
 
@@ -1252,7 +1252,7 @@ function rawLineOf(t: Task): string {
 }
 
 /** A task row's second line: its number, then what it waits on the person for or its worker's newest line. */
-function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean }) {
+export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean }) {
   // The task's number leads its line: the secretary, the workers, 去向 and the cards all name tasks by it (t202), and
   // with the board gone nothing showed which row that was (the person, 2026-11-25: 「很多地方还在说编号…还是显示出来吧」)
   // While its worker runs the line shimmers like 思考中 (as it did on the board's cards); one waiting on the person
