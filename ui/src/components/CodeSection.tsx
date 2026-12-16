@@ -561,10 +561,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // Where it stands and what waits on the person are two tags (the person, 2026-11-25): 等你 read as a status of its
     // own, and tapping it gave the moves, when what one wants from it is the question it means
     const status: CodePaneTag = {
-      label: `${t.id} · ${LABEL[at]}`,
+      // The status alone: the task id read as noise in the title bar (the person, 2026-12-16); it stays in the hover
+      label: LABEL[at],
       icon: at === "todo" ? undefined : ICON[at],
       tone: at === "running" ? "brand" : at === "review" ? "ok" : undefined,
-      title: L("这个任务在哪个状态：点一下移到别的", "Where this task is: click to move it"),
+      title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }),
       items: taskItems(t),
     };
     if (at === "todo") return status;
