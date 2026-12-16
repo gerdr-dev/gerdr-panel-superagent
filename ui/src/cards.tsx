@@ -266,11 +266,13 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
  * are questions of an ask with several, all in the ask's one task-steps card: its ref is the ask's id (lib/view askCardRef).
  */
 function Held({ rest, session }: { rest: { ref: string; title: string }[]; session: string }) {
+  // One line, the rest faded out (each question's full text on hover): a long question title wrapped to three or four
+  // lines and made the settled card much taller than the open one (user, 2026-12-16)
   return (
-    <span>
+    <span className="block truncate">
       {L("回答后一起提交：", "Sent together once these are answered: ")}
       {rest.map((q) => (
-        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title={L("跳到这个问题", "Jump to this question")} onClick={() => jumpInCode(session, q.ref.split("#")[0])}>
+        <button key={q.ref} className="mx-0.5 inline text-left underline underline-offset-2 hover:text-foreground" title={L("{t}\n点击跳到这个问题", "{t}\nClick to jump to this question", { t: q.title })} onClick={() => jumpInCode(session, q.ref.split("#")[0])}>
           {L("「{t}」", "\"{t}\"", { t: q.title })}
         </button>
       ))}
