@@ -69,7 +69,7 @@ async function one(d: Decision, ctx: Ctx) {
       return accept(ctx, it, d.title, d.parts, d.dispatch === true, d.draftReply);
     }
     case "attach": {
-      const t = receiver(live(ctx, d.task));
+      const t = receiver(notDone(live(ctx, d.task)));
       // Why this task: the user asks "why did that message go there?" and the secretary, asked later, has no memory of
       // it (c700 → t202, 2026-11-25: attached without a word, nobody could say why). 去向 shows it.
       if (!d.reason?.trim()) throw new Error("attach needs a reason: why this task (which words in the message match which part of the task)");
@@ -397,6 +397,21 @@ function live(ctx: Ctx, id?: string): Task {
   if (!id) throw new Error("Give task (tN)");
   const t = find(load(ctx).store, id);
   if (t.status === "dropped") throw new Error(`${id} was dropped`);
+  return t;
+}
+
+/**
+ * A finished task takes no more messages: what comes after it is done is new work (a task of its own, naming the old one
+ * as background), another live task's, or nothing. 2026-12-16, c3265: the secretary took t547 (done 45 minutes before,
+ * the user had closed it) for one still under way and attached a question about another matter; that woke its worker, which
+ * only handed it back. The user: "已完成的任务一律不能再挂消息，后续都开新任务或转给还在做的任务".
+ */
+function notDone(t: Task): Task {
+  if (t.status === "done")
+    throw new Error(
+      `${t.id} is done: a finished task takes no more messages. More work on the same thing → accept it as a new task, naming ${t.id} in its prompt as background${t.session ? ` (its conversation: gerdr session read ${t.session})` : ""}; ` +
+        `about a task still under way → attach it there; nothing to do → ignore`,
+    );
   return t;
 }
 

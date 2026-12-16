@@ -34,7 +34,8 @@ const DAY = 24 * 3600 * 1000;
 
 /**
  * The tasks whose worker conversation is worth looking in: on the board and not ended, or done in the last 3 days (a
- * reply to a delivery comes after it is done; attaching picks it up again). Ones without a worker have said nothing.
+ * reply to a delivery comes after it is done: the clue says which task it follows up, for a new task to name as
+ * background; a done task itself takes no more messages). Ones without a worker have said nothing.
  */
 export function liveTasks(tasks: Task[]): Task[] {
   const now = Date.now();

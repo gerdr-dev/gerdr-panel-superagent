@@ -274,7 +274,8 @@ export function follows(t: Task): { source: string; key: string }[] {
 /**
  * The tasks a message in this conversation goes to without the secretary: every live task following it. An ended
  * one gets nothing straight: whether a word after it was accepted is more work on it, about something else or just
- * "thanks" is the secretary's to judge (it sees the ended ones: sharers), and attaching it picks the task up again
+ * "thanks" is the secretary's to judge (it sees the ended ones: sharers), which makes it a new task or gives it to a
+ * live one; it can't attach it to the finished one (superagent.ts notDone(), 2026-12-16)
  * (2026-11-13, the user: "已经完成的任务一律先给秘书判断"). Dropped tasks get nothing either.
  */
 export function subscribers(tasks: Task[], e: { source: string; key?: string; actor?: string }): Task[] {
@@ -307,7 +308,7 @@ export function routeOf(ctx: Ctx, tasks: Task[], e: { source: string; key?: stri
   const owners = subscribers(tasks, e);
   const known = sharers(tasks, e);
   // 设置 → 任务对话里的后续: straight to the task's worker, or judged by the secretary first (it sees the tasks of this
-  // conversation, done ones too, and can attach it to one, pick an ended one up again, leave it, or make it new). A
+  // conversation, done ones too, and can attach it to a live one, leave it, or make it new; never attach to a done one). A
   // conversation that held more than one task is always judged: which one it is about is in the words, not the key.
   // One whose tasks all ended is too (nothing goes straight to a finished task), whoever the sender.
   // A task not handed out yet takes nothing straight either (2026-11-25): it has no worker to say "this isn't mine"
@@ -335,7 +336,7 @@ export function placeOf(e: Pick<Ev, "source" | "place" | "who" | "title">) {
 
 /**
  * A message in a conversation a task follows, handed to it: not dispatched yet → added to what will be handed out;
- * with a worker → sent to it right away (picked up again if it had ended, so its next result is answered too). The
+ * with a worker → sent to it right away (only a task not done: a done one takes no more messages, superagent.ts notDone()). The
  * worker decides: handle it within its task, or give it back (board.ts hand_back) for the main session to judge.
  */
 export async function followUp(ctx: Ctx, id: string, e: Ev) {
@@ -487,7 +488,7 @@ async function brief(ctx: Ctx, chat = false): Promise<string> {
     !chat &&
     `## Outside messages [Message cN]: one command gives the decisions for a batch\n` +
       `gerdr panel run superagent.decide '${ex({ decisions: [{ item: "c3", decision: "accept", title: "A title of a few words", parts: [{ repo: "/absolute/path" }] }, { item: "c4", decision: "ignore", reason: "a thank-you" }] })}'\n\n` +
-      `- attach: ${ex({ item: "c5", decision: "attach", task: "t9", reason: "asks about t9's database setup" })} (reason is required: why this task; the user reads it in "Where it went" and may ask you about it later; once merged, what is said next in this conversation goes straight to t9). ` +
+      `- attach: ${ex({ item: "c5", decision: "attach", task: "t9", reason: "asks about t9's database setup" })} (reason is required: why this task; the user reads it in "Where it went" and may ask you about it later; once merged, what is said next in this conversation goes straight to t9; only to a task not done: a done one takes no more messages, make more work on it a new task naming it as background). ` +
         `While t9 is still in To do, not handed out, also give "prompt": a whole new description that works in the material this message brings (traces, expected values, who said what), keeping the original request and material (it replaces the current description whole, it is not an addendum; if you already rewrote it with tasks.edit, give "edited": true instead of prompt); ` +
         `it is what the user reads before handing it out and what the worker gets. A message that is material for a To do card is merged in this way; don't judge it ignore saying "bring it along when handing out": you won't remember next turn. ` +
         `handoff: give it to another panel's intake (which there are and when, see "Other panels' intakes"; no such section means there are none). ` +
