@@ -1,6 +1,6 @@
 import { onShowSession } from "@gerdr/core";
 import { useEffect } from "react";
-import { Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { CodeSection, Fusion } from "./components/CodeSection";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { project, run } from "./lib/gerdr";
@@ -14,12 +14,17 @@ import { L } from "./lib/i18n";
 // No board (2026-11-25, the person: no fallback to it on an older Gerdr either), no workspace groups. The settings sheet takes
 // Code's place while it's open: the panel's own overlays aren't drawn over Code.
 // Put into a composed panel's block or a pane (usePanelPlace), it is one of the parts ui.json offers (pages/part/: the
-// secretary's chat, 去向), on its own: Code and our list are the panel's own screen's.
+// secretary's chat, 去向, the task list), on its own. The panel dragged whole into a split is the list with all it does.
 export default function Layout() {
-  return usePanelPlace() ? <Outlet /> : <Own />;
+  const place = usePanelPlace();
+  const { pathname } = useLocation();
+  // The panel dragged whole into another panel's split (its page "/" in a pane): the whole of it there, the list with
+  // everything it does; what it opens goes beside that pane (core CodeView in a pane). A part (/part/…) is that alone
+  if (place?.place === "pane" && !pathname.startsWith("/part/")) return <Own inPane />;
+  return place ? <Outlet /> : <Own />;
 }
 
-function Own() {
+function Own({ inPane = false }: { inPane?: boolean }) {
   const tab = useSettingsTab();
   // The sheet is on the whole window, so nothing hides it with the panel: leaving the panel closes it
   const visible = usePanelVisible();
@@ -27,7 +32,8 @@ function Own() {
     if (!visible) openSettings(null);
   }, [visible]);
   // A conversation of ours brought up from elsewhere (a notification, the inbox) is a pane like any other
-  useEffect(() => onShowSession(project, (session) => (openSettings(null), showInCode(session))), []);
+  // Only the panel's own screen takes them: a copy in a split registering too would take it away when the split closes
+  useEffect(() => (inPane ? undefined : onShowSession(project, (session) => (openSettings(null), showInCode(session)))), [inPane]);
   // 去向 names tasks: go to the task's conversation
   const toTask = (id: string) =>
     run<{ session?: string }>("tasks.get", { id }).then(
