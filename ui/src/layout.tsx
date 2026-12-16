@@ -19,8 +19,9 @@ export default function Layout() {
   const place = usePanelPlace();
   const { pathname } = useLocation();
   // The panel dragged whole into another panel's split (its page "/" in a pane): the whole of it there, the list with
-  // everything it does; what it opens goes beside that pane (core CodeView in a pane). A part (/part/…) is that alone
-  if (place?.place === "pane" && !pathname.startsWith("/part/")) return <Own inPane />;
+  // everything it does; what it opens goes beside that pane (core CodeView in a pane). Only "/": any other page in a
+  // pane is that page (a part, a 待办's card at /todo/<id>, which drew the whole list again beside the list, 2026-12-16)
+  if (place?.place === "pane" && (pathname === "/" || pathname === "")) return <Own inPane />;
   return place ? <Outlet /> : <Own />;
 }
 
