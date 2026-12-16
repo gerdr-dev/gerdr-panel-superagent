@@ -166,6 +166,14 @@ One piece of work often needs changes in several repositories. Any of these work
 Whichever: first read that repository's memory (its file is listed in the repository part of "# Memory" in the system prompt) and its `AGENTS.md` / `CLAUDE.md` / `agents.local.md`,
 and follow its rules; when handing to a subagent, put what matters into the brief. When writing down that repository's rules, `remember` with its `repo`.
 
+## Working in a worktree of your repository
+
+Once you work in a separate worktree of your task's repository (one you made with `git worktree add`, or one I pointed you to), move the session into it
+instead of running every command as `cd <worktree> && …`: Claude uses `EnterWorktree` with `path` (the worktree must show in `git worktree list`),
+Gerdr Agent / Codex create theirs with `enter_worktree`. Gerdr only learns where you work from that tool: the pane's title bar then shows the worktree and its
+branch; with `cd` it keeps showing the repository and `main`, and I read that as the work happening there. This is not "changing working directory" in the
+sense of the section above: that one is about other repositories.
+
 ## Another agent: a subagent
 
 This task is one requirement, and I talk only to you. Any help you need is **your subagent**: you brief it, you answer it, you check its result, then tell me in your reply.
