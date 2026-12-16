@@ -15,7 +15,7 @@ import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/comman
 import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
-import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, type CodePaneTag } from "../lib/view";
+import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, unspoken } from "../lib/groups";
 
@@ -809,8 +809,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       onSelect: () => showInCode(c.id),
     })),
   ];
+  // The copy in another panel's split (layout.tsx) is a second list of the same tasks: only the panel's own screen
+  // gives ⌘K, the inbox and openTask their handler, or each would answer twice and the split's closing took them away
+  const inPane = usePanelPlace()?.place === "pane";
   useSearchItems(
-    [
+    inPane ? [] : [
       ...secretaryItems,
       ...all
       .filter((t) => t.status !== "dropped" && !(t.status === "running" && untouched(t) && !paneOf.has(t.session!)))
@@ -841,7 +844,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   allRef.current = all;
   useEffect(
     () =>
-      (core as unknown as { onShowInboxItem?: (key: string, fn: (id: string) => void) => () => void }).onShowInboxItem?.(project, (id) => {
+      inPane ? undefined : (core as unknown as { onShowInboxItem?: (key: string, fn: (id: string) => void) => () => void }).onShowInboxItem?.(project, (id) => {
         const t = allRef.current.find((x) => x.id === id);
         // After the panel's switch has rendered: the panelShown effect below clears what's open while hidden
         setTimeout(() => (t?.session && t.status !== "todo" ? showInCode(t.session) : openDetail(id)));
@@ -851,7 +854,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A task opened from outside the list (the sorting room's double-click: lib/view.ts openTask), as a click on its row
   useEffect(
     () =>
-      onOpenTask((id) => {
+      inPane ? undefined : onOpenTask((id) => {
         const t = allRef.current.find((x) => x.id === id);
         if (t?.session && t.status !== "todo") showInCode(t.session);
         else openDetail(id);
@@ -986,7 +989,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
             role="button"
             className="flex size-5 items-center justify-center rounded-sm hover:bg-muted hover:text-foreground"
             title={L("新任务（⌘T）：自己选目录和 agent，直接跟它说，不经过秘书；Code 里已有的对话用最下面的「从 Code 导入」", "New task (⌘T): pick the folder and agent and talk to it directly, without the secretary. For conversations already in Code, use \"Import from Code\" at the bottom")}
-            onClick={(e) => (e.stopPropagation(), closeCodeDrawer(), newCodeTab())}
+            // In another panel's split there is no Code of ours to open a new tab in: the new-task form instead (it
+            // started the screen's own kind of conversation there, a 内容 chat)
+            onClick={(e) => (e.stopPropagation(), closeCodeDrawer(), inPane ? setCreating(true) : newCodeTab())}
           >
             <Plus className="size-3.5" />
           </span>
