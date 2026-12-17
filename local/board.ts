@@ -735,16 +735,22 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
 function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, via?: string) {
   const since = Date.now() - 30 * 86_400_000;
   const keys = conversationKeys(ctx, c, since);
-  const found = (e: GerdrEvent) => {
+  // Whom the card names: the person on the other side only when the conversation has one (a DM, a thread with one
+  // other person). It used to take the newest message's author, so a post to a channel read "to" whoever spoke there
+  // last (2026-12-17: a precheck request to #devops-support showed a bystander's name), and a DM whose newest message
+  // was the user's own showed the user's name
+  const found = (e: GerdrEvent, came: GerdrEvent[] = [e]) => {
     const ce = compact(e);
-    const where = placeOf({ ...ce, who: name || ce.who });
+    const others = new Set(came.filter((x) => x.data?.me !== true).map((x) => compact(x).who).filter(Boolean));
+    const who = name || (others.size === 1 ? [...others][0] : undefined);
+    const where = placeOf({ ...ce, who });
     const followed = !!t && threadsOf(t).some((x) => x.source === e.source && x.key === e.key);
-    return { id: e.id, source: e.source, kind: e.kind, key: e.key, actor: e.actor, title: e.title, url: e.url, reply: e.reply, who: name || ce.who, where, followed, conversation: c };
+    return { id: e.id, source: e.source, kind: e.kind, key: e.key, actor: e.actor, title: e.title, url: e.url, reply: e.reply, who, where, followed, conversation: c };
   };
   for (const key of keys) {
     const came = ctx.events.list({ key, since, limit: 50 }).filter((x) => x.reply && (!via || x.source === via));
     const e = came[came.length - 1];
-    if (e) return found(e);
+    if (e) return found(e, came);
   }
   const recent = ctx.events.list({ since, limit: 1000 }).filter((x) => x.reply?.kind && (!via || x.source === via));
   // A page link the worker has (a Meegle work item's): the newest message that came with that link answers there
