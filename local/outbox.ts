@@ -4,6 +4,7 @@
 // the user's choice, but hears it with its next message (sessions.note): not told, it went on saying "the draft still
 // waits for you" after the user had sent it (t461, 2026-12-02). DESIGN.md「回话先过目」.
 
+import { footerOf, sayTo } from "./_say";
 import { find, load, note, noticeAgent, update, type Outgoing, type Task } from "./_store";
 import { outgoingState } from "./_cardstate";
 import { L, T, setLang } from "./_i18n";
@@ -23,9 +24,9 @@ function done(state: string) {
 export function status(input: { ref: string }, ctx: Ctx) {
   setLang(ctx);
   const [task, id] = split(input?.ref);
-  if (task === SEC) return outgoingState(secDrafts(ctx).find((x) => x.id === id));
+  if (task === SEC) return outgoingState(secDrafts(ctx).find((x) => x.id === id), footerOf(ctx));
   const t = load(ctx).store.tasks.find((x) => x.id === task);
-  return outgoingState(t?.outbox?.find((x) => x.id === id));
+  return outgoingState(t?.outbox?.find((x) => x.id === id), footerOf(ctx));
 }
 
 /**
@@ -44,7 +45,7 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   if (!text) throw new Error(L("内容是空的", "It's empty"));
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
-  ev.reply(o.to as any, text);
+  sayTo(ctx, o.to, text);
   const r = update(ctx, (s) => {
     const x = find(s, task);
     const y = x.outbox!.find((z) => z.id === id)!;
@@ -66,7 +67,7 @@ function sendSec(id: string, input: { ref: string; text?: string }, ctx: Ctx) {
   if (!text) throw new Error(L("内容是空的", "It's empty"));
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
-  ev.reply(o.to as any, text);
+  sayTo(ctx, o.to, text);
   const y = secSettle(ctx, id, { state: "sent", ...(text !== o.text ? { text, edited: true } : {}) }, done);
   tellSecretary(ctx, y);
   return { ref: input.ref, state: y.state };

@@ -14,6 +14,7 @@
 // replaced by time (DESIGN.md「秘书」). It replaced a one-off router per task and the panel's own chat on the right. Every event is logged with where it went
 // (user/data/superagent.json items), so "what happened to that message" always has an answer.
 
+import { footerOf } from "./_say";
 import { agentText } from "./_letgo";
 import { intakesText } from "./_intakes";
 import { workflow } from "./_config";
@@ -858,7 +859,9 @@ function sentBy(ctx: Ctx, tasks: Task[], e: Ev): (text: string) => string | unde
     if (t.origin?.source === e.source && t.origin?.key === e.key && ackText)
       for (const ack of new Set([ackFor(ackText, "zh"), ackFor(ackText, "en")])) by.set(norm(ack.split("{id}").join(t.id).split("{title}").join(t.title)), t.id);
   }
-  return (text) => by.get(norm(text));
+  // A source without a footer of its own has ours as the message's last line (_say.ts)
+  const foot = norm(footerOf(ctx));
+  return (text) => by.get(norm(text)) ?? (foot && norm(text).endsWith(foot) ? by.get(norm(text).slice(0, -foot.length)) : undefined);
 }
 
 /** hint: the user sent it back to be judged again with this to say (superagent.retry); then the last decision goes too. */

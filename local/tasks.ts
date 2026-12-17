@@ -1,3 +1,4 @@
+import { footerOf, sayTo } from "./_say";
 import { tellInbox } from "./_inbox";
 import { modeFor } from "./_letgo";
 import { tellBadge } from "./_badge";
@@ -277,7 +278,8 @@ function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpe
     ...t,
     waits: open(t).length ? open(t).map((w) => ({ ...w, wake: wakeText(w) })) : undefined,
     helpers: kids.length ? kids.map(({ user, ...k }) => ({ ...k, left: user })) : undefined,
-    cards: cardStates(t),
+    // The settings are read only for a task with a draft waiting: this runs for every row of the list
+    cards: cardStates(t, t.outbox?.some((o) => o.state === "pending") ? footerOf(ctx) : ""),
     live: sess ? { status: sess.status, waiting: sess.waiting, waitingSince: sess.waitingSince, turnStartedAt: sess.turnStartedAt, updatedAt: sess.updatedAt, error: sess.error, title: sess.title } : null,
     column: column(t, sess),
     stopped: halted || undefined,
@@ -891,7 +893,7 @@ export async function start(
   if (typeof out.replyOnStart === "string") {
     if (out.replyOnStart && out.origin?.reply)
       try {
-        (ctx as any).events.reply({ ...out.origin, at: 0 }, out.replyOnStart);
+        sayTo(ctx, { ...out.origin, at: 0 }, out.replyOnStart);
       } catch (err: any) {
         ctx.log(`replying on ${out.origin.source}/${out.origin.kind} failed: ${err?.message ?? err}`);
       }
@@ -945,7 +947,7 @@ export function ackOrigin(ctx: Ctx, t: Task) {
   if (!t.origin?.reply || !ackText) return; // the reply text emptied: nothing to send
   const text = ackText.split("{id}").join(t.id).split("{title}").join(t.title);
   try {
-    (ctx as any).events.reply({ ...t.origin, at: 0 }, text);
+    sayTo(ctx, { ...t.origin, at: 0 }, text);
   } catch (err: any) {
     ctx.log(`replying on ${t.origin.source}/${t.origin.kind} failed: ${err?.message ?? err}`);
   }

@@ -1,6 +1,7 @@
 // The Superagent's decisions and its log: what the main session calls (decide) and what the page reads (log,
 // retry). How it works is in _main.ts; why, in DESIGN.md「Superagent」.
 
+import { sayTo } from "./_say";
 import { logDone, opens } from "./_letgo";
 import { ackOrigin, add, dispatch, drop, edit, lastWords, say, start } from "./tasks";
 import { activity, find, load, memberName, members, note, update, type Task } from "./_store";
@@ -429,7 +430,7 @@ function receiver(t: Task): Task {
 function answer(ctx: Ctx, it: Item, text: string) {
   if (!it.event.reply) return;
   try {
-    (ctx as any).events.reply({ ...it.event, at: 0 }, text);
+    sayTo(ctx, { ...it.event, at: 0 }, text);
   } catch (err: any) {
     ctx.log(`回复失败：${err?.message ?? err}`);
   }

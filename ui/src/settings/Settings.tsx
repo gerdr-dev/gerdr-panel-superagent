@@ -206,6 +206,13 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
                 <input className={cn(input, W_TEXT)} value={s.ackText} placeholder={L("留空就不回", "Empty: no reply")} onChange={(e) => put("ackText", e.target.value)} />
               </Row>
             )}
+            <Row
+              label={L("消息脚注", "Message footer")}
+              hint={L("agent 以你的名义发的每条消息末尾都带上这句；留空就不带", "Ends every message agents send in your name; empty adds nothing")}
+              more={L("worker 和秘书发的消息、你在卡片上点「发送」的草稿、自动回的「收到」都带。你自己在待办里写的回复不带。Slack（我的账号）显示成消息下面的灰色小字，别的渠道是末尾另起一行。", "On messages workers and the secretary send, drafts you send from their card, and the automatic reply. Not on a reply you write yourself in To do. Slack (my account) shows it as small grey text under the message; elsewhere it is a last line of its own.")}
+            >
+              <input className={cn(input, W_TEXT)} value={s.footer} maxLength={100} placeholder={L("例如：Claude 代发", "e.g. Sent by Claude")} onChange={(e) => put("footer", e.target.value)} />
+            </Row>
           </Section>
         </>
       )}

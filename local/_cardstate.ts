@@ -7,10 +7,10 @@ import { type Ask, type Outgoing, type Task } from "./_store";
 import { isOutside, sessionWakes, wakeItem, wakeText, type Wait } from "./_waits";
 import { L, say } from "./_i18n";
 
-/** A held reply (outbox.status). */
-export function outgoingState(o: Outgoing | undefined) {
+/** A held reply (outbox.status). footer: what will be added under it when it goes (_say.ts), shown while it waits. */
+export function outgoingState(o: Outgoing | undefined, footer = "") {
   if (!o) return { state: "missing" };
-  return { state: o.state, text: o.text, where: o.where, doneAt: o.doneAt, edited: o.edited, reason: o.reason && say(o.reason) };
+  return { state: o.state, text: o.text, where: o.where, doneAt: o.doneAt, edited: o.edited, reason: o.reason && say(o.reason), ...(footer && o.state === "pending" ? { footer } : {}) };
 }
 
 /** An ask, or one question of it (tasks.status). qid: the question, for a card ref like a5#2. */
@@ -54,12 +54,12 @@ export function waitsState(t: Task, ws: Wait[]) {
  * Every card state of t, keyed the way ui/src/cards.tsx looks them up: out:<task>~<o>, step:<ask>[#q],
  * wait:<task>:<since> (one wait_for's waits share their since: _waits.ts waitOn).
  */
-export function cardStates(t: Task): Record<string, unknown> {
+export function cardStates(t: Task, footer = ""): Record<string, unknown> {
   // Sent with every board poll, so without what the card already has: the words unless the user changed them, the
   // titles (cards.tsx draws its own). With them the states were a third of the whole list (2026-11-19)
   const out: Record<string, unknown> = {};
   for (const o of t.outbox ?? []) {
-    const { text, ...st } = outgoingState(o) as { text?: string };
+    const { text, ...st } = outgoingState(o, footer) as { text?: string };
     out[`out:${t.id}~${o.id}`] = o.edited ? { ...st, text } : st;
   }
   const step = (a: Ask, q?: string) => {

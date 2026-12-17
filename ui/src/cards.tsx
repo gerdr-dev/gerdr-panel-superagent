@@ -564,7 +564,7 @@ function replyMd(text: string, slack: boolean): string {
   return lines.map((l, i) => (code[i] || !l.trim() || !lines[i + 1]?.trim() || code[i + 1] ? l : `${l}  `)).join("\n");
 }
 
-type Out = { state: "pending" | "sent" | "skipped" | "withdrawn" | "missing"; text?: string; where?: string; doneAt?: number; edited?: boolean; reason?: string };
+type Out = { state: "pending" | "sent" | "skipped" | "withdrawn" | "missing"; text?: string; where?: string; doneAt?: number; edited?: boolean; reason?: string; footer?: string };
 
 /**
  * Words a worker wrote to the people in a chat its task follows, held for the user (local/outbox.ts, 设置 → 回话
@@ -695,7 +695,11 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
               {L("恢复原文", "Restore original")}
             </button>
           )}
-          <span className="ml-auto text-muted-foreground/70">{L("⌘↵ 发送", "⌘↵ to send")}</span>
+          <span className="ml-auto min-w-0 truncate text-muted-foreground/70">
+            {/* What goes out under the words (设置 → 消息脚注), since the box only has the words */}
+            {st?.footer && `${L("末尾带「{f}」", "Ends with “{f}”", { f: st.footer })} · `}
+            {L("⌘↵ 发送", "⌘↵ to send")}
+          </span>
           {err && <span className="w-full text-bad">{err}</span>}
         </div>
       )}

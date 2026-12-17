@@ -75,6 +75,11 @@ export type Settings = {
    */
   aiReply: boolean;
   /**
+   * A line under every message the panel sends in the person's name ("Claude 代发"), so the other side knows an agent
+   * wrote it (local/_say.ts). "" = none, the default.
+   */
+  footer: string;
+  /**
    * The secretary's conversation is compacted (schedules/compact.json, hourly by default, once it has sat idle an
    * hour) when its context holds at least this percent of its window (a share, like workerCompact, not a token count:
    * the user, 2026-11-30, since windows differ by model). 1–100, required: there is no by-time mode any more (the user,
@@ -136,6 +141,7 @@ export const DEFAULTS: Settings = {
   ack: "dispatch",
   ackText: ACK_TEXT,
   aiReply: false,
+  footer: "",
   compactPercent: 30,
   compactIdleMinutes: 60,
   workerCompact: { percent: 60, idleMinutes: 30 },
@@ -174,6 +180,8 @@ export function normalize(raw: any): Settings {
     // Emptied on purpose means say nothing: falling back to the default here put "收到。" back on every save (t725)
     ackText: str(r.ackText, d.ackText),
     aiReply: typeof r.aiReply === "boolean" ? r.aiReply : d.aiReply,
+    // One short line: it is drawn as a footnote, and is added to every message
+    footer: [...str(r.footer, d.footer).replace(/\s+/g, " ")].slice(0, 100).join(""),
     // The old compactTokens (a token count) can't be turned into a share without the window: it falls back to the default
     compactPercent: Math.min(100, count(r.compactPercent, d.compactPercent)) || d.compactPercent,
     compactIdleMinutes: count(r.compactIdleMinutes, d.compactIdleMinutes),

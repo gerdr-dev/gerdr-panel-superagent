@@ -17,6 +17,7 @@
 
 - 仓库列表：`settings.get` 看现在的 `repos`，`settings.set '{"repos":[…]}'` 整个列表替换（先读出来、加上新的再写回，每项 `{"path","note"}`）。
 - 任务列表的排序：`settings.set '{"runningOrder":"recent"}'`（「进行中」只按时间，最新的在前）或 `"waiting-first"`（等你的排最前，默认）。
+- 以用户名义发的消息末尾带一句脚注（让对方知道是 agent 发的）：`settings.set '{"footer":"Claude 代发"}'`，`""` 是不带（默认）。
 - 分拣站那张图（用户在图左上角的齿轮里也能改）：`settings.set '{"sortingRoom":{"hours":24}}'`，只写要改的那几项。
   `hours` 画最近几小时（1–48，默认 24）、`rows` 每个分支最多画几个（3–20，默认 8）。
 - Let it go：策略在设置里的 `letgo.policies`（`settings.set '{"letgo":{"policies":[…]}}'`，整个列表替换；每套的形状见
