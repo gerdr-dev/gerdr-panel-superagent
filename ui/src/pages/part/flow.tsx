@@ -1,3 +1,8 @@
+/**
+ * 消息经秘书分到各任务的流向图，下面是等你处理的事
+ * @title 分拣站
+ * @en Sorting room — How messages went through the secretary to tasks, and what waits on you
+ */
 import * as core from "@gerdr/core";
 import type { CardProps } from "@gerdr/core";
 import clsx from "clsx";
@@ -17,7 +22,7 @@ import { openTask as openFromList, showInCode, useCodeSession } from "../../lib/
 import { useListGroups } from "../../lib/groups";
 import { usePanelChange, useRefresh } from "../../lib/visible";
 
-// A part (ui.json "parts"): the sorting room. Above, a tree from the sources through the secretary to the tasks by
+// A part (Gerdr lists every file in pages/part/, shown by the comment heading it): the sorting room. Above, a tree from the sources through the secretary to the tasks by
 // the task list's statuses, with the lines messages took lately (flow/Graph.tsx); below, what waits on the person, to settle without
 // opening each conversation: a worker's question answered, a step marked done, a message drafted in their name sent or
 // not. The person (2026-12-11) wanted it calm and short, and where messages go drawn as lines that stay ("需要是线条，

@@ -1,3 +1,8 @@
+/**
+ * 所有任务按状态分组，等你的排前面
+ * @title 任务列表
+ * @en Tasks — Every task by status, the ones that need you first
+ */
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Plus } from "lucide-react";
@@ -9,7 +14,7 @@ import { L } from "../../lib/i18n";
 import { type Task, useTasks } from "../../lib/tasks";
 import { showInCode, useCodeSession } from "../../lib/view";
 
-// A part (ui.json "parts"): the task list on its own, for a block of a composed panel or a pane (the person,
+// A part (Gerdr lists every file in pages/part/, shown by the comment heading it): the task list on its own, for a block of a composed panel or a pane (the person,
 // 2026-12-16: the panel offered the secretary, 去向 and the sorting room but not the list itself). The panel's own
 // screen draws its list inside Code (CodeSection), with Code's rows, menus and drag and drop; away from that host
 // those aren't there, so this is the plain reading of it: the same groups and counts (lib/groups.ts), 等你 first in
