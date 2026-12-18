@@ -2,6 +2,7 @@
  * 所有任务按状态分组，等你的排前面
  * @title 任务列表
  * @en Tasks — Every task by status, the ones that need you first
+ * @order 1
  */
 import * as core from "@gerdr/core";
 import clsx from "clsx";

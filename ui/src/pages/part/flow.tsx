@@ -2,6 +2,7 @@
  * 消息经秘书分到各任务的流向图，下面是等你处理的事
  * @title 分拣站
  * @en Sorting room — How messages went through the secretary to tasks, and what waits on you
+ * @order 4
  */
 import * as core from "@gerdr/core";
 import type { CardProps } from "@gerdr/core";

@@ -2,6 +2,7 @@
  * 外面来的每条消息去了哪
  * @title 去向
  * @en Log — Where each message from outside went
+ * @order 3
  */
 import Log from "../../settings/Log";
 import { run } from "../../lib/gerdr";

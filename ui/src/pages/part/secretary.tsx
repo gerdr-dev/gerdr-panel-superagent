@@ -2,6 +2,7 @@
  * 和秘书的对话：交代事、问进度
  * @title 秘书
  * @en Secretary — Your conversation with the secretary: hand it work, ask how things stand
+ * @order 2
  */
 import { SessionChat, toast } from "@gerdr/core";
 import { useEffect, useState } from "react";
