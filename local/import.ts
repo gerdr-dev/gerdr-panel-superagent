@@ -14,6 +14,11 @@ import { add, drop, start } from "./tasks";
 import { L, setLang } from "./_i18n";
 
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
+/**
+ * A name for a conversation: its title, unless that is only the command the terminal ran (herdr's pane title is the
+ * terminal's, e.g. "claude --resume e708…"), then its folder's name.
+ */
+export const nameOf = (title: string | undefined, cwd: string) => (!title || /^(claude|codex)(\s|$)/.test(title.trim()) ? base(cwd) : title);
 
 /**
  * { repos?: [path…], sessions?: [id…], herdr?: [pane…] } → what was done, one entry per item. A conversation still
@@ -48,7 +53,7 @@ export async function run(input: { repos?: string[]; sessions?: string[]; herdr?
       if ((s as any).tags?.panel === ctx.workspace.project) throw new Error(L("已经是这个面板的对话了", "It's this panel's conversation already"));
       if (s.status === "running" || s.status === "starting") throw new Error(L("还在跑：等它这一轮停下再导入", "Still running: import it once this turn stops"));
       if (s.status === "waiting") throw new Error(L("它在等你审批 / 回答：先在 Code 里处理掉再导入", "It waits for your approval / answer: deal with it in Code first, then import"));
-      const title = s.title || base(s.cwd);
+      const title = nameOf(s.title, s.cwd);
       // The agent it ran on, when that one still exists (a role since removed: the workers' default carries it on)
       const agent = known.has(s.agent) ? s.agent : undefined;
       const prompt =
@@ -83,7 +88,7 @@ export async function herdr(_: unknown, ctx: Ctx) {
   const h = (ctx as any).herdr;
   if (!h) return { panes: [], why: L("这个 Gerdr 还不能从 herdr 导入：升级 Gerdr 后再试", "This Gerdr can't import from herdr yet: update Gerdr first") };
   try {
-    const panes = ((await h.panes()) as any[]).filter((p) => !(p.existing && (ctx.sessions.get(p.existing) as any)?.tags?.panel === ctx.workspace.project));
+    const panes = ((await h.panes()) as any[]).map((p) => ({ ...p, title: nameOf(p.title, p.cwd) })).filter((p) => !(p.existing && (ctx.sessions.get(p.existing) as any)?.tags?.panel === ctx.workspace.project));
     return { panes };
   } catch (e: any) {
     return { panes: [], why: String(e?.message ?? e) };

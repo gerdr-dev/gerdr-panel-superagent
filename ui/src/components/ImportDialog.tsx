@@ -58,7 +58,7 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent aria-describedby={undefined} className="flex max-h-[85vh] flex-col gap-3 p-5 sm:max-w-xl">
         <DialogTitle className="text-[15px]">{L("从 Code / herdr 导入", "Import from Code / herdr")}</DialogTitle>
-        <p className="text-[12px] text-muted-foreground">{L("这个面板只列它自己的任务。Code 里已有的东西，选了才带进来，只做这一次；之后在 Code 里新开的，不会自己出现在这里。", "This panel lists only its own tasks. What's already in Code comes in only if you pick it, this once; what you open in Code later won't show up here by itself.")}</p>
+        <p className="text-[12px] text-muted-foreground">{L("这个面板只列它自己的任务。Code 和 herdr 里已有的，选了才带进来，只做这一次；之后在那边新开的，不会自己出现在这里。", "This panel lists only its own tasks. What's already in Code or herdr comes in only if you pick it, this once; what you open there later won't show up here by itself.")}</p>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <Section title={L("工作目录", "Working directories")} hint={L("这个项目的工作空间，加进「设置 → 工作目录」：秘书从里面挑，⌘T 页也列它们", "This project's workspaces, added to Settings → Working directories: the secretary picks from them, and the ⌘T page lists them too")} none={L("没有工作空间", "No workspaces")}>
             {repos.map((r) => (
@@ -72,7 +72,7 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
             ))}
           </Section>
           <Section
-            title={L("对话", "Conversations")}
+            title={L("Code 里的对话", "Code conversations")}
             hint={L("变成任务：有编号，秘书知道它，能盯 MR、能等你。每个会起一个 agent 接着原来的聊，原来那个对话关掉（记录还在）", "Become tasks: numbered, known to the secretary, able to watch MRs and wait on you. Each starts an agent that continues the old chat; the old conversation closes (its history stays)")}
             none={L("Code 里没有别的对话", "No other conversations in Code")}
             action={
