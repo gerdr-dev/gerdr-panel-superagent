@@ -943,8 +943,16 @@ export async function handBack(ctx: Ctx, task: string, eventId: string, reason: 
   // Every state in which a message went to a task: "delivered" (followed straight to its owners), "attached" (the
   // secretary judged it part of an existing task) and "accepted" (it started a task). Only "delivered" was accepted
   // until 2026-12-15, so an alert the secretary attached to t1091 could not be given back.
-  const it = state(ctx).items.filter((x) => x.event.id === eventId && (x.state === "delivered" || x.state === "attached" || x.state === "accepted")).pop();
-  if (!it || !it.tasks?.includes(task)) throw new Error(`Message ${eventId} wasn't given to ${task} (use the message id written in the message you got)`);
+  // A worker can also have got it straight (`via`) while the secretary judged it too and gave it to another task:
+  // `tasks` then holds only the secretary's pick. 2026-12-18, t229: the user's own words in a DM it followed went to
+  // it and to a card (onMine), the secretary attached them to t792, and t229's hand_back was refused, so it kept
+  // following that DM.
+  const given = (x: Item) => (x.state === "delivered" || x.state === "attached" || x.state === "accepted") && !!x.tasks?.includes(task);
+  const gotIt = (x: Item) => given(x) || !!x.via?.some((v) => v.task === task);
+  const it = state(ctx).items.filter((x) => x.event.id === eventId && gotIt(x)).pop();
+  if (!it) throw new Error(`Message ${eventId} wasn't given to ${task} (use the message id written in the message you got)`);
+  // The secretary judges it (or has: given elsewhere, let go): only stop following, don't send it to judge again
+  const judged = !given(it);
   // Only the thread entry goes: an open wait_for on the same conversation still routes its messages here (follows()).
   // 2026-12-15: t229 kept an unrelated message of the user's in a DM because the tool said it "stops following" and
   // feared losing the reply it was waiting for there; the descriptions now say the wait keeps it.
@@ -965,6 +973,7 @@ export async function handBack(ctx: Ctx, task: string, eventId: string, reason: 
   });
   const left = (now.tasks ?? []).filter((t) => !now.handBacks?.some((h) => h.task === t));
   if (left.length) return { note: `Given back; ${left.join(", ")} still handling it` };
+  if (judged) return { note: "Given back; the Superagent decides where it goes" };
   await evaluate(ctx, [now.id], tasks);
   return { note: "Given back to the Superagent to judge again" };
 }
