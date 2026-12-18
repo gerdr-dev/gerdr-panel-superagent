@@ -73,6 +73,9 @@
   **被否掉的做法：Code 的对话和任务列在同一组里。** 看着一样，秘书却什么都不知道它们。
   点「导入」后对话框马上关，导入在后台跑（`ImportDialog` 的 `importInBackground`），每个对话单独一次 `import.run`、三个并发，
   完了弹提示。用户（2026-12-18）：导入很慢，而且挡在前台什么都做不了。面板函数里的宿主调用是一个接一个跑的，一次 run 里放多个对话只能排队起 agent。
+  herdr 里的 agent pane 也在这个对话框里导（`import.herdr` 列、`import.run` 的 `herdr`）：Gerdr 先把 pane 的会话接成对话（`ctx.herdr.import`），
+  再像 Code 的对话一样 `continueFrom`，聊天以文字带过去。用户（2026-12-18）：直接转成文字，用户不会做「先在 herdr 里退出」这一步。
+  被否掉的做法：worker 直接 resume herdr 的原会话（历史是原生的，但 Codex 要先在 herdr 里退出）。
 - **秘书背后的东西**（设置、流程、记忆、触发器、定时任务、去向）是盖在整个窗口上的一张（`SettingsSheet`、`lib/portal.ts` 的 `WholeWindow`），
   从秘书那一行的齿轮打开。用户（2026-11-24）：设置不该像一页卡在另一页里面。
 - **worker 照旧 `workspace: "none"`**：不进 Code 面板的工作区，只在这个面板自己的 Code 里显示。

@@ -1041,7 +1041,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           <span className="flex size-3.5 shrink-0 items-center justify-center max-md:size-4">
             <Download className="size-3.5 max-md:size-4" />
           </span>
-          {L("从 Code 导入", "Import from Code")}
+          {L("从 Code / herdr 导入", "Import from Code / herdr")}
           {importSessions.length ? L("（{n} 个对话没导入）", " ({n} not imported)", { n: importSessions.length }) : "…"}
         </button>
       )}

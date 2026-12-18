@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Check, Folder } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as core from "@gerdr/core";
 import { run } from "../lib/gerdr";
 import { Button } from "./Button";
@@ -12,6 +12,7 @@ const toast = (core as unknown as { toast?: ((m: string) => unknown) & { error?:
 
 export type ImportRepo = { path: string; name: string; have: boolean };
 export type ImportSession = { id: string; title: string; cwd: string; agent: string; status: string; updatedAt?: number };
+type HerdrPane = { pane: string; workspace: string; tab: string; agent: string; cwd: string; title: string; status: string; existing?: string; skip?: string };
 
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 function ago(ms?: number) {
@@ -24,11 +25,18 @@ function ago(ms?: number) {
  * 从 Code 导入: what Code has in this project, to pick from. The workspaces become repositories (设置 → 仓库: what the
  * secretary picks from and the new-conversation page offers), ticked to begin with; conversations become tasks, each
  * carried on by a worker of ours (local/import.ts), unticked to begin with: every one starts an agent. Once: the panel
- * doesn't follow Code after this.
+ * doesn't follow Code after this. herdr's agent panes the same way (the person, 2026-12-18): their chat comes along as
+ * text, so nothing has to be quit in herdr first.
  */
 export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: ImportRepo[]; sessions: ImportSession[]; onClose: () => void; onDone: () => void }) {
   const [pickRepos, setPickRepos] = useState(() => new Set(repos.filter((r) => !r.have).map((r) => r.path)));
   const [pick, setPick] = useState(() => new Set<string>());
+  const [pickHerdr, setPickHerdr] = useState(() => new Set<string>());
+  // herdr's panes: asked for when the dialog opens (herdr's own CLI, a second or so); none and a reason when there's no herdr
+  const [herdr, setHerdr] = useState<{ panes: HerdrPane[]; why?: string } | null>(null);
+  useEffect(() => {
+    run<{ panes: HerdrPane[]; why?: string }>("import.herdr").then(setHerdr, (e) => setHerdr({ panes: [], why: String(e?.message ?? e) }));
+  }, []);
   const blocked = (s: ImportSession) => (inFlight.has(s.id) ? L("在后台导入…", "Importing in the background…") : s.status === "running" || s.status === "starting" ? L("在跑，停下后再导", "Running: import it once it stops") : s.status === "waiting" ? L("在等你，先去处理", "Waiting on you: deal with it first") : "");
   const free = sessions.filter((s) => !blocked(s));
   const toggle = (set: Set<string>, put: (s: Set<string>) => void, id: string) => {
@@ -40,15 +48,16 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
   // The dialog closes at once and the import goes on in the background: each conversation starts an agent (seconds
   // each, a Codex one more), and done one after another in a modal the person could do nothing else meanwhile.
   const go = () => {
-    void importInBackground([...pickRepos], [...pick], sessions);
+    void importInBackground([...pickRepos], [...pick], [...pickHerdr], sessions, herdr?.panes ?? []);
     onDone();
   };
-  const n = pickRepos.size + pick.size;
-  const picked = [pickRepos.size && L("{n} 个工作目录", "{n} working directories", { n: pickRepos.size }), pick.size && L("{n} 个对话", "{n} conversations", { n: pick.size })].filter(Boolean).join(L("、", ", "));
+  const n = pickRepos.size + pick.size + pickHerdr.size;
+  const convs = pick.size + pickHerdr.size;
+  const picked = [pickRepos.size && L("{n} 个工作目录", "{n} working directories", { n: pickRepos.size }), convs && L("{n} 个对话", "{n} conversations", { n: convs })].filter(Boolean).join(L("、", ", "));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent aria-describedby={undefined} className="flex max-h-[85vh] flex-col gap-3 p-5 sm:max-w-xl">
-        <DialogTitle className="text-[15px]">{L("从 Code 导入", "Import from Code")}</DialogTitle>
+        <DialogTitle className="text-[15px]">{L("从 Code / herdr 导入", "Import from Code / herdr")}</DialogTitle>
         <p className="text-[12px] text-muted-foreground">{L("这个面板只列它自己的任务。Code 里已有的东西，选了才带进来，只做这一次；之后在 Code 里新开的，不会自己出现在这里。", "This panel lists only its own tasks. What's already in Code comes in only if you pick it, this once; what you open in Code later won't show up here by itself.")}</p>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <Section title={L("工作目录", "Working directories")} hint={L("这个项目的工作空间，加进「设置 → 工作目录」：秘书从里面挑，⌘T 页也列它们", "This project's workspaces, added to Settings → Working directories: the secretary picks from them, and the ⌘T page lists them too")} none={L("没有工作空间", "No workspaces")}>
@@ -85,6 +94,22 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
               );
             })}
           </Section>
+          <Section
+            title={L("herdr 里的对话", "herdr conversations")}
+            hint={L("同样变成任务，之前的聊天以文字带过去；herdr 里那个不用关，也不受影响", "Become tasks too, the chat so far carried over as text; the one in herdr needn't be closed and is left as it is")}
+            none={herdr == null ? L("在读 herdr…", "Reading herdr…") : herdr.why || L("herdr 里没有 agent", "No agents in herdr")}
+          >
+            {(herdr?.panes ?? []).map((p) => {
+              const why = inFlight.has(p.pane) ? L("在后台导入…", "Importing in the background…") : p.skip || "";
+              return (
+                <Line key={p.pane} on={pickHerdr.has(p.pane)} disabled={!!why} onClick={() => toggle(pickHerdr, setPickHerdr, p.pane)} title={why || p.cwd}>
+                  {AgentIcon ? <AgentIcon agent={p.agent} className="size-3.5 shrink-0" /> : null}
+                  <span className="min-w-0 flex-1 truncate">{p.title || base(p.cwd)}</span>
+                  <span className="max-w-[50%] shrink-0 truncate text-[11px] text-muted-foreground">{why || `${p.workspace} · ${base(p.cwd)}`}</span>
+                </Line>
+              );
+            })}
+          </Section>
         </div>
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -108,30 +133,32 @@ const inFlight = new Set<string>();
  * start the agents one by one; tasks.ts writes the store with retries, so runs side by side are safe). Toasts say
  * what came of it.
  */
-async function importInBackground(repos: string[], ids: string[], sessions: ImportSession[]) {
-  const title = (id: string) => sessions.find((s) => s.id === id)?.title || id;
-  ids.forEach((id) => inFlight.add(id));
-  if (ids.length) toast?.(L("在后台导入 {n} 个对话，可以先做别的", "Importing {n} conversations in the background; carry on meanwhile", { n: ids.length }));
+async function importInBackground(repos: string[], ids: string[], panes: string[], sessions: ImportSession[], herdrPanes: HerdrPane[]) {
+  const title = (id: string) => sessions.find((s) => s.id === id)?.title || herdrPanes.find((p) => p.pane === id)?.title || id;
+  [...ids, ...panes].forEach((id) => inFlight.add(id));
+  const total = ids.length + panes.length;
+  if (total) toast?.(L("在后台导入 {n} 个对话，可以先做别的", "Importing {n} conversations in the background; carry on meanwhile", { n: total }));
   let gotRepos = 0;
   let gotTasks = 0;
   const failed: { session: string; why: string }[] = [];
-  const once = async (input: { repos?: string[]; sessions?: string[] }) => {
+  const once = async (input: { repos?: string[]; sessions?: string[]; herdr?: string[] }) => {
     try {
       const r = await run<{ repos: string[]; tasks: { task: string; worker?: string }[]; failed: { session: string; why: string }[] }>("import.run", input);
       gotRepos += r.repos.length;
       gotTasks += r.tasks.length;
       failed.push(...r.failed);
     } catch (e: any) {
-      for (const id of input.sessions ?? []) failed.push({ session: id, why: String(e?.message ?? e) });
-      if (!input.sessions?.length) toast?.error?.(String(e?.message ?? e));
+      const items = [...(input.sessions ?? []), ...(input.herdr ?? [])];
+      for (const id of items) failed.push({ session: id, why: String(e?.message ?? e) });
+      if (!items.length) toast?.error?.(String(e?.message ?? e));
     } finally {
-      input.sessions?.forEach((id) => inFlight.delete(id));
+      [...(input.sessions ?? []), ...(input.herdr ?? [])].forEach((id) => inFlight.delete(id));
     }
   };
   if (repos.length) await once({ repos });
-  const queue = [...ids];
+  const queue: { sessions?: string[]; herdr?: string[] }[] = [...ids.map((id) => ({ sessions: [id] })), ...panes.map((p) => ({ herdr: [p] }))];
   await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
-    for (let id = queue.shift(); id; id = queue.shift()) await once({ sessions: [id] });
+    for (let item = queue.shift(); item; item = queue.shift()) await once(item);
   }));
   const said = [gotRepos && L("{n} 个工作目录", "{n} working directories", { n: gotRepos }), gotTasks && L("{n} 个对话", "{n} conversations", { n: gotTasks })].filter(Boolean).join(L("、", ", "));
   if (said) toast?.(L("导入了 {said}", "Imported {said}", { said }));

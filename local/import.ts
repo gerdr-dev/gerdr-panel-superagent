@@ -16,10 +16,12 @@ import { L, setLang } from "./_i18n";
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 
 /**
- * { repos?: [path…], sessions?: [id…] } → what was done, one entry per item. A conversation still running is refused
- * (it can't be carried on mid-turn): import it once it stops.
+ * { repos?: [path…], sessions?: [id…], herdr?: [pane…] } → what was done, one entry per item. A conversation still
+ * running is refused (it can't be carried on mid-turn): import it once it stops. herdr panes are first brought into
+ * Gerdr (ctx.herdr.import: their agent sessions resumed), then carried on like a Code conversation: the worker gets the
+ * chat as text, so nothing has to be quit in herdr (the person, 2026-12-18: 直接转成文字，用户不会做「先在 herdr 里退出」).
  */
-export async function run(input: { repos?: string[]; sessions?: string[] }, ctx: Ctx) {
+export async function run(input: { repos?: string[]; sessions?: string[]; herdr?: string[] }, ctx: Ctx) {
   setLang(ctx);
   const out: { repos: string[]; tasks: { session: string; task: string; worker?: string }[]; failed: { session: string; why: string }[] } = { repos: [], tasks: [], failed: [] };
   const have = workflow(ctx).repos;
@@ -28,8 +30,18 @@ export async function run(input: { repos?: string[]; sessions?: string[] }, ctx:
     setSettings({ repos: [...have, ...fresh.map((path) => ({ path }))] }, ctx);
     out.repos = fresh;
   }
-  const known = new Set((input?.sessions?.length ? await allAgents(ctx) : []).map((a) => a.id));
-  for (const id of input?.sessions ?? []) {
+  const known = new Set((input?.sessions?.length || input?.herdr?.length ? await allAgents(ctx) : []).map((a) => a.id));
+  const ids: { id: string; key: string; from: "code" | "herdr" }[] = (input?.sessions ?? []).map((id) => ({ id, key: id, from: "code" }));
+  if (input?.herdr?.length) {
+    const h = (ctx as any).herdr;
+    if (!h) for (const pane of input.herdr) out.failed.push({ session: pane, why: L("这个 Gerdr 还不能从 herdr 导入：升级 Gerdr 后再试", "This Gerdr can't import from herdr yet: update Gerdr first") });
+    else
+      for (const r of (await h.import(input.herdr)) as { pane: string; session?: string; error?: string }[]) {
+        if (r.session) ids.push({ id: r.session, key: r.pane, from: "herdr" });
+        else out.failed.push({ session: r.pane, why: r.error || L("没接上", "Couldn't be brought in") });
+      }
+  }
+  for (const { id, key, from } of ids) {
     try {
       const s = ctx.sessions.get(id);
       if (!s) throw new Error(L("这个对话不在了", "This conversation is gone"));
@@ -39,7 +51,11 @@ export async function run(input: { repos?: string[]; sessions?: string[] }, ctx:
       const title = s.title || base(s.cwd);
       // The agent it ran on, when that one still exists (a role since removed: the workers' default carries it on)
       const agent = known.has(s.agent) ? s.agent : undefined;
-      const t = await add({ title, prompt: L("接着 Code 里的对话「{t}」做（从 Code 导入的，之前的内容都在上面）。", "Carry on with the Code conversation \"{t}\" (imported from Code; everything before is above).", { t: title }), repo: s.cwd, ...(agent ? { agent } : {}) } as any, ctx);
+      const prompt =
+        from === "herdr"
+          ? L("接着 herdr 里的对话「{t}」做（从 herdr 导入的，之前的内容都在上面）。", "Carry on with the herdr conversation \"{t}\" (imported from herdr; everything before is above).", { t: title })
+          : L("接着 Code 里的对话「{t}」做（从 Code 导入的，之前的内容都在上面）。", "Carry on with the Code conversation \"{t}\" (imported from Code; everything before is above).", { t: title });
+      const t = await add({ title, prompt, repo: s.cwd, ...(agent ? { agent } : {}) } as any, ctx);
       let started: any;
       try {
         started = await start({ id: t.id, ...(agent ? { agent } : {}), continueFrom: id }, ctx);
@@ -50,10 +66,26 @@ export async function run(input: { repos?: string[]; sessions?: string[] }, ctx:
       }
       // The original goes off the screen (its tab closes); it is kept and can be reopened from Code's history
       await ctx.sessions.close(id).catch(() => {});
-      out.tasks.push({ session: id, task: t.id, worker: started?.session });
+      out.tasks.push({ session: key, task: t.id, worker: started?.session });
     } catch (e: any) {
-      out.failed.push({ session: id, why: String(e?.message ?? e) });
+      out.failed.push({ session: key, why: String(e?.message ?? e) });
     }
   }
   return out;
+}
+
+/**
+ * herdr's agent panes on this computer, for the import dialog: { panes, why? } — why: there's nothing to list (herdr
+ * not installed, a Gerdr without ctx.herdr). Ones already this panel's (imported before) are left out.
+ */
+export async function herdr(_: unknown, ctx: Ctx) {
+  setLang(ctx);
+  const h = (ctx as any).herdr;
+  if (!h) return { panes: [], why: L("这个 Gerdr 还不能从 herdr 导入：升级 Gerdr 后再试", "This Gerdr can't import from herdr yet: update Gerdr first") };
+  try {
+    const panes = ((await h.panes()) as any[]).filter((p) => !(p.existing && (ctx.sessions.get(p.existing) as any)?.tags?.panel === ctx.workspace.project));
+    return { panes };
+  } catch (e: any) {
+    return { panes: [], why: String(e?.message ?? e) };
+  }
 }
