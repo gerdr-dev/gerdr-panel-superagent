@@ -12,7 +12,7 @@ import { txt } from "./lib/say";
 // Cards the board's panel tools put in a worker's chat (local/board.ts). Gerdr loads this file at start, so they're drawn
 // this way wherever the chat is shown: the board's drawer, or the worker's tab in Code.
 
-type Step = { status: string; handedBack?: string; title?: string; kind?: string; reason?: string; rest?: { ref: string; title: string }[] };
+type Step = { status: string; handedBack?: string; title?: string; kind?: string; reason?: string; rest?: { ref: string; title: string }[]; /** Open, and this many other questions of its ask are too */ others?: number };
 
 // Where a card stands, without asking: the board's last tasks.list carries every card's state (lib/cardstates.ts),
 // so a card in a chat opened from the board draws its real state at once. Before this each card asked on mount and
@@ -203,13 +203,18 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
   }, [st?.handedBack]);
   // The secretary's own questions (sN, answered through secretary.answer) aren't changed here: it already acted on the answer
   const changeable = st?.status === "done" && (st.kind === "choice" || st.kind === "value") && !!card.choose && !!board && card.choose.fn !== "secretary.answer";
+  // A question of several whose answer goes nowhere yet (others of its ask still open, or this one answered and held
+  // for them): no undo countdown, nothing has been sent to take back; changing it is just answering again (the user,
+  // 2026-12-18: "本来就不会立即提交的，就不要倒计时")
+  const held = card.choose?.fn === "tasks.answerQuestion" && (st?.status === "todo" ? (st.others ?? 0) > 0 : !!st?.rest?.length);
+  const ms = held ? 0 : undoMs;
   if (changing && changeable) {
     // A question of several is changed the way it's answered; an older single ask through tasks.reanswer
     const choose = { ...card.choose!, fn: card.choose!.fn === "tasks.answerQuestion" ? card.choose!.fn : "tasks.reanswer", project: board! };
     return (
       <div>
         {/* Its own ref: the first answer's pick (sent) is kept under the card's ref, and would show here as already made */}
-        <CornerCard card={{ ...card, ref: `${id}:change:${changing}`, kicker: L("改答案 · {id} · 现在是「{now}」", "Change answer · {id} · now \"{now}\"", { id, now: changing }), choose }} undoMs={undoMs} corner={corner} />
+        <CornerCard card={{ ...card, ref: `${id}:change:${changing}`, kicker: L("改答案 · {id} · 现在是「{now}」", "Change answer · {id} · now \"{now}\"", { id, now: changing }), choose }} undoMs={ms} corner={corner} />
         <button className="mb-1.5 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setChanging(false)}>
           {L("不改了", "Never mind")}
         </button>
@@ -223,7 +228,7 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
     return (
       <CornerCard
         card={card}
-        undoMs={undoMs}
+        undoMs={ms}
         corner={corner}
         done={{
           value: done ? st.handedBack : undefined,
@@ -231,7 +236,7 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
           // Answered, but its ask has other questions open: held until they're answered, the worker not told yet
           note: done && st.rest?.length ? <Held rest={st.rest} session={session} /> : done ? L("已处理", "Handled") : /^(你|You )/.test(txt(st.reason)) ? txt(st.reason) : st.reason ? L("已撤回：{reason}", "Withdrawn: {reason}", { reason: txt(st.reason) }) : L("已撤回", "Withdrawn"),
           action: changeable && (
-            <button className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => setChanging(st.handedBack ?? "")}>
+            <button className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={held ? L("还没提交，直接改", "Not sent yet: just change it") : L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => setChanging(st.handedBack ?? "")}>
               <Pencil className="size-3" />
               {L("改答案", "Change answer")}
             </button>
@@ -249,7 +254,7 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
   return (
     <CornerCard
       card={card}
-      undoMs={undoMs}
+      undoMs={ms}
       corner={
         <>
           {corner}
