@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Hourglass, Loader2, Package, Puzzle, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, Hourglass, Loader2, Package, Puzzle, X, Zap } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
@@ -55,12 +55,16 @@ function Dest({ fn }: { fn?: string }) {
 
 type TriggerInfo = { id: string; on: string; runs: number; last?: { startedAt: string; ok: boolean; error?: string } };
 
+// The add-on store callout, closed on this device
+const STORE_TIP = "superagent.triggers.storeTipClosed";
+
 export default function TriggersPage() {
   const [list, setList] = useState<Source[] | null>(null);
   const [own, setOwn] = useState<Builtin[]>([]);
   const [follow, setFollow] = useState<Followed[]>([]);
   const [runs, setRuns] = useState<Record<string, TriggerInfo>>({});
   const [err, setErr] = useState("");
+  const [storeTipClosed, setStoreTipClosed] = useState(() => localStorage.getItem(STORE_TIP) === "1");
   const load = () => {
     run<Builtin[]>("inbox.builtin").then(setOwn, () => {});
     run<Followed[]>("waits.followed").then(setFollow, () => {});
@@ -86,19 +90,31 @@ export default function TriggersPage() {
         </p>
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
-      {/* Sources come from add-ons, and a new user has none: say so up front, with the way to the store */}
-      <div className="flex items-center gap-3 rounded-lg border border-brand/40 bg-brand/10 p-3.5 max-md:flex-col max-md:items-start">
-        <Puzzle className="size-5 shrink-0 text-brand" />
-        <p className="min-w-0 flex-1 text-[13px]">
-          {L(
-            "想收 Slack、飞书 / Lark、GitLab MR、Meegle、邮件的消息？去扩展商店装对应的扩展，装好后会出现在下面，勾上就收进来。",
-            "Want messages from Slack, Lark, GitLab MRs, Meegle or email? Install their add-ons from the store; they then show up below, check one to take it in.",
-          )}
-        </p>
-        <Button className="shrink-0" onClick={() => openSettings("store")}>
-          {L("打开扩展商店", "Open the add-on store")}
-        </Button>
-      </div>
+      {/* Sources come from add-ons, and a new user has none: say so up front, with the way to the store. Closed, it
+          stays closed on this device (someone who has their add-ons doesn't need it every time) */}
+      {!storeTipClosed && (
+        <div className="relative flex items-center gap-3 rounded-lg border border-brand/40 bg-brand/10 p-3.5 pr-10 max-md:flex-col max-md:items-start">
+          <Puzzle className="size-5 shrink-0 text-brand" />
+          <p className="min-w-0 flex-1 text-[13px]">
+            {L(
+              "想收 Slack、飞书 / Lark、GitLab MR、Meegle、邮件的消息？去扩展商店装对应的扩展，装好后会出现在下面，勾上就收进来。",
+              "Want messages from Slack, Lark, GitLab MRs, Meegle or email? Install their add-ons from the store; they then show up below, check one to take it in.",
+            )}
+          </p>
+          <Button className="shrink-0" onClick={() => openSettings("store")}>
+            {L("打开扩展商店", "Open the add-on store")}
+          </Button>
+          <button
+            type="button"
+            aria-label={L("关闭", "Close")}
+            title={L("关闭", "Close")}
+            className="absolute top-2 right-2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => (localStorage.setItem(STORE_TIP, "1"), setStoreTipClosed(true))}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
       {own.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-[15px] font-semibold"><Package className="mr-1.5 inline size-4 text-brand" />{L("面板自带", "Built in")}</h2>
