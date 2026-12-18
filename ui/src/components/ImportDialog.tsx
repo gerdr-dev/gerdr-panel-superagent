@@ -39,6 +39,8 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
   }, []);
   const blocked = (s: ImportSession) => (inFlight.has(s.id) ? L("在后台导入…", "Importing in the background…") : s.status === "running" || s.status === "starting" ? L("在跑，停下后再导", "Running: import it once it stops") : s.status === "waiting" ? L("在等你，先去处理", "Waiting on you: deal with it first") : "");
   const free = sessions.filter((s) => !blocked(s));
+  const paneBlocked = (p: HerdrPane) => (inFlight.has(p.pane) ? L("在后台导入…", "Importing in the background…") : p.skip || "");
+  const freePanes = (herdr?.panes ?? []).filter((p) => !paneBlocked(p));
   const toggle = (set: Set<string>, put: (s: Set<string>) => void, id: string) => {
     const next = new Set(set);
     if (next.has(id)) next.delete(id);
@@ -98,9 +100,16 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
             title={L("herdr 里的对话", "herdr conversations")}
             hint={L("同样变成任务，之前的聊天以文字带过去；herdr 里那个不用关，也不受影响", "Become tasks too, the chat so far carried over as text; the one in herdr needn't be closed and is left as it is")}
             none={herdr == null ? L("在读 herdr…", "Reading herdr…") : herdr.why || L("herdr 里没有 agent", "No agents in herdr")}
+            action={
+              freePanes.length > 1 ? (
+                <button className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setPickHerdr(pickHerdr.size === freePanes.length ? new Set() : new Set(freePanes.map((p) => p.pane)))}>
+                  {pickHerdr.size === freePanes.length ? L("都不选", "Select none") : L("全选", "Select all")}
+                </button>
+              ) : null
+            }
           >
             {(herdr?.panes ?? []).map((p) => {
-              const why = inFlight.has(p.pane) ? L("在后台导入…", "Importing in the background…") : p.skip || "";
+              const why = paneBlocked(p);
               return (
                 <Line key={p.pane} on={pickHerdr.has(p.pane)} disabled={!!why} onClick={() => toggle(pickHerdr, setPickHerdr, p.pane)} title={why || p.cwd}>
                   {AgentIcon ? <AgentIcon agent={p.agent} className="size-3.5 shrink-0" /> : null}
