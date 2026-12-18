@@ -38,6 +38,16 @@ export function secSettle(ctx: Ctx, id: string, patch: Partial<Outgoing>, done: 
   });
 }
 
+/** Changes one whatever its state (how a send went, looked at later): undefined when it's gone. */
+export function secPatch(ctx: Ctx, id: string, patch: Partial<Outgoing>): SecOutgoing | undefined {
+  return updateState(ctx, (s) => {
+    const o = s.outbox?.find((x) => x.id === id);
+    if (!o) return undefined;
+    Object.assign(o, patch);
+    return { ...o };
+  });
+}
+
 export function secWithdraw(ctx: Ctx, id: string, reason: Text): SecOutgoing {
   return secSettle(ctx, id, { state: "withdrawn", reason }, (st) => (st === "sent" ? L("{id} 用户已经发出去了，撤不回", "{id} was already sent by the user: it can't be taken back", { id }) : L("{id} 已经不在待发送里了", "{id} is no longer pending", { id })));
 }
@@ -47,6 +57,8 @@ export function tellSecretary(ctx: Ctx, o: SecOutgoing) {
   const sent = o.state === "sent";
   const text = sent
     ? `The draft you wrote, ${o.id} (reply to ${o.where}), was sent by the user${o.edited ? ", edited before sending; what went out is" : ", as you wrote it"}:\n${o.text}`
-    : `The draft you wrote, ${o.id} (reply to ${o.where}), was not sent: the user chose not to send it:\n${o.text}`;
+    : o.state === "pending" && o.failed
+      ? `The draft you wrote, ${o.id} (reply to ${o.where}), was sent by the user but didn't go out after all (${o.failed}); it's back waiting for the user to send again.`
+      : `The draft you wrote, ${o.id} (reply to ${o.where}), was not sent: the user chose not to send it:\n${o.text}`;
   noticeAgent(ctx, o.session ?? mainId(ctx), `outbox:${SEC}~${o.id}`, text, sent ? L("你把 {id} 发给了 {w}", "You sent {id} to {w}", { id: o.id, w: o.where }) : L("你没发 {id}", "You didn't send {id}", { id: o.id }), true);
 }

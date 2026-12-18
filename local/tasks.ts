@@ -1,4 +1,4 @@
-import { footerOf, sayTo } from "./_say";
+import { footerOf, sayTo, SEND_WAIT, toDelivery } from "./_say";
 import { tellInbox } from "./_inbox";
 import { modeFor } from "./_letgo";
 import { tellBadge } from "./_badge";
@@ -925,13 +925,17 @@ export function reply(input: { id: string; text: string }, ctx: Ctx) {
   if (!t.origin?.reply) throw new Error(L("{id} 不是从能回复的对话来的", "{id} didn't come from a conversation that can be answered", { id: t.id }));
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
-  ev.reply({ ...t.origin, at: 0 }, text);
+  // Waits until it's in the chat, as the 发送 button of a draft does (outbox.ts): a failure is the button's error
+  const r = ev.reply({ ...t.origin, at: 0 }, text, {}, { wait: SEND_WAIT });
+  const d = toDelivery(r?.receipt, r?.event?.id);
+  if (d.state === "failed") throw new Error(L("没发出去：{why}", "Didn't go out: {why}", { why: d.error || L("没说原因", "no reason given") }));
   const where = t.origin.who || t.origin.title?.split(/[:：]/)[0].slice(0, 40) || t.origin.source;
   return update(ctx, (s) => {
     const x = find(s, t.id);
     const n = (x.outbox ?? []).reduce((m, o) => Math.max(m, Number(o.id.slice(1)) || 0), 0) + 1;
     const now = Date.now();
-    x.outbox = [...(x.outbox ?? []), { id: `o${n}`, text, to: x.origin as any, where, at: now, state: "sent", doneAt: now, mine: true }];
+    const unconfirmed = (d.state === "timeout" || d.state === "pending") && d.event ? d.event : undefined;
+    x.outbox = [...(x.outbox ?? []), { id: `o${n}`, text, to: x.origin as any, where, at: now, state: "sent", doneAt: now, mine: true, ...(d.link ? { link: d.link } : {}), ...(unconfirmed ? { unconfirmed } : {}) }];
     x.replyOnStart = "";
     x.ackOnStart = undefined;
     note(x, T("superagent.note.repliedNow", { where, text }));

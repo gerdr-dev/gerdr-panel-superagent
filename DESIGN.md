@@ -453,6 +453,17 @@ worker 回那段对话里的人（任务从 Slack 私信、thread 来的），�
 - `auto`：直接发，对话里留一行记录。
 - 有策略管这个仓库时，策略优先。没有时，worker 的 `delivery: "send"` 用于用户明确让它发送的那条消息，`"review"` 或省略时出待发送卡片。
 
+**发出去才算发了**（2026-12-18）：发送原来是丢一个事件就完（`ctx.events.reply`），草稿马上标「已发送」，真正往 Slack 发的
+slack-me 在后台，成败面板都不知道。那天往 #devops-support 发的两条，一条 slackctl 超时丢了，一条慢网下晚了三分多钟才到，
+面板都显示已发送，worker 以为又丢了，用 slackctl 又发了一遍。现在用 Gerdr 的回执（插件 `"receipts": true`，
+`ctx.events.reply` 的 `{ wait }`，见 Gerdr docs/dev/EVENTS.md）：
+- 用户点「发送」、`send_message` 直接发、待办里直接回复，都等插件说发到了才返回（`_say.ts` `deliverTo`，最多 120 秒，
+  在 agent 调面板工具的 3 分钟以内）。按钮转圈显示「发送中…」。
+- 失败：草稿留在待发送，卡片写「上次没发出去：原因」，按钮变「重新发送」；`send_message` 直接报错，worker 不会以为发了。
+- 等到时间还没回执不算失败（插件可能还在重试），记成已发送但 `unconfirmed`：卡片写「已交出，还没确认发到对方那里」，
+  `outbox.status` 每 30 秒再查一次（`ctx.events.receipt`）；后来说失败了就退回待发送，告诉 worker。不直接判失败，免得发两遍。
+- 没有回执的来源（别的插件、旧版 Gerdr）立刻返回 `none`，照旧当发出去了。自动发的「收到！」没人盯着，不等。
+
 **过时的草稿 worker 自己撤**（2026-11-23）：worker 写好草稿后，用户自己在 Slack 回了对方，对方接着说；worker 收到了新消息，
 却没撤掉之前的草稿，两条「待发送」挂在那里，用户差点把过时的话发出去（t202）。现在：
 - 转给 worker 的后续消息（`_main.ts` `followUp`）末尾列出同一段对话里还没发的草稿（编号 oN），用户本人先说过话时点明，

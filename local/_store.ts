@@ -125,6 +125,12 @@ export type Outgoing = {
   edited?: boolean;
   /** The person's own reply from the to-do page (tasks.reply), not a worker's draft. */
   mine?: boolean;
+  /** Sent, but the add-on hadn't said it went out when the wait ended: the event's id, to look again (outbox.status). */
+  unconfirmed?: string;
+  /** Where it is in the chat, from the add-on's receipt (slack-me: the message's link). */
+  link?: string;
+  /** Why the last try didn't go out (still pending, to send again); cleared once it goes. */
+  failed?: string;
 };
 
 /**

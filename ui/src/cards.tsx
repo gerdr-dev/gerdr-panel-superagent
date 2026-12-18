@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { X, Activity, Gavel, AlarmClock, BookmarkPlus, Bot, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
+import { X, Activity, Gavel, AlarmClock, BookmarkPlus, Bot, Check, CircleCheck, CornerUpLeft, Eye, FileText, Hourglass, Link2, LoaderCircle, MessageSquare, Pencil, Send, SquareTerminal, Undo2, UserPlus, Users } from "lucide-react";
 import * as core from "@gerdr/core";
 import { DefaultCard, registerCard, usePanelChange, type CardDone, type CardProps } from "@gerdr/core";
 import { run } from "./lib/gerdr";
@@ -564,7 +564,21 @@ function replyMd(text: string, slack: boolean): string {
   return lines.map((l, i) => (code[i] || !l.trim() || !lines[i + 1]?.trim() || code[i + 1] ? l : `${l}  `)).join("\n");
 }
 
-type Out = { state: "pending" | "sent" | "skipped" | "withdrawn" | "missing"; text?: string; where?: string; doneAt?: number; edited?: boolean; reason?: string; footer?: string };
+type Out = {
+  state: "pending" | "sent" | "skipped" | "withdrawn" | "missing";
+  text?: string;
+  where?: string;
+  doneAt?: number;
+  edited?: boolean;
+  reason?: string;
+  footer?: string;
+  /** Where it is in the chat (the add-on's receipt): opened from the row */
+  link?: string;
+  /** Sent, but the add-on hadn't said it went out when the wait ended: still asked about */
+  unconfirmed?: boolean;
+  /** Why the last try didn't go out (still pending) */
+  failed?: string;
+};
 
 /**
  * Words a worker wrote to the people in a chat its task follows, held for the user (local/outbox.ts, 设置 → 回话
@@ -578,7 +592,8 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
     c.project,
     c.ref ? `out:${c.ref}` : null,
     () => run<Out>("outbox.status", { ref: c.ref }, { project: c.project }),
-    (v) => v.state !== "pending",
+    // Sent but not confirmed yet is asked about still: outbox.status looks again, and it may come back to send again
+    (v) => v.state !== "pending" && !v.unconfirmed,
     30000,
   );
   // While it waits the words are an input box right away (no 编辑 to press first: the user asked for it, 2026-11-26),
@@ -674,17 +689,37 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
         <div className="flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
           {/* How it ended and when, on the left (the user, 2026-12-02); who it went to is in the heading, as on a message
               the worker sent itself (TaskEvent "reply", which ends with the same row) */}
-          <span className={sent ? "text-ok" : ""}>
-            {[st!.state === "missing" ? L("找不到了", "Not found") : sent ? (st!.edited ? L("改过后发了", "Sent after editing") : L("已发送", "Sent")) : st!.state === "withdrawn" ? L("过时了，没发：{reason}", "Out of date, not sent: {reason}", { reason: st!.reason ?? "" }) : L("没发", "Not sent"), st!.doneAt ? new Date(st!.doneAt).toTimeString().slice(0, 5) : ""]
+          <span className={sent ? (st!.unconfirmed ? "text-warn" : "text-ok") : ""}>
+            {[
+              st!.state === "missing"
+                ? L("找不到了", "Not found")
+                : sent
+                  ? st!.unconfirmed
+                    ? L("已交出，还没确认发到对方那里", "Handed over, not confirmed there yet")
+                    : st!.edited
+                      ? L("改过后发了", "Sent after editing")
+                      : L("已发送", "Sent")
+                  : st!.state === "withdrawn"
+                    ? L("过时了，没发：{reason}", "Out of date, not sent: {reason}", { reason: st!.reason ?? "" })
+                    : L("没发", "Not sent"),
+              st!.doneAt ? new Date(st!.doneAt).toTimeString().slice(0, 5) : "",
+            ]
               .filter(Boolean)
               .join(" · ")}
           </span>
+          {sent && st!.link && (
+            <a className="inline-flex items-center gap-1 hover:text-foreground" href={st!.link} target="_blank" rel="noreferrer">
+              <Link2 className="size-3" />
+              {L("打开", "Open")}
+            </a>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <button className="inline-flex items-center gap-1 rounded-md border border-transparent bg-brand px-2.5 py-1 font-medium text-background disabled:opacity-50" disabled={!!busy || !value.trim()} onClick={() => act("send")}>
-            <Send className="size-3" />
-            {busy === "send" ? L("发送中…", "Sending…") : edited ? L("发送改好的", "Send edited") : L("发送", "Send")}
+            {/* Waits until the add-on says it's in the chat (outbox.send): a slow network shows here, not as "sent" */}
+            {busy === "send" ? <LoaderCircle className="size-3 animate-spin" /> : <Send className="size-3" />}
+            {busy === "send" ? L("发送中…", "Sending…") : st?.failed ? L("重新发送", "Send again") : edited ? L("发送改好的", "Send edited") : L("发送", "Send")}
           </button>
           <button className="rounded-md border px-2.5 py-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50" disabled={!!busy} onClick={() => act("skip")}>
             {L("不发", "Don't send")}
@@ -700,7 +735,7 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
             {st?.footer && `${L("末尾带「{f}」", "Ends with “{f}”", { f: st.footer })} · `}
             {L("⌘↵ 发送", "⌘↵ to send")}
           </span>
-          {err && <span className="w-full text-bad">{err}</span>}
+          {(err || st?.failed) && <span className="w-full text-bad">{err || L("上次没发出去：{why}", "The last try didn't go out: {why}", { why: st!.failed! })}</span>}
         </div>
       )}
     </div>

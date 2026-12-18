@@ -2,7 +2,7 @@
 // take an ask back, or talk to the people its task came from. Gerdr serves them to the worker over MCP;
 // ctx.caller.session says which conversation called, so the task is looked up, never taken from the input.
 
-import { sayTo } from "./_say";
+import { deliverTo, SEND_WAIT, type Delivery } from "./_say";
 import { activity, find, findAsk, load, newAsk, note, openAsks as open_, askInput, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
 import { compact, follows, handBack, isMain, placeOf, state as mainState, threadsOf, type Ev } from "./_main";
 import { workflow } from "./_config";
@@ -607,6 +607,22 @@ export async function reply_requester(input: { text: string; deliver?: boolean }
   return `Sent to ${t.assigned.by ?? "them"}.`;
 }
 
+/** send_message's error when the add-on delivering it said it didn't go out. */
+function notDelivered(where: string, d: Delivery) {
+  return `It didn't go out to ${where}: ${d.error || "no reason given"}. Nothing was posted. Try send_message again in a while, or tell the user; don't post it with another tool.`;
+}
+
+/** What send_message tells the agent once it went (or isn't confirmed yet: not to be sent twice). */
+function sentNote(where: string, d: Delivery) {
+  if (d.state === "timeout" || d.state === "pending")
+    return `Handed to ${where}, but it wasn't confirmed there within ${SEND_WAIT / 1000}s (the network may be slow; it may still go out). Check the conversation before sending it again: don't post it twice. `;
+  return `Sent to ${where}${d.link ? ` (${d.link})` : ""}. `;
+}
+
+function sentKicker(where: string, d: Delivery) {
+  return d.state === "timeout" || d.state === "pending" ? L("发给 {w} · 还没确认发出", "To {w} · not confirmed yet", { w: where }) : L("发给 {w}", "To {w}", { w: where });
+}
+
 /**
  * The active policy for the repository decides how to deliver a reply. Without one, the worker can send a message
  * explicitly authorized by the user, or leave a draft.
@@ -653,7 +669,9 @@ export async function send_message(
   // so (the user, 2026-12-02: "not a card for me to click, just a note that it was sent"), unless the worker asks for review
   const send = own ? (policySends ?? input.delivery === "send") : input.delivery !== "review";
   if (!kept && send) {
-    sayTo(ctx, msg, text);
+    // Waits until it's in the chat: a failure is this tool's error, so the worker never believes it went (2026-12-18)
+    const d = deliverTo(ctx, msg, text);
+    if (d.state === "failed") throw new Error(notDelivered(where, d));
     if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
     update(ctx, (s) => {
       const x = find(s, t.id);
@@ -662,10 +680,11 @@ export async function send_message(
     });
     return {
       note:
-        `Sent to ${where}. No need to paste it again in your reply: the card shows it. ` +
+        sentNote(where, d) +
+        "No need to paste it again in your reply: the card shows it. " +
         (!own && !to.followed ? `To wait for their answer, wait_for with a message item, conversation ${to.conversation}.` : ""),
       // Whom it was for heads the card, the words below it, then Sent (已发送) and the time (the user, 2026-12-02), as a draft card the user sent
-      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: where }) }),
+      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: sentKicker(where, d) }),
     };
   }
   const o = hold(ctx, t.id, text, msg, where);
@@ -708,11 +727,12 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   const settle = open ? `${it!.id} isn't settled yet: if answering was all, superagent.decide it as ignore (reason: answered for the user); if there's work in it, accept / attach as usual.` : "";
   const send = it ? input.delivery === "send" : input.delivery !== "review";
   if (send) {
-    sayTo(ctx, msg, text);
+    const d = deliverTo(ctx, msg, text);
+    if (d.state === "failed") throw new Error(notDelivered(to.where, d));
     logDone(ctx, { kind: "sent", text: L("{w}：{text}", "{w}: {text}", { w: to.where, text }) });
     return {
-      note: `Sent to ${to.where}. No need to paste it again in your reply: the card shows it. ` + settle,
-      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: L("发给 {w}", "To {w}", { w: to.where }) }),
+      note: sentNote(to.where, d) + "No need to paste it again in your reply: the card shows it. " + settle,
+      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: sentKicker(to.where, d) }),
     };
   }
   const o = secHold(ctx, text, msg, to.where, ctx.caller.session);

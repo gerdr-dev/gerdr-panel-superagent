@@ -10,7 +10,19 @@ import { L, say } from "./_i18n";
 /** A held reply (outbox.status). footer: what will be added under it when it goes (_say.ts), shown while it waits. */
 export function outgoingState(o: Outgoing | undefined, footer = "") {
   if (!o) return { state: "missing" };
-  return { state: o.state, text: o.text, where: o.where, doneAt: o.doneAt, edited: o.edited, reason: o.reason && say(o.reason), ...(footer && o.state === "pending" ? { footer } : {}) };
+  return {
+    state: o.state,
+    text: o.text,
+    where: o.where,
+    doneAt: o.doneAt,
+    edited: o.edited,
+    reason: o.reason && say(o.reason),
+    ...(footer && o.state === "pending" ? { footer } : {}),
+    // How the send went (Gerdr's receipts): where it is, not confirmed yet, or why the last try didn't go out
+    ...(o.link ? { link: o.link } : {}),
+    ...(o.unconfirmed ? { unconfirmed: true } : {}),
+    ...(o.failed && o.state === "pending" ? { failed: o.failed } : {}),
+  };
 }
 
 /** An ask, or one question of it (tasks.status). qid: the question, for a card ref like a5#2. */

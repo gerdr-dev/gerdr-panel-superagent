@@ -82,6 +82,7 @@
   "superagent.note.expired": "\"{t}\" expired: asked the worker for a new one",
   "superagent.note.noAnswerNeeded": "The user said \"{t}\" needs no answer",
   "superagent.note.notSentOut": "Superagent's turn ended without sending it out: send it again, or ask in its conversation",
+  "superagent.note.notDelivered": "The message to {w} didn't go out after all ({error}): back to send again",
   "superagent.note.notSentTo": "Not sent to {w}: {text}",
   "superagent.note.policyPicked": "Decided \"{t}\" for the user by policy: {pick}",
   "superagent.note.policyPickedWhy": "Decided \"{t}\" for the user by policy: {pick} ({why})",

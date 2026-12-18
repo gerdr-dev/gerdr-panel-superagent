@@ -82,6 +82,7 @@
   "superagent.note.expired": "「{t}」过期了，让 worker 重新生成",
   "superagent.note.noAnswerNeeded": "用户说「{t}」不用答了",
   "superagent.note.notSentOut": "Superagent 这一轮结束了也没派出去：再派一次，或在它的对话里问问",
+  "superagent.note.notDelivered": "发给 {w} 的消息最后没发出去（{error}），回到待发送",
   "superagent.note.notSentTo": "没发给 {w}：{text}",
   "superagent.note.policyPicked": "按策略替用户定了「{t}」：{pick}",
   "superagent.note.policyPickedWhy": "按策略替用户定了「{t}」：{pick}（{why}）",
