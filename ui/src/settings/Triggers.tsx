@@ -1,8 +1,8 @@
-import { ChevronDown, ChevronRight, Hourglass, Loader2, Package, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, Hourglass, Loader2, Package, Puzzle, Zap } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
-import { project, run } from "../lib/gerdr";
+import { openSettings, project, run } from "../lib/gerdr";
 import { ago } from "../lib/tasks";
 import { usePoll } from "../lib/visible";
 import { isZh, L } from "../lib/i18n";
@@ -76,20 +76,25 @@ export default function TriggersPage() {
         <h1 className="text-[22px] font-semibold tracking-tight">{L("触发器", "Triggers")}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {L(
-            "这个面板收哪些事（私信、@ 你、MR、告警、worker 的状态……），都在这一页；每条下面的「→」写着收进来的事交给谁：秘书、在等的 worker，还是只由面板代码处理（每条消息最后去了哪，看「去向」）。能选什么取决于装了哪些插件、有哪些事件来过；来源支持回复的，接了活会回到原来的对话里说一声（设置 → 回复对方）；之后要回什么由干活的 agent 自己判断、自己回。",
-            "What this panel takes in (DMs, @ you, MRs, alerts, workers' status…), all on this page; the “→” under each says who gets it: the secretary, the waiting worker, or only the panel's code (where each message ended up is under Log). What you can pick depends on the add-ons installed and the events seen so far; for a source that can reply, taking on work says so in the original conversation (Settings → Reply to the sender), and what to reply after that is up to the agent doing the work.",
+            "这个面板收哪些事。每条下面的「→」写着交给谁：秘书、在等的 worker，或只由面板代码处理；每条消息最后去了哪，看「去向」。",
+            "What this panel takes in. The “→” under each says who gets it: the secretary, the waiting worker, or only the panel's code; where each message ended up is under Log.",
           )}
         </p>
       </header>
       {err && <p role="alert" className="text-[13px] text-bad">{err}</p>}
-      {list && !list.some((s) => s.on.startsWith("gitlab/") && !!s.addon) && (
-        <p className="text-[12px] text-muted-foreground">
+      {/* Sources come from add-ons, and a new user has none: say so up front, with the way to the store */}
+      <div className="flex items-center gap-3 rounded-lg border border-brand/40 bg-brand/10 p-3.5 max-md:flex-col max-md:items-start">
+        <Puzzle className="size-5 shrink-0 text-brand" />
+        <p className="min-w-0 flex-1 text-[13px]">
           {L(
-            "任务开的 MR（worker 用 wait_for 等着的）有了新情况才会叫醒它，要装 GitLab MR 插件（设置 → 扩展 → 商店，或 gerdr addon install gitlab），并且 glab 在这台电脑上登录过那个 GitLab。",
-            "For news on a task's MR (one a worker waits on with wait_for) to wake it, install the GitLab MR add-on (Settings → Add-ons → Store, or gerdr addon install gitlab), with glab signed in to that GitLab on this computer.",
+            "想收 Slack、飞书 / Lark、GitLab MR、Meegle、邮件的消息？去扩展商店装对应的扩展，装好后会出现在下面，勾上就收进来。",
+            "Want messages from Slack, Lark, GitLab MRs, Meegle or email? Install their add-ons from the store; they then show up below, check one to take it in.",
           )}
         </p>
-      )}
+        <Button className="shrink-0" onClick={() => openSettings("store")}>
+          {L("打开扩展商店", "Open the add-on store")}
+        </Button>
+      </div>
       {own.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-[15px] font-semibold"><Package className="mr-1.5 inline size-4 text-brand" />{L("面板自带", "Built in")}</h2>
