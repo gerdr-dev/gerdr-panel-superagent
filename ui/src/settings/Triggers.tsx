@@ -93,25 +93,25 @@ export default function TriggersPage() {
       {/* Sources come from add-ons, and a new user has none: say so up front, with the way to the store. Closed, it
           stays closed on this device (someone who has their add-ons doesn't need it every time) */}
       {!storeTipClosed && (
-        <div className="relative flex items-center gap-3 rounded-lg border border-brand/40 bg-brand/10 p-3.5 pr-10 max-md:flex-col max-md:items-start">
+        <div className="flex items-center gap-3 rounded-lg border border-brand/20 bg-brand/5 px-3.5 py-3">
           <Puzzle className="size-5 shrink-0 text-brand" />
-          <p className="min-w-0 flex-1 text-[13px]">
-            {L(
-              "想收 Slack、飞书 / Lark、GitLab MR、Meegle、邮件的消息？去扩展商店装对应的扩展，装好后会出现在下面，勾上就收进来。",
-              "Want messages from Slack, Lark, GitLab MRs, Meegle or email? Install their add-ons from the store; they then show up below, check one to take it in.",
-            )}
-          </p>
-          <Button className="shrink-0" onClick={() => openSettings("store")}>
-            {L("打开扩展商店", "Open the add-on store")}
-          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-medium">{L("从扩展商店添加消息来源", "Add message sources from the add-on store")}</p>
+            <p className="text-[12px] text-muted-foreground">
+              {L("Slack、飞书 / Lark、GitLab MR、Meegle、邮件……装好后出现在下面，勾上就收进来", "Slack, Lark, GitLab MRs, Meegle, email…: once installed they show up below, check one to take it in")}
+            </p>
+          </div>
+          <button type="button" className="shrink-0 text-[13px] font-medium text-brand hover:underline" onClick={() => openSettings("store")}>
+            {L("打开商店 →", "Open store →")}
+          </button>
           <button
             type="button"
             aria-label={L("关闭", "Close")}
             title={L("关闭", "Close")}
-            className="absolute top-2 right-2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             onClick={() => (localStorage.setItem(STORE_TIP, "1"), setStoreTipClosed(true))}
           >
-            <X className="size-4" />
+            <X className="size-3.5" />
           </button>
         </div>
       )}
