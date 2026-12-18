@@ -213,7 +213,9 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
   // 2026-12-18: "本来就不会立即提交的，就不要倒计时")
   const waitsFor = card.choose?.fn === "tasks.answerQuestion" ? (st?.status === "todo" ? st.others : st?.rest) : undefined;
   const held = !!waitsFor?.length;
-  const ms = held ? 0 : undoMs;
+  // No countdown on any question of several, the last one too: it is a form being filled, sent once complete (the
+  // user, 2026-12-18: "最后一题…不要，也立刻提交")
+  const ms = card.choose?.fn === "tasks.answerQuestion" ? 0 : undoMs;
   // What a pick made here shows until its state comes back: the line the settled card will have, so it changes once
   const sentNote = held ? <Held rest={waitsFor!} session={session} /> : L("已处理", "Handled");
   // Its 改答案: at the end of the kicker's line, the place its 不改了 takes while changing
