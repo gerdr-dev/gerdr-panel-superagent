@@ -12,7 +12,7 @@ import { txt } from "./lib/say";
 // Cards the board's panel tools put in a worker's chat (local/board.ts). Gerdr loads this file at start, so they're drawn
 // this way wherever the chat is shown: the board's drawer, or the worker's tab in Code.
 
-type Step = { status: string; handedBack?: string; title?: string; kind?: string; reason?: string; rest?: { ref: string; title: string }[]; /** One of an ask with several questions */ several?: boolean; /** Open, and these other questions of its ask are too */ others?: { ref: string; title: string }[] };
+type Step = { status: string; handedBack?: string; title?: string; kind?: string; reason?: string; rest?: { ref: string; title: string }[]; /** Open, and these other questions of its ask are too */ others?: { ref: string; title: string }[] };
 
 // Where a card stands, without asking: the board's last tasks.list carries every card's state (lib/cardstates.ts),
 // so a card in a chat opened from the board draws its real state at once. Before this each card asked on mount and
@@ -213,10 +213,9 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
   // 2026-12-18: "本来就不会立即提交的，就不要倒计时")
   const waitsFor = card.choose?.fn === "tasks.answerQuestion" ? (st?.status === "todo" ? st.others : st?.rest) : undefined;
   const held = !!waitsFor?.length;
-  // No countdown on any question of several, the last one too: it is a form being filled, sent once complete (the
-  // user, 2026-12-18: "最后一题…不要，也立刻提交")
-  // A lone question (an ask_human with one) is stored the same way and keeps its countdown: its answer goes at once
-  const ms = card.choose?.fn === "tasks.answerQuestion" && (st?.several || held) ? 0 : undoMs;
+  // The one rule (the user, 2026-12-18): a pick that goes to the agent gets the countdown, one that doesn't (held for
+  // the ask's other questions) gets none. So the last question of several, which sends them all, counts down too
+  const ms = held ? 0 : undoMs;
   // What a pick made here shows until its state comes back: the line the settled card will have, so it changes once
   const sentNote = held ? <Held rest={waitsFor!} session={session} /> : L("已处理", "Handled");
   // Its 改答案: at the end of the kicker's line, the place its 不改了 takes while changing
