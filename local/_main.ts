@@ -940,19 +940,15 @@ export async function evaluate(ctx: Ctx, ids: string[], tasks: Task[], hint?: st
  * hand it back").
  */
 export async function handBack(ctx: Ctx, task: string, eventId: string, reason: string, tasks: Task[]) {
-  // Every state in which a message went to a task: "delivered" (followed straight to its owners), "attached" (the
-  // secretary judged it part of an existing task) and "accepted" (it started a task). Only "delivered" was accepted
-  // until 2026-12-15, so an alert the secretary attached to t1091 could not be given back.
-  // A worker can also have got it straight (`via`) while the secretary judged it too and gave it to another task:
-  // `tasks` then holds only the secretary's pick. 2026-12-18, t229: the user's own words in a DM it followed went to
-  // it and to a card (onMine), the secretary attached them to t792, and t229's hand_back was refused, so it kept
-  // following that DM.
-  const given = (x: Item) => (x.state === "delivered" || x.state === "attached" || x.state === "accepted") && !!x.tasks?.includes(task);
-  const gotIt = (x: Item) => given(x) || !!x.via?.some((v) => v.task === task);
-  const it = state(ctx).items.filter((x) => x.event.id === eventId && gotIt(x)).pop();
-  if (!it) throw new Error(`Message ${eventId} wasn't given to ${task} (use the message id written in the message you got)`);
-  // The secretary judges it (or has: given elsewhere, let go): only stop following, don't send it to judge again
-  const judged = !given(it);
+  // No check that the message went to this task: giving it back only touches the task itself (it stops following the
+  // conversation, its reason is logged). The checks there were (the item's state, then `tasks`) refused real cases:
+  // an alert the secretary attached (t1091, 2026-12-15), and the user's words that reached t229 straight while the
+  // secretary gave them to t792 (2026-12-18), so the worker kept following a DM about something else.
+  const it = state(ctx).items.filter((x) => x.event.id === eventId).pop();
+  if (!it) throw new Error(`No record of message ${eventId} (use the message id written in the message you got; only the last ${KEEP} are kept)`);
+  // Back to the secretary only when the message was this task's by decision and every such task gave it back;
+  // otherwise the secretary has judged it already (or is judging it)
+  const owned = (it.state === "delivered" || it.state === "attached" || it.state === "accepted") && !!it.tasks?.includes(task);
   // Only the thread entry goes: an open wait_for on the same conversation still routes its messages here (follows()).
   // 2026-12-15: t229 kept an unrelated message of the user's in a DM because the tool said it "stops following" and
   // feared losing the reply it was waiting for there; the descriptions now say the wait keeps it.
@@ -973,7 +969,7 @@ export async function handBack(ctx: Ctx, task: string, eventId: string, reason: 
   });
   const left = (now.tasks ?? []).filter((t) => !now.handBacks?.some((h) => h.task === t));
   if (left.length) return { note: `Given back; ${left.join(", ")} still handling it` };
-  if (judged) return { note: "Given back; the Superagent decides where it goes" };
+  if (!owned) return { note: "Given back; this task no longer follows that conversation" };
   await evaluate(ctx, [now.id], tasks);
   return { note: "Given back to the Superagent to judge again" };
 }
