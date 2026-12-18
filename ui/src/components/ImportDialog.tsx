@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Check, Folder } from "lucide-react";
+import { Check, Folder, Minus } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as core from "@gerdr/core";
 import { run } from "../lib/gerdr";
@@ -77,13 +77,7 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
             title={L("Code 里的对话", "Code conversations")}
             hint={L("变成任务：有编号，秘书知道它，能盯 MR、能等你。每个会起一个 agent 接着原来的聊，原来那个对话关掉（记录还在）", "Become tasks: numbered, known to the secretary, able to watch MRs and wait on you. Each starts an agent that continues the old chat; the old conversation closes (its history stays)")}
             none={L("Code 里没有别的对话", "No other conversations in Code")}
-            action={
-              free.length > 1 ? (
-                <button className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setPick(pick.size === free.length ? new Set() : new Set(free.map((s) => s.id)))}>
-                  {pick.size === free.length ? L("都不选", "Select none") : L("全选", "Select all")}
-                </button>
-              ) : null
-            }
+            all={free.length > 1 ? { picked: free.filter((x) => pick.has(x.id)).length, of: free.length, set: (on) => setPick(on ? new Set(free.map((x) => x.id)) : new Set()) } : undefined}
           >
             {sessions.map((s) => {
               const why = blocked(s);
@@ -100,13 +94,7 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
             title={L("herdr 里的对话", "herdr conversations")}
             hint={L("同样变成任务，之前的聊天以文字带过去；herdr 里那个不用关，也不受影响", "Become tasks too, the chat so far carried over as text; the one in herdr needn't be closed and is left as it is")}
             none={herdr == null ? L("在读 herdr…", "Reading herdr…") : herdr.why || L("herdr 里没有 agent", "No agents in herdr")}
-            action={
-              freePanes.length > 1 ? (
-                <button className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setPickHerdr(pickHerdr.size === freePanes.length ? new Set() : new Set(freePanes.map((p) => p.pane)))}>
-                  {pickHerdr.size === freePanes.length ? L("都不选", "Select none") : L("全选", "Select all")}
-                </button>
-              ) : null
-            }
+            all={freePanes.length > 1 ? { picked: freePanes.filter((x) => pickHerdr.has(x.pane)).length, of: freePanes.length, set: (on) => setPickHerdr(on ? new Set(freePanes.map((x) => x.pane)) : new Set()) } : undefined}
           >
             {(herdr?.panes ?? []).map((p) => {
               const why = paneBlocked(p);
@@ -174,25 +162,36 @@ async function importInBackground(repos: string[], ids: string[], panes: string[
   for (const f of failed) toast?.error?.(L("「{title}」没导入：{why}", "\"{title}\" wasn't imported: {why}", { title: title(f.session), why: f.why }));
 }
 
-function Section({ title, hint, none, action, children }: { title: string; hint: string; none: string; action?: React.ReactNode; children: React.ReactNode[] }) {
+function Section({ title, hint, none, all, children }: { title: string; hint: string; none: string; all?: { picked: number; of: number; set: (on: boolean) => void }; children: React.ReactNode[] }) {
   return (
     <div className="pb-3">
       {/* The hint under the title, the whole width: beside it, it squeezed into a narrow column of three lines */}
-      <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 text-[13px] font-medium">{title}</span>
-        {action}
-      </div>
+      <div className="text-[13px] font-medium">{title}</div>
       <p className="pb-1.5 text-[11px] text-muted-foreground">{hint}</p>
-      {children.length ? <div className="flex flex-col gap-px">{children}</div> : <div className="py-2 text-[12px] text-muted-foreground">{none}</div>}
+      {children.length ? (
+        <div className="flex flex-col gap-px">
+          {/* Select all as the list's first row, its box in line with the rows' (a small link at the header's right
+              end went unseen) */}
+          {all && (
+            <Line on={all.picked === all.of} some={all.picked > 0 && all.picked < all.of} onClick={() => all.set(all.picked < all.of)}>
+              <span className="min-w-0 flex-1 font-medium">{L("全选", "Select all")}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">{L("已选 {n} / {of}", "{n} of {of} picked", { n: all.picked, of: all.of })}</span>
+            </Line>
+          )}
+          {children}
+        </div>
+      ) : (
+        <div className="py-2 text-[12px] text-muted-foreground">{none}</div>
+      )}
     </div>
   );
 }
 
-function Line({ on, disabled, onClick, title, children }: { on: boolean; disabled?: boolean; onClick: () => void; title?: string; children: React.ReactNode }) {
+function Line({ on, some, disabled, onClick, title, children }: { on: boolean; some?: boolean; disabled?: boolean; onClick: () => void; title?: string; children: React.ReactNode }) {
   return (
     <button title={title} disabled={disabled} onClick={onClick} className={clsx("flex min-h-8 items-center gap-2 rounded-md px-2 text-left text-[12.5px] max-md:min-h-10", disabled ? "opacity-55" : "hover:bg-accent/60")}>
-      <span className={clsx("flex size-4 shrink-0 items-center justify-center rounded-sm border", on ? "border-brand bg-brand text-background" : "border-muted-foreground/40")}>
-        {on && <Check className="size-3" strokeWidth={3} />}
+      <span className={clsx("flex size-4 shrink-0 items-center justify-center rounded-sm border", on || some ? "border-brand bg-brand text-background" : "border-muted-foreground/40")}>
+        {on ? <Check className="size-3" strokeWidth={3} /> : some ? <Minus className="size-3" strokeWidth={3} /> : null}
       </span>
       {children}
     </button>
