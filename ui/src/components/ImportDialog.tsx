@@ -177,11 +177,12 @@ async function importInBackground(repos: string[], ids: string[], panes: string[
 function Section({ title, hint, none, action, children }: { title: string; hint: string; none: string; action?: React.ReactNode; children: React.ReactNode[] }) {
   return (
     <div className="pb-3">
-      <div className="flex items-baseline gap-2 pb-1">
-        <span className="text-[13px] font-medium">{title}</span>
-        <span className="min-w-0 flex-1 text-[11px] text-muted-foreground">{hint}</span>
+      {/* The hint under the title, the whole width: beside it, it squeezed into a narrow column of three lines */}
+      <div className="flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 text-[13px] font-medium">{title}</span>
         {action}
       </div>
+      <p className="pb-1.5 text-[11px] text-muted-foreground">{hint}</p>
       {children.length ? <div className="flex flex-col gap-px">{children}</div> : <div className="py-2 text-[12px] text-muted-foreground">{none}</div>}
     </div>
   );
