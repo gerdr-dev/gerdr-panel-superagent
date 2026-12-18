@@ -248,22 +248,34 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
     const done = st.status === "done";
     // The whole card, settled: the answer picked and green, or grey when taken back — never a one-line record instead,
     // whose change of height moved the chat being read (2026-11-19)
+    const change = changeable && (
+      <button className="inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={held ? L("还没提交，直接改", "Not sent yet: just change it") : L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => (setOpened(Date.now()), setChanging(st.handedBack ?? ""))}>
+        <Pencil className="size-3" />
+        {L("改答案", "Change answer")}
+      </button>
+    );
+    // 改答案 in the kicker's line where the card has room for it there, the same place its 不改了 takes (the user,
+    // 2026-12-18: "change answer 也放顶上"); an older Gerdr keeps it at the end of the status line
     return (
       <CornerCard
         card={card}
         undoMs={ms}
-        corner={corner}
+        corner={
+          OPEN_CORNER && change ? (
+            <>
+              {corner}
+              {change}
+            </>
+          ) : (
+            corner
+          )
+        }
         done={{
           value: done ? st.handedBack : undefined,
           dropped: !done,
           // Answered, but its ask has other questions open: held until they're answered, the worker not told yet
           note: done && st.rest?.length ? <Held rest={st.rest} session={session} /> : done ? L("已处理", "Handled") : /^(你|You )/.test(txt(st.reason)) ? txt(st.reason) : st.reason ? L("已撤回：{reason}", "Withdrawn: {reason}", { reason: txt(st.reason) }) : L("已撤回", "Withdrawn"),
-          action: changeable && (
-            <button className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={held ? L("还没提交，直接改", "Not sent yet: just change it") : L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => (setOpened(Date.now()), setChanging(st.handedBack ?? ""))}>
-              <Pencil className="size-3" />
-              {L("改答案", "Change answer")}
-            </button>
-          ),
+          action: OPEN_CORNER ? undefined : change,
         }}
       />
     );
