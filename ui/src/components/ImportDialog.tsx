@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Check, Folder, Loader2 } from "lucide-react";
+import { Check, Folder } from "lucide-react";
 import { useState } from "react";
 import * as core from "@gerdr/core";
 import { run } from "../lib/gerdr";
@@ -26,11 +26,10 @@ function ago(ms?: number) {
  * carried on by a worker of ours (local/import.ts), unticked to begin with: every one starts an agent. Once: the panel
  * doesn't follow Code after this.
  */
-export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: ImportRepo[]; sessions: ImportSession[]; onClose: () => void; onDone: (firstWorker?: string) => void }) {
+export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: ImportRepo[]; sessions: ImportSession[]; onClose: () => void; onDone: () => void }) {
   const [pickRepos, setPickRepos] = useState(() => new Set(repos.filter((r) => !r.have).map((r) => r.path)));
   const [pick, setPick] = useState(() => new Set<string>());
-  const [busy, setBusy] = useState(false);
-  const blocked = (s: ImportSession) => (s.status === "running" || s.status === "starting" ? L("在跑，停下后再导", "Running: import it once it stops") : s.status === "waiting" ? L("在等你，先去处理", "Waiting on you: deal with it first") : "");
+  const blocked = (s: ImportSession) => (inFlight.has(s.id) ? L("在后台导入…", "Importing in the background…") : s.status === "running" || s.status === "starting" ? L("在跑，停下后再导", "Running: import it once it stops") : s.status === "waiting" ? L("在等你，先去处理", "Waiting on you: deal with it first") : "");
   const free = sessions.filter((s) => !blocked(s));
   const toggle = (set: Set<string>, put: (s: Set<string>) => void, id: string) => {
     const next = new Set(set);
@@ -38,24 +37,16 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
     else next.add(id);
     put(next);
   };
-  const go = async () => {
-    setBusy(true);
-    try {
-      const r = await run<{ repos: string[]; tasks: { task: string; worker?: string }[]; failed: { session: string; why: string }[] }>("import.run", { repos: [...pickRepos], sessions: [...pick] });
-      const said = [r.repos.length && L("{n} 个工作目录", "{n} working directories", { n: r.repos.length }), r.tasks.length && L("{n} 个对话", "{n} conversations", { n: r.tasks.length })].filter(Boolean).join(L("、", ", "));
-      if (said) toast?.(L("导入了 {said}", "Imported {said}", { said }));
-      for (const f of r.failed) toast?.error?.(L("「{title}」没导入：{why}", "\"{title}\" wasn't imported: {why}", { title: sessions.find((s) => s.id === f.session)?.title ?? f.session, why: f.why }));
-      onDone(r.tasks[0]?.worker);
-    } catch (e: any) {
-      toast?.error?.(String(e?.message ?? e));
-    } finally {
-      setBusy(false);
-    }
+  // The dialog closes at once and the import goes on in the background: each conversation starts an agent (seconds
+  // each, a Codex one more), and done one after another in a modal the person could do nothing else meanwhile.
+  const go = () => {
+    void importInBackground([...pickRepos], [...pick], sessions);
+    onDone();
   };
   const n = pickRepos.size + pick.size;
   const picked = [pickRepos.size && L("{n} 个工作目录", "{n} working directories", { n: pickRepos.size }), pick.size && L("{n} 个对话", "{n} conversations", { n: pick.size })].filter(Boolean).join(L("、", ", "));
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent aria-describedby={undefined} className="flex max-h-[85vh] flex-col gap-3 p-5 sm:max-w-xl">
         <DialogTitle className="text-[15px]">{L("从 Code 导入", "Import from Code")}</DialogTitle>
         <p className="text-[12px] text-muted-foreground">{L("这个面板只列它自己的任务。Code 里已有的东西，选了才带进来，只做这一次；之后在 Code 里新开的，不会自己出现在这里。", "This panel lists only its own tasks. What's already in Code comes in only if you pick it, this once; what you open in Code later won't show up here by itself.")}</p>
@@ -96,21 +87,55 @@ export function ImportDialog({ repos, sessions, onClose, onDone }: { repos: Impo
           </Section>
         </div>
         <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             {L("取消", "Cancel")}
           </Button>
-          <Button disabled={busy || !n} onClick={() => void go()}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {busy
-              ? L("在导入…", "Importing…")
-              : picked
-                ? L("导入 {what}", "Import {what}", { what: picked })
-                : L("导入", "Import")}
+          <Button disabled={!n} onClick={go}>
+            {picked ? L("导入 {what}", "Import {what}", { what: picked }) : L("导入", "Import")}
           </Button>
         </div>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Conversations being imported right now (the dialog may be opened again meanwhile: they can't be picked twice). */
+const inFlight = new Set<string>();
+
+/**
+ * The import itself, after the dialog has closed: the repositories in one run (quick), then the conversations a few at
+ * a time, each its own run (a panel function runs its host calls one after another, so one run with all of them would
+ * start the agents one by one; tasks.ts writes the store with retries, so runs side by side are safe). Toasts say
+ * what came of it.
+ */
+async function importInBackground(repos: string[], ids: string[], sessions: ImportSession[]) {
+  const title = (id: string) => sessions.find((s) => s.id === id)?.title || id;
+  ids.forEach((id) => inFlight.add(id));
+  if (ids.length) toast?.(L("在后台导入 {n} 个对话，可以先做别的", "Importing {n} conversations in the background; carry on meanwhile", { n: ids.length }));
+  let gotRepos = 0;
+  let gotTasks = 0;
+  const failed: { session: string; why: string }[] = [];
+  const once = async (input: { repos?: string[]; sessions?: string[] }) => {
+    try {
+      const r = await run<{ repos: string[]; tasks: { task: string; worker?: string }[]; failed: { session: string; why: string }[] }>("import.run", input);
+      gotRepos += r.repos.length;
+      gotTasks += r.tasks.length;
+      failed.push(...r.failed);
+    } catch (e: any) {
+      for (const id of input.sessions ?? []) failed.push({ session: id, why: String(e?.message ?? e) });
+      if (!input.sessions?.length) toast?.error?.(String(e?.message ?? e));
+    } finally {
+      input.sessions?.forEach((id) => inFlight.delete(id));
+    }
+  };
+  if (repos.length) await once({ repos });
+  const queue = [...ids];
+  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) await once({ sessions: [id] });
+  }));
+  const said = [gotRepos && L("{n} 个工作目录", "{n} working directories", { n: gotRepos }), gotTasks && L("{n} 个对话", "{n} conversations", { n: gotTasks })].filter(Boolean).join(L("、", ", "));
+  if (said) toast?.(L("导入了 {said}", "Imported {said}", { said }));
+  for (const f of failed) toast?.error?.(L("「{title}」没导入：{why}", "\"{title}\" wasn't imported: {why}", { title: title(f.session), why: f.why }));
 }
 
 function Section({ title, hint, none, action, children }: { title: string; hint: string; none: string; action?: React.ReactNode; children: React.ReactNode[] }) {

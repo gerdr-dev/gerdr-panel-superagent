@@ -884,7 +884,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       {ask && <AskDialog id={ask} tasks={all} act={act} onClose={() => setAsk("")} onGo={(id) => (/^a\d/.test(id) ? openAsk(id) : (setAsk(""), setDetail(id)))} />}
       {creating && <NewTaskDialog act={act} onClose={() => setCreating(false)} />}
       {closingTask && <CloseDialog t={closingTask} items={taskItems(closingTask)} onClose={() => setClosing("")} />}
-      {importing && <ImportDialog repos={importRepos} sessions={importSessions} onClose={() => setImporting(false)} onDone={(w) => (setImporting(false), w && showInCode(w))} />}
+      {importing && <ImportDialog repos={importRepos} sessions={importSessions} onClose={() => setImporting(false)} onDone={() => setImporting(false)} />}
     </WholeWindow>
   );
 
