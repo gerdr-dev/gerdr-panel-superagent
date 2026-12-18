@@ -14,9 +14,13 @@ import { isZh, L } from "../lib/i18n";
 
 type Source = { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; seen?: number; scopes?: { key: string; title?: string }[]; enabled: boolean; key?: string; allow?: string[]; deny?: string[]; by?: string };
 /** One of the panel's own triggers (triggers/*.json): always on. */
-/** English names for the panel's own triggers (triggers/*.json names are Chinese), while the name is the shipped one. */
+/**
+ * English names for the panel's own triggers (triggers/*.json names are Chinese), while the name is the shipped one.
+ * A new file in triggers/ needs its line here too, or English users see its Chinese name (mine.json was missed once).
+ */
 const NAME_EN: Record<string, string> = {
   chats: "When the secretary's chats change, the sidebar's live voice calls carry on the latest one",
+  mine: "What you say yourself in a conversation: told to the task that follows it (no new task)",
   sessions: "When a worker stops, asks or fails, the board follows at once and what needs you goes to the inbox",
 };
 const nameOf = (b: { id: string; name?: string; on: string }) => (!isZh && NAME_EN[b.id] && /[\u4e00-\u9fff]/.test(b.name ?? "") ? NAME_EN[b.id] : b.name || b.on);
