@@ -160,7 +160,7 @@ const CORNER = !!(core as { cardCorner?: boolean }).cardCorner;
 const OPEN_CORNER = !!(core as { cardOpenCorner?: boolean }).cardOpenCorner;
 
 /** DefaultCard with buttons at the end of its kicker's line: a question's ✕, the sorting room list's ↗. */
-export function CornerCard({ corner, ...props }: { card: CardProps["card"]; done?: CardDone; undoMs?: number; corner?: ReactNode; openCorner?: ReactNode; onSent?: (v: string) => void; sentNote?: ReactNode }) {
+export function CornerCard({ corner, ...props }: { card: CardProps["card"]; done?: CardDone; undoMs?: number; corner?: ReactNode; openCorner?: ReactNode; doneCorner?: ReactNode; onSent?: (v: string) => void; sentNote?: ReactNode }) {
   if (CORNER || !corner) return <DefaultCard {...props} corner={corner} />;
   return (
     <div className="relative">
@@ -216,6 +216,13 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
   const ms = held ? 0 : undoMs;
   // What a pick made here shows until its state comes back: the line the settled card will have, so it changes once
   const sentNote = held ? <Held rest={waitsFor!} session={session} /> : L("已处理", "Handled");
+  // Its 改答案: at the end of the kicker's line, the place its 不改了 takes while changing
+  const change = changeable && (
+    <button className="inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={held ? L("还没提交，直接改", "Not sent yet: just change it") : L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => (setOpened(Date.now()), setChanging(st!.handedBack ?? ""))}>
+      <Pencil className="size-3" />
+      {L("改答案", "Change answer")}
+    </button>
+  );
   if (changing && changeable) {
     // A question of several is changed the way it's answered; an older single ask through tasks.reanswer
     const choose = { ...card.choose!, fn: card.choose!.fn === "tasks.answerQuestion" ? card.choose!.fn : "tasks.reanswer", project: board! };
@@ -236,7 +243,7 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
       // Gerdr doesn't call it: the effect still does
       onSent: () => void refresh().finally(() => setChanging(false)),
     };
-    if (OPEN_CORNER) return <CornerCard {...props} corner={corner} openCorner={never} />;
+    if (OPEN_CORNER) return <CornerCard {...props} corner={corner} openCorner={never} doneCorner={change} />;
     return (
       <div>
         <CornerCard {...props} corner={corner} />
@@ -248,12 +255,6 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
     const done = st.status === "done";
     // The whole card, settled: the answer picked and green, or grey when taken back — never a one-line record instead,
     // whose change of height moved the chat being read (2026-11-19)
-    const change = changeable && (
-      <button className="inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" title={held ? L("还没提交，直接改", "Not sent yet: just change it") : L("答错了？改成别的，worker 会收到新旧两个答案", "Answered wrong? Change it; the worker gets both the old and new answer")} onClick={() => (setOpened(Date.now()), setChanging(st.handedBack ?? ""))}>
-        <Pencil className="size-3" />
-        {L("改答案", "Change answer")}
-      </button>
-    );
     // 改答案 in the kicker's line where the card has room for it there, the same place its 不改了 takes (the user,
     // 2026-12-18: "change answer 也放顶上"); an older Gerdr keeps it at the end of the status line
     return (
