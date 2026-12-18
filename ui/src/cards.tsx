@@ -156,9 +156,11 @@ function useUndoMs(board: string | undefined): number | undefined {
 // DefaultCard draws a card type's buttons in its kicker's line (`corner`) in a Gerdr from 2026-12-11. An older one has
 // no such place: there they're laid over the card's corner, as they were, and a long kicker runs under them
 const CORNER = !!(core as { cardCorner?: boolean }).cardCorner;
+// From 2026-12-18 it takes `openCorner`, buttons it drops as soon as the card is answered (the ✕)
+const OPEN_CORNER = !!(core as { cardOpenCorner?: boolean }).cardOpenCorner;
 
 /** DefaultCard with buttons at the end of its kicker's line: a question's ✕, the sorting room list's ↗. */
-export function CornerCard({ corner, ...props }: { card: CardProps["card"]; done?: CardDone; undoMs?: number; corner?: ReactNode; onSent?: (v: string) => void; sentNote?: ReactNode }) {
+export function CornerCard({ corner, ...props }: { card: CardProps["card"]; done?: CardDone; undoMs?: number; corner?: ReactNode; openCorner?: ReactNode; onSent?: (v: string) => void; sentNote?: ReactNode }) {
   if (CORNER || !corner) return <DefaultCard {...props} corner={corner} />;
   return (
     <div className="relative">
@@ -271,12 +273,12 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
       card={card}
       undoMs={ms}
       sentNote={sentNote}
-      corner={
-        <>
-          {corner}
-          {board && id && (!st || st.status === "todo" || st.status === "missing") && <IgnoreButton id={id} board={board} onDone={refresh} />}
-        </>
-      }
+      // Through openCorner where the card takes it: there it goes on the click; in corner it stayed until the status
+      // came back, a beat after the rest of the card had answered (the user, 2026-12-18)
+      {...(() => {
+        const x = board && id && (!st || st.status === "todo" || st.status === "missing") && <IgnoreButton id={id} board={board} onDone={refresh} />;
+        return OPEN_CORNER ? { corner, openCorner: x } : { corner: <>{corner}{x}</> };
+      })()}
     />
   );
 }
