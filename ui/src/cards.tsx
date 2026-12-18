@@ -219,22 +219,28 @@ export function TaskStep({ card, session, corner }: CardProps & { /** Buttons of
   if (changing && changeable) {
     // A question of several is changed the way it's answered; an older single ask through tasks.reanswer
     const choose = { ...card.choose!, fn: card.choose!.fn === "tasks.answerQuestion" ? card.choose!.fn : "tasks.reanswer", project: board! };
+    const never = (
+      <button className="rounded-sm px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setChanging(false)}>
+        {L("不改了", "Never mind")}
+      </button>
+    );
+    // Its own ref: the first answer's pick (sent) is kept under the card's ref, and would show here as already made.
+    // Its kicker is the card's own and 不改了 sits in the kicker's line, gone on the click: a "改答案 · 现在是…" kicker
+    // and a 不改了 under the card both stayed until the new state came, the card changing twice (the user, 2026-12-18)
+    const props = {
+      card: { ...card, ref: `${id}:change:${opened}`, choose },
+      undoMs: ms,
+      sentNote,
+      // Back to the settled card once it went out, after its new state came. Waiting for the answer to differ
+      // (the effect above) left the card stuck here when the same answer was picked again (2026-12-18). An older
+      // Gerdr doesn't call it: the effect still does
+      onSent: () => void refresh().finally(() => setChanging(false)),
+    };
+    if (OPEN_CORNER) return <CornerCard {...props} corner={corner} openCorner={never} />;
     return (
       <div>
-        {/* Its own ref: the first answer's pick (sent) is kept under the card's ref, and would show here as already made.
-            The kicker keeps its word for whatever it was changed from */}
-        <CornerCard card={{ ...card, ref: `${id}:change:${opened}`, kicker: L("改答案 · {id} · 现在是「{now}」", "Change answer · {id} · now \"{now}\"", { id, now: changing }), choose }}
-          undoMs={ms}
-          corner={corner}
-          sentNote={sentNote}
-          // Back to the settled card once it went out, after its new state came. Waiting for the answer to differ
-          // (the effect above) left the card stuck in this mode, its 改答案 gone, when the same answer was picked again
-          // (the user, 2026-12-18: "change 了一次之后，就没有 undo 了"). An older Gerdr doesn't call it: the effect still does
-          onSent={() => void refresh().finally(() => setChanging(false))}
-        />
-        <button className="mb-1.5 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setChanging(false)}>
-          {L("不改了", "Never mind")}
-        </button>
+        <CornerCard {...props} corner={corner} />
+        <div className="mb-1.5">{never}</div>
       </div>
     );
   }
