@@ -1433,6 +1433,9 @@ function TaskRow({
           pane={pane?.pane}
           session={t.session}
           where={where}
+          // The time it last moved ends the status line on a phone: the second line is folder · number · switches
+          // (TaskWhere), and the line under it has room since the created date left (the person, 2026-12-19)
+          timeBelow
           below={
             action ? (
               <span className="flex items-center gap-1">
