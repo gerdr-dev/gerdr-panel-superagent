@@ -378,7 +378,7 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     asked: false,
     note: "Recorded; the user will see it when they're back. Carry on with your pick; a sentence in your reply is enough.",
     gerdrCard: eventCard(ctx, t.id, "decided", `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}`, {
-      ...(t.letgo ? { kicker: `${L("放手中，worker 替你定了", "Let go: its worker decided for you")} · ${t.id}` } : {}),
+      ...(t.letgo ? { kicker: `${L("Let it go 中，worker 替你定了", "Let it go: its worker decided for you")} · ${t.id}` } : {}),
       body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
   };
 }

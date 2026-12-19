@@ -5,7 +5,7 @@ import type { RowMenuItem } from "./RowMenu";
 
 // A task's two switches, each its own thing (the person, 2026-12-19: 「把两个状态都分开吧。一个是放手，一个是消息接收」;
 // under one 模式 row, 暂停 / 恢复 said nothing of what stopped):
-// - 放手 (Task.letgo): its worker goes on without the person looking first (local/_letgo.ts taskOpens).
+// - Let it go (Task.letgo; the person, 2026-12-19: no Chinese name, 「中文也不要叫放手了」): its worker goes on without the person looking first (local/_letgo.ts taskOpens).
 // - 消息接收 (Task.paused): paused, nothing from outside wakes it until resumed; held, then given at once (local/_wake.ts).
 // Independent, both may be on. Changed with tasks.edit (local/tasks.ts edit, which tells the worker). Each has its own
 // menu row, its own mark on the row (only when on) and its own tag in the title bar. A moving let-go mark was tried and
@@ -14,7 +14,7 @@ import type { RowMenuItem } from "./RowMenu";
 export type Mode = "letgo" | "paused";
 
 const TEXT: Record<Mode, () => { label: string; hint: string }> = {
-  letgo: () => ({ label: L("放手", "Let go"), hint: L("放手：worker 自己拍板、直接回消息，不等你过目", "Let go: its worker decides and replies itself, without waiting for you to look") }),
+  letgo: () => ({ label: "Let it go", hint: L("Let it go：worker 自己拍板、直接回消息，不等你过目", "Let it go: its worker decides and replies itself, without waiting for you to look") }),
   paused: () => ({
     label: L("暂停接收", "Not receiving"),
     hint: L(
@@ -53,8 +53,8 @@ export function modeItem(t: Pick<Task, "letgo" | "paused">, m: Mode, flip: (m: M
   const label =
     m === "letgo"
       ? on
-        ? L("收回放手（重新让我过目）", "Take let-go off (I look again)")
-        : L("放手去做（不用我过目）", "Let it go (no need for me to look)")
+        ? L("关掉 Let it go（重新让我过目）", "Turn Let it go off (I look again)")
+        : L("Let it go（不用我过目）", "Let it go (no need for me to look)")
       : on
         ? L("恢复接收消息", "Resume receiving messages")
         : L("暂停接收消息", "Pause receiving messages");

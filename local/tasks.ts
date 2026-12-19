@@ -846,7 +846,7 @@ const MODE_NOTE: Record<"letgo" | "paused", [string, string]> = {
   ],
 };
 const MODE_FOLD: Record<"letgo" | "paused", [() => string, () => string]> = {
-  letgo: [() => L("你收回了放手", "You took let-go off"), () => L("你让它放手去做", "You let it go")],
+  letgo: [() => L("你关掉了 Let it go", "You turned Let it go off"), () => L("你给它开了 Let it go", "You turned Let it go on")],
   // Named by what stopped: 「你恢复了它」 left the person asking what was resumed (2026-12-19)
   paused: [() => L("你恢复了接收消息", "You resumed its message receiving"), () => L("你暂停了接收消息", "You paused its message receiving")],
 };
