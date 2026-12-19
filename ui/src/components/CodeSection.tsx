@@ -1273,16 +1273,20 @@ function rawLineOf(t: Task): string {
  * line, where there's no room: the number and the marks stay on the line under it (TaskLine).
  */
 function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
+  // Folder · number on the left, the marks at the right end, just before the time Code's row puts after `where`
+  // (the person, 2026-12-19: 「两个状态居右……放在时间的左边」)
   return (
-    <>
-      {repo}
-      <span className="ml-1.5 font-mono text-[10.5px] md:hidden">{t.id}</span>
+    <span className="flex w-full min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">
+        {repo}
+        <span className="ml-1.5 font-mono text-[10.5px] md:hidden">{t.id}</span>
+      </span>
       {modesOf(t).length > 0 && (
-        <span className="ml-1.5 inline-flex gap-1.5 align-middle md:hidden">
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 md:hidden">
           <ModeBadge t={t} />
         </span>
       )}
-    </>
+    </span>
   );
 }
 
