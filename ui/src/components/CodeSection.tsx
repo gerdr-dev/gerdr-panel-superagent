@@ -576,7 +576,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // Its switches that are on, said in its title bar as on its row in the list; a tap switches it
     // Each switch that's on, its own tag in the title bar: the icon alone, its words on hover (the person, 2026-12-19:
     // 「详情顶上的标签现在太多了……只留下 icon」); a tap gives the way to switch it off
-    const flags: CodePaneTag[] = modesOf(t).map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: `${modeText(m).label}：${modeText(m).hint}`, items: [modeItem(t, m, (x, on) => flipMode(t, x, on))] }));
+    const flags: CodePaneTag[] = modesOf(t).map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m).hint, items: [modeItem(t, m, (x, on) => flipMode(t, x, on))] }));
     if (at === "todo") return flags.length ? [status, ...flags] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
     // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
