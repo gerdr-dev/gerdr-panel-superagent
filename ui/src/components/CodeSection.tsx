@@ -657,7 +657,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       action={action}
       agent={plannedAgent(t)}
       running={t.session && byId[t.session] ? busy(t.session) : t.live?.status === "running"}
-      where={repoLabel(t.repo)}
+      where={<TaskWhere t={t} repo={repoLabel(t.repo)} />}
       // No pane (its tab closed): the same menu as a row with one, Gerdr's items (标为已读, 在右侧分屏打开, 重命名会话)
       // before ours. It had only 移到… / 放弃任务, its neighbours a whole menu more (the person, 2026-11-26)
       menu={() => (t.session ? [...codeSessionMenu(t.session), ...taskMenu(t, t.session)] : taskItems(t))}
@@ -1266,7 +1266,28 @@ function rawLineOf(t: Task): string {
 }
 
 /** A task row's second line: its number, then what it waits on the person for or its worker's newest line. */
-export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean }) {
+/**
+ * The row's second line on a phone (Code's row draws `where` there, with the time it last moved): its folder, then
+ * the task's number and its switches (放手 / 暂停). They sat on the third line, before the status sentence, and cut it
+ * short while the second line held only the folder (the person, 2026-12-19). On a desktop `where` ends the title's
+ * line, where there's no room: the number and the marks stay on the line under it (TaskLine).
+ */
+function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
+  return (
+    <>
+      {repo}
+      <span className="ml-1.5 font-mono text-[10.5px] md:hidden">{t.id}</span>
+      {modesOf(t).length > 0 && (
+        <span className="ml-1.5 inline-flex gap-1.5 align-middle md:hidden">
+          <ModeBadge t={t} />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** `split`: a phone shows the number and the marks on the line above (TaskWhere), this one only the status sentence. */
+export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean; split?: boolean }) {
   // The task's number leads its line: the secretary, the workers, 去向 and the cards all name tasks by it (t202), and
   // with the board gone nothing showed which row that was (the person, 2026-11-25: 「很多地方还在说编号…还是显示出来吧」)
   // While its worker runs the line shimmers like 思考中 (as it did on the board's cards); one waiting on the person
@@ -1277,7 +1298,7 @@ export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: strin
   // outside the panel's area, and the panel's index.css is scoped to that area (uisite scopeCSS), so it never reached it
   const words = (
     <>
-      <span className="mr-1.5 font-mono text-[10.5px]">{t.id}</span>
+      <span className={clsx("mr-1.5 font-mono text-[10.5px]", split && "max-md:hidden")}>{t.id}</span>
       {line}
     </>
   );
@@ -1290,7 +1311,7 @@ export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: strin
         {/* the id stays muted on an amber line too */}
         {you || waiting ? (
           <>
-            <span className="mr-1.5 font-mono text-[10.5px] text-muted-foreground">{t.id}</span>
+            <span className={clsx("mr-1.5 font-mono text-[10.5px] text-muted-foreground", split && "max-md:hidden")}>{t.id}</span>
             {line}
           </>
         ) : (
@@ -1308,7 +1329,11 @@ export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: strin
       </span>
       {/* Its switches (let go / paused): seen from the list, not only in the open conversation's title bar (the person,
           2026-12-19: 「我怎么看到一个任务到底没有放手」) */}
-      <ModeBadge t={t} />
+      {modesOf(t).length > 0 && (
+        <span className={clsx("flex shrink-0 items-center gap-1.5", split && "max-md:hidden")}>
+          <ModeBadge t={t} />
+        </span>
+      )}
       {t.createdAt ? (
         <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums" title={createdFull(t.createdAt)}>
           {createdShort(t.createdAt)}
@@ -1389,7 +1414,7 @@ function TaskRow({
   const nth = useCodeNumber(t.session);
   // 待办 not handed out: the icon is the agent it would go to, not one that has it, so it's drawn faint (the person, 2026-12-07)
   const planned = t.status === "todo" && !t.session;
-  const text = <TaskLine t={t} line={line} you={you} busy={busy} waiting={!!wait} />;
+  const text = <TaskLine t={t} line={line} you={you} busy={busy} waiting={!!wait} split />;
   // Its conversation has a pane: Code's own row with our line inside it (core CodeRow `below`), so the whole of it is
   // one item — hovered, clicked, right-clicked and dragged as one. The line used to be a box of ours under Code's
   // row, patched to look like part of it: the menu and the drag still only took on the title
