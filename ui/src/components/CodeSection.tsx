@@ -1310,6 +1310,14 @@ export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: strin
           </span>
         )}
       </span>
+      {/* Let go by hand (Task.letgo): seen from the list, not only in the open conversation's title bar (the person,
+          2026-12-19: 「我怎么看到一个任务到底没有放手」) */}
+      {t.letgo && (
+        <span title={L("放手去做：worker 自己拍板、直接回消息，不等你过目", "Let go: its worker decides and replies itself, without waiting for you to look")} className="flex shrink-0 items-center gap-0.5 text-[10.5px] text-brand">
+          <FastForward className="size-3" />
+          {L("放手", "Let go")}
+        </span>
+      )}
       {t.createdAt ? (
         <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums" title={createdFull(t.createdAt)}>
           {createdShort(t.createdAt)}
