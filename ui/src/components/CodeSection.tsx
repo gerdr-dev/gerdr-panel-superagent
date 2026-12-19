@@ -1,7 +1,7 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
-import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
+import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -15,7 +15,7 @@ import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/comman
 import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { ModeBadge, ModeIcon, modeChoices, modeMenu, modeText, modesLabel, modesOf, type Mode } from "./RunMode";
-import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
+import { createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, unspoken } from "../lib/groups";
@@ -569,8 +569,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       label: LABEL[at],
       icon: at === "todo" ? undefined : ICON[at],
       tone: at === "running" ? "brand" : at === "review" ? "ok" : undefined,
-      title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }),
-      items: taskItems(t),
+      title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }) + (t.createdAt ? `\n${L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) })}` : ""),
+      // When it was created heads the menu: the list doesn't show it any more, and a phone has no hover
+      items: [...(t.createdAt ? [{ id: "created", label: L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) }), icon: <Clock />, disabled: true }] : []), ...taskItems(t)],
     };
     // Its switches that are on, said in its title bar as on its row in the list; a tap switches it
     const modes = modesOf(t);
@@ -1276,7 +1277,7 @@ function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
   // Folder · number on the left, the marks at the right end, just before the time Code's row puts after `where`
   // (the person, 2026-12-19: 「两个状态居右……放在时间的左边」)
   return (
-    <span className="flex w-full min-w-0 items-center gap-1.5">
+    <span className="flex w-full min-w-0 items-center gap-1.5" title={t.createdAt ? L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) }) : undefined}>
       <span className="min-w-0 truncate">
         {repo}
         <span className="ml-1.5 font-mono text-[10.5px] md:hidden">{t.id}</span>
@@ -1309,8 +1310,10 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
   const sweep = busy && !you;
   // When it was created, at the line's end (the person, 2026-12-04: tasks had no creation time anywhere). Here rather
   // than on the title row, whose end is Code's (the folder, the status dot); kept whole while the line truncates
+  // When it was created: not on the row any more (the person, 2026-12-19: two times stacked on a phone's row read as
+  // one; 「不要显示创建时间了」). On hover here, and in its title bar's status menu (useCodePaneTag)
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5" title={t.createdAt ? L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) }) : undefined}>
       <span className={clsx("block min-w-0 flex-1 truncate text-[11px]", you ? "text-warn" : waiting ? "text-brand" : "text-muted-foreground", sweep && "relative")}>
         {/* the id stays muted on an amber line too */}
         {you || waiting ? (
@@ -1338,11 +1341,6 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
           <ModeBadge t={t} />
         </span>
       )}
-      {t.createdAt ? (
-        <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums" title={createdFull(t.createdAt)}>
-          {createdShort(t.createdAt)}
-        </span>
-      ) : null}
     </span>
   );
 }
