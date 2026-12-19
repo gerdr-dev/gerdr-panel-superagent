@@ -367,14 +367,19 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     };
   const why = String(input.why ?? "").trim() || undefined;
   t.decided = [...(t.decided ?? []), { title, options, pick, why, at: Date.now() }];
-  note(t, why ? T("superagent.note.policyPickedWhy", { t: title, pick, why }) : T("superagent.note.policyPicked", { t: title, pick }));
-  activity(s, t, { kind: "progress", by: t.id, text: why ? T("superagent.act.policyPickedWhy", { t: title, pick, why }) : T("superagent.act.policyPicked", { t: title, pick }) });
+  // Said by what let it decide: the task's own 放手 switch, or a policy. A task let go by hand read "by policy" and
+  // left the user asking who decided (2026-12-19)
+  const by = t.letgo ? "letgo" : "policy";
+  note(t, why ? T(`superagent.note.${by}PickedWhy`, { t: title, pick, why }) : T(`superagent.note.${by}Picked`, { t: title, pick }));
+  activity(s, t, { kind: "progress", by: t.id, text: why ? T(`superagent.act.${by}PickedWhy`, { t: title, pick, why }) : T(`superagent.act.${by}Picked`, { t: title, pick }) });
   t.updatedAt = Date.now();
   logDone(ctx, { kind: "decided", task: t.id, text: `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}` });
   return {
     asked: false,
     note: "Recorded; the user will see it when they're back. Carry on with your pick; a sentence in your reply is enough.",
-    gerdrCard: eventCard(ctx, t.id, "decided", `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}`, { body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
+    gerdrCard: eventCard(ctx, t.id, "decided", `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}`, {
+      ...(t.letgo ? { kicker: `${L("放手中，worker 替你定了", "Let go: its worker decided for you")} · ${t.id}` } : {}),
+      body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
   };
 }
 
