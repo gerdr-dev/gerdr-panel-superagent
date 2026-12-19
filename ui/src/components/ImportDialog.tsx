@@ -6,6 +6,7 @@ import { run } from "../lib/gerdr";
 import { Button } from "./Button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { L } from "../lib/i18n";
+import { ago } from "../lib/tasks";
 
 const AgentIcon = (core as unknown as { AgentIcon?: (p: { agent: string; className?: string }) => React.ReactNode }).AgentIcon;
 const toast = (core as unknown as { toast?: ((m: string) => unknown) & { error?: (m: string) => unknown } }).toast;
@@ -15,11 +16,6 @@ export type ImportSession = { id: string; title: string; cwd: string; agent: str
 type HerdrPane = { pane: string; workspace: string; tab: string; agent: string; cwd: string; title: string; status: string; existing?: string; skip?: string };
 
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
-function ago(ms?: number) {
-  if (!ms) return "";
-  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
-  return m < 1 ? L("刚刚", "just now") : m < 60 ? L("{n} 分钟前", "{n} min ago", { n: m }) : m < 1440 ? L("{n} 小时前", "{n} h ago", { n: Math.round(m / 60) }) : L("{n} 天前", "{n} d ago", { n: Math.round(m / 1440) });
-}
 
 /**
  * 从 Code 导入: what Code has in this project, to pick from. The workspaces become repositories (设置 → 仓库: what the

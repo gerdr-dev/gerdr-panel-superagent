@@ -94,14 +94,6 @@ function FoldTitle({ open, onClick, icon, label, children }: { open: boolean; on
   );
 }
 const base = (p?: string) => (p ?? "").replace(/\/+$/, "").split("/").pop() ?? "";
-/** How long ago, short, for a chat's row: 刚刚 / 5 分钟 / 3 小时 / 2 天. */
-function ago(ms: number) {
-  const m = Math.round((Date.now() - ms) / 60000);
-  if (!ms || m < 1) return L("刚刚", "now");
-  if (m < 60) return L("{n} 分钟", "{n}m", { n: m });
-  if (m < 24 * 60) return L("{n} 小时", "{n}h", { n: Math.round(m / 60) });
-  return L("{n} 天", "{n}d", { n: Math.round(m / 1440) });
-}
 
 type Main = { id: string; status: string; waiting?: string } | null;
 type Sess = { id: string; status: string; agent?: string; title?: string; cwd?: string; updatedAt?: number; turn?: { startedAt?: number }; personSaid?: { at?: number }; tags?: Record<string, string>; reportTo?: string; parent?: string; createdAt?: number; host?: { name: string } };

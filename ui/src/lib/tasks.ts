@@ -524,8 +524,15 @@ export function since(ms?: number) {
   return L("{d} 天", "{d} d", { d: Math.floor(h / 24) });
 }
 
-/** "3 分钟前", or just "刚刚" (since() + "前" would read "刚刚前"). */
-export function ago(ms?: number) {
+/**
+ * When something happened, for a list: Gerdr's one way (core.when: 3 分钟前, 16:53, 昨天, 12/11), so the panel's lists
+ * read like every other (the person, 2026-12-19: 「所有列表的时间都应该一样」). An older Gerdr without it: "3 天前".
+ * `short`: "3m", for a narrow column.
+ */
+export function ago(ms?: number, short = false) {
+  if (!ms) return "";
+  const when = (core as any).when as ((at: number, o?: { short?: boolean }) => string) | undefined;
+  if (when) return when(ms, { short });
   const s = since(ms);
   return s === JUST_NOW || !s ? s : L("{s}前", "{s} ago", { s });
 }
