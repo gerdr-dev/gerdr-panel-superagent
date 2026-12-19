@@ -86,6 +86,8 @@ export type Task = {
   mode?: string;
   /** Let go by hand (its menu's switch, local/_store.ts Task.letgo): its worker goes on without the person looking first. */
   letgo?: boolean;
+  /** Paused by hand (local/_store.ts Task.paused): nothing from outside wakes its worker until resumed. */
+  paused?: boolean;
   mentions?: string[];
   origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: unknown; who?: string };
   from?: string;

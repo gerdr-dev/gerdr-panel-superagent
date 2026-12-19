@@ -268,6 +268,14 @@ export type Task = {
    * reviewed stay reviewed.
    */
   letgo?: boolean;
+  /**
+   * Paused by hand (the same switch, tasks.edit { paused }; never with letgo): nothing from outside wakes its worker —
+   * conversations it follows, its waits coming due, the panel's reminders. Each is still recorded as handled and kept
+   * in `held`, and goes to the worker in one message when it is resumed (_wake.ts). The user's own words still go.
+   */
+  paused?: boolean;
+  /** What came from outside while paused, for its worker once resumed. */
+  held?: { text: string; files?: string[]; how: string; at: number }[];
   /** What its worker decided itself because the policy in effect let it (Let it go, board.ts ask_human with pick): for the user to see and overturn. */
   decided?: { title: string; options: string[]; pick: string; why?: string; at: number }[];
   /**

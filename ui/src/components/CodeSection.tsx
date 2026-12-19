@@ -1,7 +1,7 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
-import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, FastForward, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
+import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
+import { ModeBadge, ModeIcon, modeChoices, modeMenu, modePatch, modeText, runMode, type RunMode } from "./RunMode";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
@@ -448,21 +449,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     if (t) return void (t.status !== to && move(t, to));
     if (row.session && !isMain(row.session) && !isChat(row.session) && !helperTask(row.session)) moveOwn(row.session, to);
   };
-  // Let go, for this task alone (local/_store.ts Task.letgo): its worker decides and answers its conversations itself,
-  // without the person looking first, whatever the Let it go policies say. Switched where the task is, its menus
-  const letgoItem = (t: Task) => ({
-    id: "letgo",
-    label: t.letgo ? L("收回放手（重新让我过目）", "Take let-go off (I look again)") : L("放手去做（不用我过目）", "Let it go (no need for me to look)"),
-    icon: <FastForward />,
-    onSelect: () => void act("edit", { id: t.id, letgo: !t.letgo }).catch((e) => toast?.error?.(String(e?.message ?? e))),
-  });
+  // Its mode (normal / let go / paused), switched the same way from every menu (components/RunMode.tsx)
+  const setMode = (t: Task, m: RunMode) => void act("edit", { id: t.id, ...modePatch(m) }).catch((e) => toast?.error?.(String(e?.message ?? e)));
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
   // when its conversation has no pane. 待办 → 进行中 is handing it out
   const taskItems = (t: Task) => [
     ...(["running", "review", "done"] as const)
       .filter((to) => to !== t.status && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => onMove(to, { task: t.id }) })),
-    letgoItem(t),
+    modeMenu(t, (m) => setMode(t, m)),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
@@ -577,9 +572,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }),
       items: taskItems(t),
     };
-    // Let go by hand: said in its title bar, so a task going on alone isn't mistaken for one that will ask; a tap takes it off
-    const free: CodePaneTag | null = t.letgo
-      ? { label: L("放手", "Let go"), icon: <FastForward />, tone: "brand", title: L("这个任务放手去做：worker 自己拍板、直接回消息，不等你过目", "This task is let go: its worker decides and replies itself, without waiting for you to look"), items: [letgoItem(t)] }
+    // Its mode when not normal, said in its title bar as on its row in the list; a tap switches it
+    const mode = runMode(t);
+    const free: CodePaneTag | null = mode
+      ? { label: modeText(mode).label, icon: <ModeIcon mode={mode} />, tone: mode === "letgo" ? "brand" : undefined, title: modeText(mode).hint, items: modeChoices(t, (m) => setMode(t, m)) }
       : null;
     if (at === "todo") return free ? [status, free] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
@@ -1310,14 +1306,9 @@ export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: strin
           </span>
         )}
       </span>
-      {/* Let go by hand (Task.letgo): seen from the list, not only in the open conversation's title bar (the person,
+      {/* Its mode (let go / paused): seen from the list, not only in the open conversation's title bar (the person,
           2026-12-19: 「我怎么看到一个任务到底没有放手」) */}
-      {t.letgo && (
-        <span title={L("放手去做：worker 自己拍板、直接回消息，不等你过目", "Let go: its worker decides and replies itself, without waiting for you to look")} className="flex shrink-0 items-center gap-0.5 text-[10.5px] text-brand">
-          <FastForward className="size-3" />
-          {L("放手", "Let go")}
-        </span>
-      )}
+      <ModeBadge t={t} />
       {t.createdAt ? (
         <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums" title={createdFull(t.createdAt)}>
           {createdShort(t.createdAt)}

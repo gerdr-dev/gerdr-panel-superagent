@@ -475,6 +475,7 @@ export async function tick(input: unknown, ctx: Ctx) {
         ? `\nWork you handed out hasn't reported back: ${out.map((x) => x.what.replace(/^(它派出的|Its )/, "")).join("; ")}. See where it's stuck with gerdr session read: waiting on an approval, ask_human for the user to approve; stuck, that computer offline, or gone off track: change course, take it over yourself or ask_human. Don't just keep waiting as before.`
         : "";
       await wake(ctx, t.id, {
+        outside: true,
         how: T("superagent.wake.timeUp"),
         fold: T("superagent.fold.timeUp", { w: cutLine(w.what, 50) }),
         text: `[Task panel] Time's up, come back and look (task ${t.id}): ${w.what}. First check for a result yourself; if whoever you wait on never answered, nudge them once in that conversation and wait again; if you nudged already and nothing moved, don't nudge again: hand it to the user with ask_human (see task.md "Past the time and nothing yet").${late}`,
@@ -524,6 +525,7 @@ async function runChecks(ctx: Ctx): Promise<string[]> {
       const how = code === 0 ? T("superagent.wait.end.checkPassed", { out: last.out || "exit 0" }) : T("superagent.wait.end.checkBroke", { err: lastLine(broke) });
       try {
         await wake(ctx, t.id, {
+          outside: true,
           how,
           fold: code === 0 ? T("superagent.fold.checkPassed", { w: cutLine(w.what, 30), out: cutLine(last.out || "exit 0", 50) }) : T("superagent.fold.checkBroke", { w: cutLine(w.what, 30) }),
           text:

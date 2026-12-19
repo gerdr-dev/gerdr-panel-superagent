@@ -362,6 +362,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       `${mine ? "The user has already spoken there themselves. " : ""}Check whether they still fit: out of date (the user answered themselves, the other side now asks something else) → take them back with drop_reply; to say it differently → send_message with replaces.`
     : "";
   return wake(ctx, id, {
+    outside: true,
     how: e.reply ? T("superagent.wake.replied", { by: by || T("superagent.someone") }) : e.title || `${e.source}/${e.kind}`,
     fold: T(e.reply ? "superagent.fold.wentOn" : "superagent.fold.said", { src: e.source, by, text: cutLine(text, 50) }),
     text:
@@ -417,6 +418,7 @@ export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
     // the user's unrelated questions there and never let go of it.
     const drafts = ev.reply ? pendingFor(t, ev) : [];
     await wake(ctx, t.id, {
+      outside: true,
       how: T("superagent.wake.youSpoke"),
       fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
       text:

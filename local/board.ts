@@ -506,6 +506,8 @@ function my_taskRaw(input: unknown, ctx: Ctx) {
     })),
     // Let it go: what the policy in effect lets this worker do without the user (it changes by the clock, so asked here, not told once)
     ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo, !!t.letgo)),
+    // Paused by the user: nothing from outside reaches it until resumed (held, then given in one message)
+    ...(t.paused ? { paused: "The user paused this task: follow-ups from outside and your waits coming due are held until they resume it. Finish or stop what you are on; don't start waiting on new things." } : {}),
     // Its send_message drafts still waiting for the user: drop_reply takes back the ones gone moot
     ...((t.outbox ?? []).some((o) => o.state === "pending")
       ? { outbox: (t.outbox ?? []).filter((o) => o.state === "pending").map((o) => ({ id: o.id, to: o.where, text: o.text, at: new Date(o.at).toISOString() })) }
