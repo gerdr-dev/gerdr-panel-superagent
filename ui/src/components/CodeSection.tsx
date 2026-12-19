@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
-import { ModeBadge, ModeIcon, modeChoices, modeMenu, modeText, modesLabel, modesOf, type Mode } from "./RunMode";
+import { ModeBadge, ModeIcon, modeItem, modeItems, modeText, modesOf, type Mode } from "./RunMode";
 import { createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
@@ -457,7 +457,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     ...(["running", "review", "done"] as const)
       .filter((to) => to !== t.status && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => onMove(to, { task: t.id }) })),
-    modeMenu(t, (m, on) => flipMode(t, m, on)),
+    ...modeItems(t, (m, on) => flipMode(t, m, on)),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
@@ -574,11 +574,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       items: [...(t.createdAt ? [{ id: "created", label: createdFull(t.createdAt), icon: <Clock />, disabled: true }] : []), ...taskItems(t)],
     };
     // Its switches that are on, said in its title bar as on its row in the list; a tap switches it
-    const modes = modesOf(t);
-    const free: CodePaneTag | null = modes.length
-      ? { label: modesLabel(t), icon: <ModeIcon mode={modes[0]} />, tone: t.letgo ? "brand" : undefined, title: modes.map((m) => modeText(m).hint).join("\n"), items: modeChoices(t, (m, on) => flipMode(t, m, on)) }
-      : null;
-    if (at === "todo") return free ? [status, free] : status;
+    // Each switch that's on, its own tag in the title bar (放手 / 暂停接收), a tap gives the way to switch it off
+    const flags: CodePaneTag[] = modesOf(t).map((m) => ({ label: modeText(m).label, icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m).hint, items: [modeItem(t, m, (x, on) => flipMode(t, x, on))] }));
+    if (at === "todo") return flags.length ? [status, ...flags] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
     // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
     const groups = waitGroups(t);
@@ -592,7 +590,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           items: groups.map((g, i) => ({ id: `out-${i}`, label: `${g.at ? L("{t} 叫醒 · ", "wakes {t} · ", { t: hhmm(g.at) }) : ""}${g.what}`, icon: <ArrowRight />, onSelect: () => jumpInCode(session, g.ref) })),
         }
       : null;
-    const with_ = (tags: CodePaneTag[]) => ((all) => (all.length === 1 ? all[0] : all))([...tags, ...(free ? [free] : []), ...(out ? [out] : [])]);
+    const with_ = (tags: CodePaneTag[]) => ((all) => (all.length === 1 ? all[0] : all))([...tags, ...flags, ...(out ? [out] : [])]);
     const things = waitingOn(t);
     const live = byId[session]?.status;
     // Waiting on an approval or stopped on an error: no card to go to, the conversation itself shows it

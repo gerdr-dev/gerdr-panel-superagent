@@ -127,6 +127,14 @@ async function one(d: Decision, ctx: Ctx) {
         edit({ id: t.id, prompt: p, ...(find(load(ctx).store, t.id).request ? { request: p } : {}) }, ctx);
       }
       settle({ state: "attached", tasks: [t.id], reason: d.reason.trim(), linked: linked || undefined });
+      // Paused (its message receiving): attached, but its worker won't see it until the user resumes it. Said, so the
+      // secretary doesn't take it as handed on (the user, 2026-12-19: 「秘书遇见一个暂停的任务……会怎么解决」)
+      if (!d.told && t.session && find(load(ctx).store, t.id).paused)
+        return {
+          item: it.id,
+          tasks: [t.id],
+          note: `${t.id} has message receiving paused: this was attached and held, and its worker gets it only once the user resumes it. If it can't wait, ask the user (ask_human) whether to resume ${t.id}; otherwise leave it held.`,
+        };
       return { item: it.id, tasks: [t.id] };
     }
     case "stop": {
