@@ -84,6 +84,8 @@ export type Task = {
   model?: string;
   effort?: string;
   mode?: string;
+  /** Let go by hand (its menu's switch, local/_store.ts Task.letgo): its worker goes on without the person looking first. */
+  letgo?: boolean;
   mentions?: string[];
   origin?: { id: string; source: string; kind: string; key?: string; title?: string; url?: string; reply?: unknown; who?: string };
   from?: string;

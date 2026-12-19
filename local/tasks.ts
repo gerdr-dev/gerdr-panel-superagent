@@ -792,16 +792,35 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
       }
     }
   }
-  return update(ctx, (s) => {
+  let flipped: boolean | undefined;
+  const out = update(ctx, (s) => {
     const t = find(s, input.id);
     const { id, createdAt, ...rest } = input as any;
     // Named by someone (the user in the drawer, an agent): no longer follows its conversation's auto title
     if (rest.title && !("autoTitle" in rest)) rest.autoTitle = undefined;
     // Marked done here (a board task that was only an instruction, carried out): when, as every other way to done does
     if ((rest.status === "done" || rest.status === "dropped") && !t.doneAt) rest.doneAt = Date.now();
+    // Let go by hand: only true is kept, off is the field gone
+    if ("letgo" in rest) {
+      rest.letgo = rest.letgo === true || rest.letgo === "true" ? true : undefined;
+      if (!!rest.letgo !== !!t.letgo) flipped = !!rest.letgo;
+    }
     Object.assign(t, rest, { updatedAt: Date.now() });
     return t;
   });
+  // Its worker hears it with its next message (a turn running isn't cut into): it read my_task's letgo once, and
+  // otherwise went on asking — or, switched off, deciding alone
+  if (flipped !== undefined && out.session)
+    noticeAgent(
+      ctx,
+      out.session,
+      "letgo",
+      flipped
+        ? "[Task panel] The user let this task go: carry it through without waiting for them to look. Decisions you'd ask them about (ask_human with options) you make yourself, recorded for them; messages answering this task's conversations are sent directly. See my_task's letgo."
+        : "[Task panel] The user took this task's let-go off: ask them about decisions again, and messages to this task's conversations go to them as cards to send, as usual.",
+      flipped ? L("你让它放手去做", "You let it go") : L("你收回了放手", "You took let-go off"),
+    );
+  return out;
 }
 
 /**

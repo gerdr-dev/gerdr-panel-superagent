@@ -262,6 +262,12 @@ export type Task = {
    * "review": each waits as a card for the user to send or not (local/outbox.ts). The worker never hears which.
    */
   outbox?: Outgoing[];
+  /**
+   * Let go by hand, for this task alone (its menu's 放手 switch, tasks.edit { letgo }): its worker decides itself and
+   * answers its conversations directly, whatever the policies say (local/_letgo.ts taskOpens). The policy's people still
+   * reviewed stay reviewed.
+   */
+  letgo?: boolean;
   /** What its worker decided itself because the policy in effect let it (Let it go, board.ts ask_human with pick): for the user to see and overturn. */
   decided?: { title: string; options: string[]; pick: string; why?: string; at: number }[];
   /**

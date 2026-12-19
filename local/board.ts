@@ -15,7 +15,7 @@ import { SEC, secDrafts, secHold, secWithdraw } from "./_secout";
 import { GENERAL, MEMORY, nameOf } from "./_memory";
 import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
-import { agentText, confirmFor, logDone, NOTE, opens, policyFor } from "./_letgo";
+import { agentText, confirmFor, logDone, NOTE, policyFor, taskOpens } from "./_letgo";
 import { newFrom } from "./tasks";
 import { L, T, lang, say, sayAll, setLang, type Text } from "./_i18n";
 
@@ -291,7 +291,7 @@ export function ask_human(input: any, ctx: Ctx) {
     input = { ...input, options: optionTexts(input.options) };
     const decision = input.options.length > 0;
     // Let it go (decide): the worker's own pick stands and is recorded; nobody is asked
-    if (decision && opens(ctx, "decide", t.repo)) return decideAlone(s, t, input, ctx);
+    if (decision && taskOpens(ctx, "decide", t)) return decideAlone(s, t, input, ctx);
     const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options, multi: input.multi === true || undefined, label: L("你的决定", "Your decision") } } : input;
     const reviewed = t.status === "review";
     const h = addAsk(s, t, human);
@@ -362,7 +362,7 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     return {
       asked: false,
       note:
-        `The user's policy in effect lets you decide this yourself: don't ask them. By the policy's note (my_task's letgo; how, see ${skillFile(ctx, NOTE)}) pick from the options the one you'd recommend, ` +
+        `The user's policy in effect (or this task's own let-go switch) lets you decide this yourself: don't ask them. By my_task's letgo (how, see ${skillFile(ctx, NOTE)}) pick from the options the one you'd recommend, ` +
         `then call ask_human again with the same title and options plus pick (your choice) and why (a sentence): it is recorded on the task, where the user sees it later and can overturn it. Then carry on with your pick.`,
     };
   const why = String(input.why ?? "").trim() || undefined;
@@ -505,7 +505,7 @@ function my_taskRaw(input: unknown, ctx: Ctx) {
       ...(h.questions ? { questions: h.questions.filter((q) => !q.dropped).map((q) => ({ id: `${h.id}#${q.id}`, title: q.title, answer: q.answer })) } : {}),
     })),
     // Let it go: what the policy in effect lets this worker do without the user (it changes by the clock, so asked here, not told once)
-    ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo)),
+    ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo, !!t.letgo)),
     // Its send_message drafts still waiting for the user: drop_reply takes back the ones gone moot
     ...((t.outbox ?? []).some((o) => o.state === "pending")
       ? { outbox: (t.outbox ?? []).filter((o) => o.state === "pending").map((o) => ({ id: o.id, to: o.where, text: o.text, at: new Date(o.at).toISOString() })) }
@@ -546,7 +546,7 @@ export async function hand_back(input: { event: string; reason: string }, ctx: C
  * together in one tool result (task-steps, ui/src/cards.tsx).
  */
 function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx) {
-  const decide = opens(ctx, "decide", t.repo);
+  const decide = taskOpens(ctx, "decide", t);
   if (decide && list.some((q) => optionTexts(q.options).length))
     throw new Error("ask_human not taken: the policy in effect has you decide these yourself, one at a time: call ask_human once per question (title + options) and add pick and why as its result says. Nothing was put before the user this time.");
   const h = newQuestionAsk(s, t, list.map((q) => {
@@ -664,7 +664,8 @@ export async function send_message(
   if (replaced) withdraw(ctx, t.id, replaced, T("superagent.reason.replacedByNewer"));
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
-  const policySends = policy?.gates.includes("message");
+  // The task let go by hand sends as an open gate would (the policy's people still reviewed stay reviewed: `kept`)
+  const policySends = t.letgo ? true : policy?.gates.includes("message");
   // The task's own conversation: a draft unless the policy or the user says send. Anyone else: sent, the card only says
   // so (the user, 2026-12-02: "not a card for me to click, just a note that it was sent"), unless the worker asks for review
   const send = own ? (policySends ?? input.delivery === "send") : input.delivery !== "review";

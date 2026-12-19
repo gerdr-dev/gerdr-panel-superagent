@@ -5,6 +5,8 @@
 // - decide:  board.ts ask_human (the worker's pick stands, recorded on the task)
 // - message: board.ts send_message (sent instead of a card, except to the policy's `confirm` people)
 // - mode:    tasks.ts workerOf (the permission mode a worker starts in)
+// One task may also be let go by hand (Task.letgo, its menu's switch): decide and message open for its worker whatever
+// the policies say (taskOpens), the deciding policy's people still reviewed stay reviewed.
 // Several policies may be in effect at once, each over its repositories: for work in a repository, the first in effect
 // holding there decides (policyFor). Where none does, nothing is let go. How the agents should judge is that policy's
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
@@ -66,6 +68,14 @@ export function policyFor(ctx: Ctx, repo?: string): Policy | undefined {
 export function opens(ctx: Ctx, gate: Gate, repo?: string) {
   if (gate === "unsure") return current(ctx).policies.some((p) => p.gates.includes("unsure"));
   return !!policyFor(ctx, repo)?.gates.includes(gate);
+}
+
+/** The gates a task's own switch (Task.letgo) opens: those of its worker. */
+const TASK_GATES: Gate[] = ["decide", "message"];
+
+/** Whether `gate` is open for this task's worker: the task let go by hand, else the policy deciding in its repository. */
+export function taskOpens(ctx: Ctx, gate: Gate, t: { repo?: string; letgo?: boolean }) {
+  return (!!t.letgo && TASK_GATES.includes(gate)) || opens(ctx, gate, t.repo);
 }
 
 /** The permission mode the deciding policy gives this agent (a role: else its engine's) in this repository; "" = 设置's. */
@@ -140,11 +150,20 @@ const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT_EN[g].label}: 
  * people and note (a repository none holds: everything asked). A worker: the one deciding in its repository. "" when
  * nothing of theirs is let go and there's nothing to say: then they work as always, asking.
  */
-export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string): string {
+export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, taskLetgo = false): string {
   const c = current(ctx);
   const head = `[Let it go] Now: ${policyText(c, "en")}.`;
   if (who === "worker") {
     const p = pick(c.policies, repo);
+    if (taskLetgo) {
+      const confirm = p?.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
+      return (
+        `[Let it go] The user let this task go (the switch on the task itself): carry it through without waiting for them to look.\n` +
+        `- ${GATE_TEXT_EN.decide.label}: ${GATE_TEXT_EN.decide.open}\n- ${GATE_TEXT_EN.message.label}: ${GATE_TEXT_EN.message.open}${confirm}` +
+        `\nWhat only the user can do (signing in, 2FA, approvals, paying) still goes to them; push, merge, release and the like follow their memory's rules as always.` +
+        (p?.note ? `\n\nThe note of the policy for your repository ("${p.name}"):\n${p.note}` : "")
+      );
+    }
     if (!p || (!p.gates.some((g) => g === "decide" || g === "message") && !p.note)) return "";
     const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
     return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${p.note ? `\n\nThis policy's note:\n${p.note}` : ""}`;

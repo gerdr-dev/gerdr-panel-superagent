@@ -1,7 +1,7 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
-import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
+import { ArrowRight, Ban, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, FastForward, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -448,12 +448,21 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     if (t) return void (t.status !== to && move(t, to));
     if (row.session && !isMain(row.session) && !isChat(row.session) && !helperTask(row.session)) moveOwn(row.session, to);
   };
+  // Let go, for this task alone (local/_store.ts Task.letgo): its worker decides and answers its conversations itself,
+  // without the person looking first, whatever the Let it go policies say. Switched where the task is, its menus
+  const letgoItem = (t: Task) => ({
+    id: "letgo",
+    label: t.letgo ? L("收回放手（重新让我过目）", "Take let-go off (I look again)") : L("放手去做（不用我过目）", "Let it go (no need for me to look)"),
+    icon: <FastForward />,
+    onSelect: () => void act("edit", { id: t.id, letgo: !t.letgo }).catch((e) => toast?.error?.(String(e?.message ?? e))),
+  });
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
   // when its conversation has no pane. 待办 → 进行中 is handing it out
   const taskItems = (t: Task) => [
     ...(["running", "review", "done"] as const)
       .filter((to) => to !== t.status && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => onMove(to, { task: t.id }) })),
+    letgoItem(t),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
@@ -568,7 +577,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }),
       items: taskItems(t),
     };
-    if (at === "todo") return status;
+    // Let go by hand: said in its title bar, so a task going on alone isn't mistaken for one that will ask; a tap takes it off
+    const free: CodePaneTag | null = t.letgo
+      ? { label: L("放手", "Let go"), icon: <FastForward />, tone: "brand", title: L("这个任务放手去做：worker 自己拍板、直接回消息，不等你过目", "This task is let go: its worker decides and replies itself, without waiting for you to look"), items: [letgoItem(t)] }
+      : null;
+    if (at === "todo") return free ? [status, free] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
     // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
     const groups = waitGroups(t);
@@ -582,7 +595,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           items: groups.map((g, i) => ({ id: `out-${i}`, label: `${g.at ? L("{t} 叫醒 · ", "wakes {t} · ", { t: hhmm(g.at) }) : ""}${g.what}`, icon: <ArrowRight />, onSelect: () => jumpInCode(session, g.ref) })),
         }
       : null;
-    const with_ = (tags: CodePaneTag[]) => (out ? [...tags, out] : tags.length === 1 ? tags[0] : tags);
+    const with_ = (tags: CodePaneTag[]) => ((all) => (all.length === 1 ? all[0] : all))([...tags, ...(free ? [free] : []), ...(out ? [out] : [])]);
     const things = waitingOn(t);
     const live = byId[session]?.status;
     // Waiting on an approval or stopped on an error: no card to go to, the conversation itself shows it
