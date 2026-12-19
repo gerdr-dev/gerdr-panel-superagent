@@ -20,7 +20,7 @@ My secretary (the Superagent) follows this when dispatching. The principle: take
   - "Close t11 and start a new one to take over / have someone else carry on": `tasks.drop` t11, then `tasks.dispatch` tN with `"from": "t11"`;
     tN itself is the handover task, and it brings t11's progress and conversation along.
   - "t9, do X too while you're at it", "tell t9 …": `tasks.say` to t9, then mark tN done.
-  - "Pause / resume t9", "let t9 go", "t9 back to normal": its mode, one at a time — `tasks.edit '{"id":"t9","paused":true}'` (nothing from outside reaches its worker; held, given to it on resume), `{"letgo":true}` (it goes on without me looking first), `{"letgo":false,"paused":false}` (normal; resumes a paused one). Then mark tN done.
+  - "Pause / resume t9", "let t9 go / take it back": two independent switches, both may be on — `tasks.edit '{"id":"t9","paused":true}'` (nothing from outside reaches its worker; held, given to it on resume with `false`), `{"letgo":true}` (it goes on without me looking first; `false` takes it back). Then mark tN done.
 - **[Message cN]** (a message from outside): first work out what it wants. When the message is preceded by what was said earlier in that conversation ("Said earlier in this conversation"), read that first: only other people's messages come in,
   and what I myself said there is only visible here. The other side's line is often an answer to what I just asked ("the new version didn't help, I'll look at the old one" answers something I asked them to check):
   that's news I'm waiting for, not small talk — if it concerns an existing task, attach it; if what I asked someone to look into / do has no task yet, take it and record it as one

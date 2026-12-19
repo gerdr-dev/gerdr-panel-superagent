@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
-import { ModeBadge, ModeIcon, modeChoices, modeMenu, modePatch, modeText, runMode, type RunMode } from "./RunMode";
+import { ModeBadge, ModeIcon, modeChoices, modeMenu, modeText, modesLabel, modesOf, type Mode } from "./RunMode";
 import { createdFull, createdShort, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
@@ -449,15 +449,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     if (t) return void (t.status !== to && move(t, to));
     if (row.session && !isMain(row.session) && !isChat(row.session) && !helperTask(row.session)) moveOwn(row.session, to);
   };
-  // Its mode (normal / let go / paused), switched the same way from every menu (components/RunMode.tsx)
-  const setMode = (t: Task, m: RunMode) => void act("edit", { id: t.id, ...modePatch(m) }).catch((e) => toast?.error?.(String(e?.message ?? e)));
+  // Its switches (let go, paused: independent), flipped the same way from every menu (components/RunMode.tsx)
+  const flipMode = (t: Task, m: Mode, on: boolean) => void act("edit", { id: t.id, [m]: on }).catch((e) => toast?.error?.(String(e?.message ?? e)));
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
   // when its conversation has no pane. 待办 → 进行中 is handing it out
   const taskItems = (t: Task) => [
     ...(["running", "review", "done"] as const)
       .filter((to) => to !== t.status && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => onMove(to, { task: t.id }) })),
-    modeMenu(t, (m) => setMode(t, m)),
+    modeMenu(t, (m, on) => flipMode(t, m, on)),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
@@ -572,10 +572,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }),
       items: taskItems(t),
     };
-    // Its mode when not normal, said in its title bar as on its row in the list; a tap switches it
-    const mode = runMode(t);
-    const free: CodePaneTag | null = mode
-      ? { label: modeText(mode).label, icon: <ModeIcon mode={mode} />, tone: mode === "letgo" ? "brand" : undefined, title: modeText(mode).hint, items: modeChoices(t, (m) => setMode(t, m)) }
+    // Its switches that are on, said in its title bar as on its row in the list; a tap switches it
+    const modes = modesOf(t);
+    const free: CodePaneTag | null = modes.length
+      ? { label: modesLabel(t), icon: <ModeIcon mode={modes[0]} />, tone: t.letgo ? "brand" : undefined, title: modes.map((m) => modeText(m).hint).join("\n"), items: modeChoices(t, (m, on) => flipMode(t, m, on)) }
       : null;
     if (at === "todo") return free ? [status, free] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
@@ -1306,7 +1306,7 @@ export function TaskLine({ t, line, you, busy, waiting }: { t: Task; line: strin
           </span>
         )}
       </span>
-      {/* Its mode (let go / paused): seen from the list, not only in the open conversation's title bar (the person,
+      {/* Its switches (let go / paused): seen from the list, not only in the open conversation's title bar (the person,
           2026-12-19: 「我怎么看到一个任务到底没有放手」) */}
       <ModeBadge t={t} />
       {t.createdAt ? (

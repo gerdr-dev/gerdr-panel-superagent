@@ -793,7 +793,7 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
       }
     }
   }
-  let flipped: "letgo" | "paused" | "" | undefined;
+  const flips: { k: "letgo" | "paused"; on: boolean }[] = [];
   let held: NonNullable<Task["held"]> = [];
   const out = update(ctx, (s) => {
     const t = find(s, input.id);
@@ -802,53 +802,52 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
     if (rest.title && !("autoTitle" in rest)) rest.autoTitle = undefined;
     // Marked done here (a board task that was only an instruction, carried out): when, as every other way to done does
     if ((rest.status === "done" || rest.status === "dropped") && !t.doneAt) rest.doneAt = Date.now();
-    // Its mode (normal / let go / paused, one at a time): only true is kept, off is the field gone
-    const was = runMode(t);
+    // Its two switches, independent (paused is what comes in, let go what goes out: both may hold): only true is kept
+    flips.length = 0; // update may run this again on a write race
     for (const k of ["letgo", "paused"] as const)
       if (k in rest) {
         rest[k] = rest[k] === true || rest[k] === "true" ? true : undefined;
-        // One switches the other off: a paused task has nothing coming in to go on with alone
-        if (rest[k]) rest[k === "letgo" ? "paused" : "letgo"] = undefined;
+        if (!!rest[k] !== !!t[k]) flips.push({ k, on: !!rest[k] });
       }
+    const wasPaused = !!t.paused;
     Object.assign(t, rest, { updatedAt: Date.now() });
-    if (runMode(t) !== was) flipped = runMode(t);
+    held = [];
     // Resumed: what came meanwhile goes to the worker now
-    if (was === "paused" && !t.paused && t.held?.length) {
+    if (wasPaused && !t.paused && t.held?.length) {
       held = t.held;
       t.held = undefined;
     }
     return t;
   });
-  if (flipped !== undefined && out.session) {
+  if (out.session) {
     if (held.length) {
       const files = held.flatMap((h) => h.files ?? []);
       const text =
         `[Task panel] The user resumed this task. While it was paused, ${held.length} message(s) came from outside and were held for you; each was already recorded as handled. Handle them now, in order:\n\n` +
         held.map((h, i) => `--- ${i + 1}. ${new Date(h.at).toLocaleString()} ---\n${h.text}`).join("\n\n") +
-        (out.letgo ? `\n\nThe task is let go now too: see my_task's letgo.` : "");
+        (out.letgo ? `\n\nThe task is let go: see my_task's letgo.` : "");
       // Not awaited: edit stays synchronous for its many callers; a failure is only logged
       void ctx.sessions.send(out.session, text, { ...(files.length ? { attachments: files } : {}), ...foldOpts(L("[面板] 恢复了，暂停期间来的 {n} 条", "[Panel] Resumed: {n} held while paused", { n: held.length })) } as any).catch((e: any) => ctx.log(`resuming ${out.id}: ${e?.message ?? e}`));
-    } else
-      noticeAgent(ctx, out.session, "runmode", MODE_NOTE[flipped], MODE_FOLD[flipped]());
+    }
+    for (const f of flips) if (!(f.k === "paused" && !f.on && held.length)) noticeAgent(ctx, out.session, `mode:${f.k}`, MODE_NOTE[f.k][f.on ? 1 : 0], MODE_FOLD[f.k][f.on ? 1 : 0]());
   }
   return out;
 }
 
-/** A task's mode: "letgo", "paused" or "" (normal). */
-export function runMode(t: { letgo?: boolean; paused?: boolean }): "letgo" | "paused" | "" {
-  return t.paused ? "paused" : t.letgo ? "letgo" : "";
-}
-
-// Told to the worker when its mode changes (with its next message: a turn running isn't cut into)
-const MODE_NOTE: Record<"letgo" | "paused" | "", string> = {
-  letgo: "[Task panel] The user let this task go: carry it through without waiting for them to look. Decisions you'd ask them about (ask_human with options) you make yourself, recorded for them; messages answering this task's conversations are sent directly. See my_task's letgo.",
-  paused: "[Task panel] The user paused this task: nothing from outside reaches you until they resume it (follow-ups in its conversations, your waits coming due); those are held and come to you then. Finish or stop what you are on; don't start waiting on new things.",
-  "": "[Task panel] This task is back to normal: ask the user about decisions again, and messages to this task's conversations go to them as cards to send.",
+// Told to the worker when a switch flips (with its next message: a turn running isn't cut into): [off, on]
+const MODE_NOTE: Record<"letgo" | "paused", [string, string]> = {
+  letgo: [
+    "[Task panel] The user took this task's let-go off: ask them about decisions again, and messages to this task's conversations go to them as cards to send, as usual.",
+    "[Task panel] The user let this task go: carry it through without waiting for them to look. Decisions you'd ask them about (ask_human with options) you make yourself, recorded for them; messages answering this task's conversations are sent directly. See my_task's letgo.",
+  ],
+  paused: [
+    "[Task panel] The user resumed this task: messages from outside and your waits reach you again.",
+    "[Task panel] The user paused this task: nothing from outside reaches you until they resume it (follow-ups in its conversations, your waits coming due); those are held and come to you then. Finish or stop what you are on; don't start waiting on new things.",
+  ],
 };
-const MODE_FOLD: Record<"letgo" | "paused" | "", () => string> = {
-  letgo: () => L("你让它放手去做", "You let it go"),
-  paused: () => L("你暂停了它", "You paused it"),
-  "": () => L("你把它改回了正常", "You set it back to normal"),
+const MODE_FOLD: Record<"letgo" | "paused", [() => string, () => string]> = {
+  letgo: [() => L("你收回了放手", "You took let-go off"), () => L("你让它放手去做", "You let it go")],
+  paused: [() => L("你恢复了它", "You resumed it"), () => L("你暂停了它", "You paused it")],
 };
 
 /**
