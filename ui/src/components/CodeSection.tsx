@@ -569,9 +569,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       label: LABEL[at],
       icon: at === "todo" ? undefined : ICON[at],
       tone: at === "running" ? "brand" : at === "review" ? "ok" : undefined,
-      title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }) + (t.createdAt ? `\n${L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) })}` : ""),
+      title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }) + (t.createdAt ? `\n${createdFull(t.createdAt)}` : ""),
       // When it was created heads the menu: the list doesn't show it any more, and a phone has no hover
-      items: [...(t.createdAt ? [{ id: "created", label: L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) }), icon: <Clock />, disabled: true }] : []), ...taskItems(t)],
+      items: [...(t.createdAt ? [{ id: "created", label: createdFull(t.createdAt), icon: <Clock />, disabled: true }] : []), ...taskItems(t)],
     };
     // Its switches that are on, said in its title bar as on its row in the list; a tap switches it
     const modes = modesOf(t);
@@ -1277,7 +1277,7 @@ function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
   // Folder · number on the left, the marks at the right end, just before the time Code's row puts after `where`
   // (the person, 2026-12-19: 「两个状态居右……放在时间的左边」)
   return (
-    <span className="flex w-full min-w-0 items-center gap-1.5" title={t.createdAt ? L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) }) : undefined}>
+    <span className="flex w-full min-w-0 items-center gap-1.5" title={t.createdAt ? createdFull(t.createdAt) : undefined}>
       <span className="min-w-0 truncate">
         {repo}
         <span className="ml-1.5 font-mono text-[10.5px] md:hidden">{t.id}</span>
@@ -1313,7 +1313,7 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
   // When it was created: not on the row any more (the person, 2026-12-19: two times stacked on a phone's row read as
   // one; 「不要显示创建时间了」). On hover here, and in its title bar's status menu (useCodePaneTag)
   return (
-    <span className="flex min-w-0 items-center gap-1.5" title={t.createdAt ? L("创建于 {t}", "Created {t}", { t: createdFull(t.createdAt) }) : undefined}>
+    <span className="flex min-w-0 items-center gap-1.5" title={t.createdAt ? createdFull(t.createdAt) : undefined}>
       <span className={clsx("block min-w-0 flex-1 truncate text-[11px]", you ? "text-warn" : waiting ? "text-brand" : "text-muted-foreground", sweep && "relative")}>
         {/* the id stays muted on an amber line too */}
         {you || waiting ? (
