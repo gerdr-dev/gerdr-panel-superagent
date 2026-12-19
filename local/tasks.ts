@@ -827,7 +827,7 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
         held.map((h, i) => `--- ${i + 1}. ${new Date(h.at).toLocaleString()} ---\n${h.text}`).join("\n\n") +
         (out.letgo ? `\n\nThe task is let go: see my_task's letgo.` : "");
       // Not awaited: edit stays synchronous for its many callers; a failure is only logged
-      void ctx.sessions.send(out.session, text, { ...(files.length ? { attachments: files } : {}), ...foldOpts(L("[面板] 恢复了，暂停期间来的 {n} 条", "[Panel] Resumed: {n} held while paused", { n: held.length })) } as any).catch((e: any) => ctx.log(`resuming ${out.id}: ${e?.message ?? e}`));
+      void ctx.sessions.send(out.session, text, { ...(files.length ? { attachments: files } : {}), ...foldOpts(L("你恢复了接收消息，暂停期间攒下的 {n} 条给了它", "You resumed its message receiving: the {n} held while paused went to it", { n: held.length })) } as any).catch((e: any) => ctx.log(`resuming ${out.id}: ${e?.message ?? e}`));
     }
     for (const f of flips) if (!(f.k === "paused" && !f.on && held.length)) noticeAgent(ctx, out.session, `mode:${f.k}`, MODE_NOTE[f.k][f.on ? 1 : 0], MODE_FOLD[f.k][f.on ? 1 : 0]());
   }
@@ -847,7 +847,8 @@ const MODE_NOTE: Record<"letgo" | "paused", [string, string]> = {
 };
 const MODE_FOLD: Record<"letgo" | "paused", [() => string, () => string]> = {
   letgo: [() => L("你收回了放手", "You took let-go off"), () => L("你让它放手去做", "You let it go")],
-  paused: [() => L("你恢复了它", "You resumed it"), () => L("你暂停了它", "You paused it")],
+  // Named by what stopped: 「你恢复了它」 left the person asking what was resumed (2026-12-19)
+  paused: [() => L("你恢复了接收消息", "You resumed its message receiving"), () => L("你暂停了接收消息", "You paused its message receiving")],
 };
 
 /**
