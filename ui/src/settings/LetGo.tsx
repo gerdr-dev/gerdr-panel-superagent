@@ -7,6 +7,7 @@ import { SaveBar } from "../components/SaveBar";
 import { useUnsaved } from "../components/unsaved";
 import { run } from "../lib/gerdr";
 import { normalize, type Settings } from "../lib/settings";
+import { reloadLetgoNow } from "../lib/letgoNow";
 import { ALL_DAYS, ANY_REPO, dayNames, gateText, GATES, type Policy, type Window } from "../lib/letgo";
 import { Row, MODES, Section } from "./Settings";
 import { L, lang } from "../lib/i18n";
@@ -26,7 +27,8 @@ export default function LetGoPage() {
   const [busy, setBusy] = useState(false);
   const dirty = !!s && JSON.stringify(s) !== saved;
 
-  const status = () => run<Status>("letgo.status").then(setSt, () => {});
+  // The task list's Let it go marks follow what's in effect: fetched again with it (lib/letgoNow.ts)
+  const status = () => (reloadLetgoNow(), run<Status>("letgo.status").then(setSt, () => {}));
   useEffect(() => {
     run<{ settings: Settings; etag?: string }>("settings.get").then(
       (r) => (setS(r.settings), setSaved(JSON.stringify(r.settings)), setEtag(r.etag), setErr("")),

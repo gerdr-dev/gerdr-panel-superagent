@@ -84,8 +84,13 @@ export type Task = {
   model?: string;
   effort?: string;
   mode?: string;
-  /** Let go by hand (its menu's switch, local/_store.ts Task.letgo): its worker goes on without the person looking first. */
+  /**
+   * Let go by hand (its menu's switch, local/_store.ts Task.letgo): its worker goes on without the person looking first.
+   * false: held back from the policies (turned off by hand, or the secretary kept it for the person by a policy's note).
+   */
   letgo?: boolean;
+  /** Why the secretary held it back from the policy in effect (letgo false). */
+  holdReason?: string;
   /** Paused by hand (local/_store.ts Task.paused): nothing from outside wakes its worker until resumed. */
   paused?: boolean;
   mentions?: string[];

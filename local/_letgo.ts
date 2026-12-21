@@ -72,6 +72,15 @@ export function opens(ctx: Ctx, gate: Gate, repo?: string) {
   return !!policyFor(ctx, repo)?.gates.includes(gate);
 }
 
+/**
+ * Said to every let-go worker: letting a task go lets its small steps go, not the big ones (the person, 2026-12-21:
+ * 「修 bug 可以 let it go，但修着修着发现要去改数据、影响非常多的东西……修完要上线，上线这一步我肯定不想让它 let it go」).
+ * A default the policy's note may change; board.ts ask_human redLine puts the question before the user.
+ */
+const RED_LINES =
+  `Red lines still go to the user while let go: deploying or releasing to production, changing live data, and anything irreversible or reaching far beyond this task (a migration, a change across many modules or other people's services), plus whatever the policy's note names; where the note says otherwise, the note counts. ` +
+  `Stop before such a step, finish what doesn't depend on it, and ask: ask_human with options and redLine: true (it is put before the user, not decided by you). Never take such a step on your own just because the task is let go.`;
+
 /** The gates a task's own switch (Task.letgo) opens: those of its worker. */
 const TASK_GATES: Gate[] = ["decide", "message"];
 
@@ -174,13 +183,14 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
       return (
         `[Let it go] The user let this task go (the switch on the task itself): carry it through without waiting for them to look.\n` +
         `- ${GATE_TEXT_EN.decide.label}: ${GATE_TEXT_EN.decide.open}\n- ${GATE_TEXT_EN.message.label}: ${GATE_TEXT_EN.message.open}${confirm}` +
-        `\nWhat only the user can do (signing in, 2FA, approvals, paying) still goes to them; push, merge, release and the like follow their memory's rules as always.` +
+        `\nWhat only the user can do (signing in, 2FA, approvals, paying) still goes to them; push, merge, release and the like follow their memory's rules as always.\n${RED_LINES}` +
         (p?.note ? `\n\nThe note of the policy for your repository ("${p.name}"):\n${p.note}` : "")
       );
     }
     if (!p || (!p.gates.some((g) => g === "decide" || g === "message") && !p.note)) return "";
     const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
-    return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${p.note ? `\n\nThis policy's note:\n${p.note}` : ""}`;
+    const red = p.gates.includes("decide") || p.gates.includes("message") ? `\n${RED_LINES}` : "";
+    return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${red}${p.note ? `\n\nThis policy's note:\n${p.note}` : ""}`;
   }
   const mine = c.policies.filter((p) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.note);
   if (!mine.length) return "";

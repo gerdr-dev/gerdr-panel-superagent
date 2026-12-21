@@ -14,6 +14,12 @@ export function status(input: unknown, ctx: Ctx) {
   return { policies: c.policies, by: c.by, until: c.until, text: policyText(c), manual: state(ctx).manual ?? null, log: state(ctx).log ?? [] };
 }
 
+/** → { policies in effect, until }: what the task list's Let it go marks need (ui/src/lib/letgoNow.ts), without the log. */
+export function now(input: unknown, ctx: Ctx) {
+  const c = current(ctx);
+  return { policies: c.policies, until: c.until };
+}
+
 /**
  * By hand: { policy: a policy's id, or "" for none (nothing let go); until: ms, "HH:MM" (the next one) or hours (< 100) }.
  * { clear: true } goes back to the times.

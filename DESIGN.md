@@ -533,6 +533,10 @@ slack-me 在后台，成败面板都不知道。那天往 #devops-support 发的
     秘书按说明判断，说明不让放的那件 `accept` 带 `hold: "<为什么>"`，进待办，任务记 `letgo: false`（`holdReason`），派出去后 worker 的 decide / message 也照没有策略处理。
     判断交给秘书读说明，代码只照它的结论走；没做成规则匹配或单独的「路由提示词」字段，说明本来就是写给它的话。说明为空 = 这些仓库的活全放行，和以前一样。
     任务菜单「关掉 Let it go」现在也存 `false`（以前存空，在放开的策略下关了等于没关）。
+  - 红线（同一天，用户：「修 bug 可以 let it go，但修着修着发现要去改数据、影响非常多的东西……修完要上线，上线这一步我肯定不想让它 let it go」）：
+    放行只放小决定。worker 的 `ask_human` 带 `redLine: true` 时不管 decide 开没开都出卡片问用户（以前开着就一律被打回去「你自己定」，想问都问不了）；
+    什么算红线是写给 worker 的话（`_letgo.ts` `RED_LINES`：上线发布、改线上数据、不可逆或波及面大，加上策略说明里写的，说明另有说法时以说明为准），不做命令拦截。
+  - 界面：策略放行的任务也显示 Let it go 标记（`ui/src/lib/letgoNow.ts` 取 `letgo.now`，按 `until` 和每分钟刷新），悬停说是哪套策略；被拦下的（`letgo: false`）不显示。
   - unsure：秘书的 `ask_human` 带选项时不出卡片，要它自己定、带 `pick` 再调一次，记进日志。
   - decide：worker 的 `ask_human` 带选项同样不出卡片；带了 `pick` 就记在任务的 `decided` 上、动态里一行、对话里一张「按策略替你定了」卡片，
     用户回来能看、能推翻。只有本人能做的步骤（登录、2FA）照常是卡片。

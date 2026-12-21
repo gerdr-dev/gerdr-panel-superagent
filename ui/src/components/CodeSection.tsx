@@ -16,6 +16,7 @@ import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { ModeBadge, ModeIcon, modeItem, modeItems, modeText, modesOf, type Mode } from "./RunMode";
 import { createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
+import { useLetgoNow } from "../lib/letgoNow";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, unspoken } from "../lib/groups";
@@ -514,6 +515,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   }, closeTasks);
   // ⌘ held: the secretary's row numbered as the others (it heads the keys' order, see `order`)
   const mainNth = useCodeNumber(main?.id);
+  // The policies in effect: the title bar's Let it go tag and the menus follow them (components/RunMode.tsx)
+  useLetgoNow();
   // After the pane's title: the task's number and where it stands, in the groups' own icons and colours, and a tap on
   // it moves it. Two tasks side by side had the same title bar, and on a phone (the list in the drawer) an open
   // conversation said nothing of its status. The person's own conversations get it too, without a number
@@ -569,7 +572,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // Each switch that's on, its own tag in the title bar: the icon alone, its words on hover (the person, 2026-12-19:
     // 「详情顶上的标签现在太多了……只留下 icon」); a tap gives the way to switch it off
     // Paused receiving isn't tagged there, only in the menus (恢复接收消息): the person, 2026-12-19
-    const flags: CodePaneTag[] = modesOf(t).filter((m) => m !== "paused").map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m).hint, items: [modeItem(t, m, (x, on) => flipMode(t, x, on))] }));
+    const flags: CodePaneTag[] = modesOf(t).filter((m) => m !== "paused").map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m, t).hint, items: [modeItem(t, m, (x, on) => flipMode(t, x, on))] }));
     if (at === "todo") return flags.length ? [status, ...flags] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
     // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
@@ -1266,6 +1269,7 @@ function rawLineOf(t: Task): string {
  * line, where there's no room: the number and the marks stay on the line under it (TaskLine).
  */
 function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
+  useLetgoNow();
   // Folder · number on the left, the marks at the right end, just before the time Code's row puts after `where`
   // (the person, 2026-12-19: 「两个状态居右……放在时间的左边」)
   return (
@@ -1285,6 +1289,7 @@ function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
 
 /** `split`: a phone shows the number and the marks on the line above (TaskWhere), this one only the status sentence. */
 export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean; split?: boolean }) {
+  useLetgoNow();
   // The task's number leads its line: the secretary, the workers, 去向 and the cards all name tasks by it (t202), and
   // with the board gone nothing showed which row that was (the person, 2026-11-25: 「很多地方还在说编号…还是显示出来吧」)
   // While its worker runs the line shimmers like 思考中 (as it did on the board's cards); one waiting on the person

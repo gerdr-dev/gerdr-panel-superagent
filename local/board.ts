@@ -60,6 +60,11 @@ const STEP = {
         "With options, only when the policy in effect lets you decide (Let it go: the result of an ask_human without it says so, and my_task's letgo): the option you pick yourself. Then nothing is asked: your pick stands, is recorded on the task for the user to see (and overturn) later, and you carry on with it.",
     },
     why: { type: "string", description: "With pick: why this one, in a sentence the user reads later" },
+    redLine: {
+      type: "boolean",
+      description:
+        "With options, under Let it go: this decision crosses a red line (deploying / releasing to production, changing live data, anything irreversible or reaching far beyond the task, or what the policy's note names), so it is put before the user even though you could decide yourself. Without it, a let-go task's decisions are yours to pick.",
+    },
     for: {
       type: "array",
       items: { type: "string" },
@@ -287,11 +292,13 @@ export function ask_human(input: any, ctx: Ctx) {
     const replaced = (Array.isArray(input.replaces) ? input.replaces : input.replaces ? [input.replaces] : []).map(String);
     for (const id of replaced) takeBack(s, t, id, T("superagent.reason.replacedByNew"));
     input = { ...input, replaces: undefined };
-    if (input.split) return askSeveral(s, t, input.split, ctx);
+    if (input.split) return askSeveral(s, t, input.split, ctx, input.redLine === true);
     input = { ...input, options: optionTexts(input.options) };
     const decision = input.options.length > 0;
     // Let it go (decide): the worker's own pick stands and is recorded; nobody is asked
-    if (decision && taskOpens(ctx, "decide", t)) return decideAlone(s, t, input, ctx);
+    // …except past a red line (redLine): asked as always, the gate lets small decisions go, not the big ones
+    if (decision && input.redLine !== true && taskOpens(ctx, "decide", t)) return decideAlone(s, t, input, ctx);
+    input = { ...input, redLine: undefined };
     const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options, multi: input.multi === true || undefined, label: L("你的决定", "Your decision") } } : input;
     const reviewed = t.status === "review";
     const h = addAsk(s, t, human);
@@ -363,7 +370,8 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
       asked: false,
       note:
         `The user's policy in effect (or this task's own let-go switch) lets you decide this yourself: don't ask them. By my_task's letgo (how, see ${skillFile(ctx, NOTE)}) pick from the options the one you'd recommend, ` +
-        `then call ask_human again with the same title and options plus pick (your choice) and why (a sentence): it is recorded on the task, where the user sees it later and can overturn it. Then carry on with your pick.`,
+        `then call ask_human again with the same title and options plus pick (your choice) and why (a sentence): it is recorded on the task, where the user sees it later and can overturn it. Then carry on with your pick. ` +
+        `If this crosses a red line (deploying / releasing to production, changing live data, anything irreversible or reaching far beyond the task, or what the policy's note names), call it again with redLine: true instead: it goes to the user.`,
     };
   const why = String(input.why ?? "").trim() || undefined;
   t.decided = [...(t.decided ?? []), { title, options, pick, why, at: Date.now() }];
@@ -552,10 +560,10 @@ export async function hand_back(input: { event: string; reason: string }, ctx: C
  * Several questions in one ask_human (a `questions` array, askInput) form a new group. The chat renders them
  * together in one tool result (task-steps, ui/src/cards.tsx).
  */
-function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx) {
+function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx, input0RedLine?: boolean) {
   const decide = taskOpens(ctx, "decide", t);
-  if (decide && list.some((q) => optionTexts(q.options).length))
-    throw new Error("ask_human not taken: the policy in effect has you decide these yourself, one at a time: call ask_human once per question (title + options) and add pick and why as its result says. Nothing was put before the user this time.");
+  if (decide && input0RedLine !== true && list.some((q) => optionTexts(q.options).length))
+    throw new Error("ask_human not taken: the policy in effect has you decide these yourself, one at a time: call ask_human once per question (title + options) and add pick and why as its result says; for questions past a red line, ask them together with redLine: true. Nothing was put before the user this time.");
   const h = newQuestionAsk(s, t, list.map((q) => {
     const options = optionTexts(q.options);
     return options.length

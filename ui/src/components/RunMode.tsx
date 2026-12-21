@@ -1,5 +1,6 @@
 import { FastForward, Inbox, PauseCircle, RotateCcw } from "lucide-react";
 import { L } from "../lib/i18n";
+import { letgoOf, useLetgoNow } from "../lib/letgoNow";
 import type { Task } from "../lib/tasks";
 import type { RowMenuItem } from "./RowMenu";
 
@@ -10,6 +11,9 @@ import type { RowMenuItem } from "./RowMenu";
 // Independent, both may be on. Changed with tasks.edit (local/tasks.ts edit, which tells the worker). Each has its own
 // menu row, its own mark on the row (only when on) and its own tag in the title bar. A moving let-go mark was tried and
 // dropped (the person found it worse than a still one).
+// Let it go is marked whatever let it go: its own switch, or the policy in effect in its repository (lib/letgoNow.ts,
+// the person 2026-12-21: a task let go by a policy showed nothing); the hover says which. Turning it off holds it back
+// from the policies too (Task.letgo false). Components drawing these marks call useLetgoNow, so they follow the clock.
 
 export type Mode = "letgo" | "paused";
 
@@ -24,21 +28,30 @@ const TEXT: Record<Mode, () => { label: string; hint: string }> = {
   }),
 };
 
-/** Its switches that are on, let go first. */
-export const modesOf = (t: Pick<Task, "letgo" | "paused">): Mode[] => [...(t.letgo ? ["letgo" as const] : []), ...(t.paused ? ["paused" as const] : [])];
+type Marked = Pick<Task, "letgo" | "paused" | "repo" | "status">;
 
-export const modeText = (m: Mode) => TEXT[m]();
+/** Its switches that are on, let go first (let go by its own switch or by the policy in effect). */
+export const modesOf = (t: Marked): Mode[] => [...(letgoOf(t) ? ["letgo" as const] : []), ...(t.paused ? ["paused" as const] : [])];
+
+/** A mode's words; with the task, let go says whether a policy (which) or its own switch let it go. */
+export const modeText = (m: Mode, t?: Marked) => {
+  const x = TEXT[m]();
+  const by = m === "letgo" && t ? letgoOf(t) : undefined;
+  if (by?.by !== "policy") return x;
+  return { ...x, hint: L("{h}（策略「{p}」放行的）", "{h} (let go by the policy \"{p}\")", { h: x.hint, p: by.name }) };
+};
 
 export function ModeIcon({ mode, className }: { mode: Mode; className?: string }) {
   return mode === "letgo" ? <FastForward className={className} /> : <PauseCircle className={className} />;
 }
 
 /** The marks on a task's row in the list: one per switch on, nothing when none is. */
-export function ModeBadge({ t }: { t: Pick<Task, "letgo" | "paused"> }) {
+export function ModeBadge({ t }: { t: Marked }) {
+  useLetgoNow();
   return (
     <>
       {modesOf(t).map((m) => (
-        <span key={m} title={modeText(m).hint} className={`flex shrink-0 items-center gap-0.5 text-[10.5px] ${m === "letgo" ? "text-brand" : "text-warn"}`}>
+        <span key={m} title={modeText(m, t).hint} className={`flex shrink-0 items-center gap-0.5 text-[10.5px] ${m === "letgo" ? "text-brand" : "text-warn"}`}>
           <ModeIcon mode={m} className="size-3" />
           {modeText(m).label}
         </span>
@@ -48,8 +61,8 @@ export function ModeBadge({ t }: { t: Pick<Task, "letgo" | "paused"> }) {
 }
 
 /** The menu row that flips one switch, worded by what it does now. */
-export function modeItem(t: Pick<Task, "letgo" | "paused">, m: Mode, flip: (m: Mode, on: boolean) => void): RowMenuItem {
-  const on = !!t[m];
+export function modeItem(t: Marked, m: Mode, flip: (m: Mode, on: boolean) => void): RowMenuItem {
+  const on = m === "letgo" ? !!letgoOf(t) : !!t[m];
   const label =
     m === "letgo"
       ? on
@@ -62,4 +75,4 @@ export function modeItem(t: Pick<Task, "letgo" | "paused">, m: Mode, flip: (m: M
 }
 
 /** Both switches' rows, for a task's menus. */
-export const modeItems = (t: Pick<Task, "letgo" | "paused">, flip: (m: Mode, on: boolean) => void) => (["letgo", "paused"] as Mode[]).map((m) => modeItem(t, m, flip));
+export const modeItems = (t: Marked, flip: (m: Mode, on: boolean) => void) => (["letgo", "paused"] as Mode[]).map((m) => modeItem(t, m, flip));
