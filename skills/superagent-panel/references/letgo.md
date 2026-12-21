@@ -18,3 +18,20 @@ A repository no policy covers: ask me about everything as usual.
 - **What I see**: a task let go, by its own switch or by the policy over its repository right now, shows the Let it go mark on its row and in its title bar (the hover says which policy); one held back shows none.
 - What only I can do (signing in, 2FA, approvals, paying) gets handed to me as usual whatever the policy, while you finish every part that doesn't depend on it.
 - Reaching out to someone else (`send_message` with `to`): sent right away, leaving a "Sent" card in the conversation; if they're on the "People you still review" list, a card comes up and waits for me to send it.
+
+## Inspecting and changing policies
+
+Use `gerdr panel run` (pass `--project <project>/superagent` when acting on another project's panel); never edit `user/settings.json` or `user/data/letgo.json` directly:
+
+- `gerdr panel run letgo.status` — policies currently in effect, how (`time` / `manual` / `none`), `until`, and the log of actions taken without asking.
+- `gerdr panel run letgo.set '{"policy":"p1","until":"18:00"}'` — temporarily force one policy by hand (`"policy":""` for none, ask everything; `until` takes `"HH:MM"`, hours `< 100`, or ms timestamp); `{"clear":true}` returns to the schedule.
+- `gerdr panel run settings.get` — read the full settings (including `settings.letgo.policies` and `settings.repos`).
+- `gerdr panel run settings.set '{"letgo":{"policies":[…]}}'` — update the policies (validated and normalized; `policies` replaces the whole list, so read with `settings.get` first). Each policy has:
+  - `id`, `name`
+  - `repos`: repository paths (as in `settings.repos`) or `["*"]` for all
+  - `times`: `[{ "days": [0..6], "from": "HH:MM", "to": "HH:MM" }]` (`0` = Sunday; `to < from` runs past midnight; empty = manual only)
+  - `gates`: subset of `["inbox", "unsure", "decide", "message"]`
+  - `scope`: optional narrowing of which work in its repos is covered (empty = all)
+  - `confirm`: member ids, names, or channel/conversation ids whose messages always wait for the user
+  - `mode`: optional `{ "<agentId>": "<permissionMode>" }` override
+  - `note`: red lines and guidance for the secretary and workers
