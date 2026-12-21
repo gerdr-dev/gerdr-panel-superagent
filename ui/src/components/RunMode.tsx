@@ -54,8 +54,10 @@ export function ModeBadge({ t }: { t: Marked }) {
   return (
     <>
       {modesOf(t).map((m) => (
-        <span key={m} title={`${modeText(m).label}\n${modeText(m, t).hint}`} aria-label={modeText(m).label} className={`flex shrink-0 items-center ${m === "letgo" ? "text-brand" : "text-warn"}`}>
-          <ModeIcon mode={m} className="size-3" />
+        <span key={m} title={`${modeText(m).label}\n${modeText(m, t).hint}`} aria-label={modeText(m).label} className="flex shrink-0 items-center">
+          {/* Colour and size on the icon itself, size important: ⌘K's items force every svg in them to 20px and muted
+              ([&_[cmdk-item]_svg]:h-5, [&_svg:not([class*='text-'])]), which drew this mark big and grey there */}
+          <ModeIcon mode={m} className={`size-3! ${m === "letgo" ? "text-brand" : "text-warn"}`} />
         </span>
       ))}
     </>
