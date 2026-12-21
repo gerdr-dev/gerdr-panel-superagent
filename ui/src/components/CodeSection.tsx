@@ -1439,8 +1439,9 @@ function TaskRow({
           pane={pane?.pane}
           session={t.session}
           where={where}
-          // The time it last moved ends the status line on a phone: the second line is folder · number · switches
-          // (TaskWhere), and the line under it has room since the created date left (the person, 2026-12-19)
+          // Fallback time for tasks without a conversation yet (待办); conversation rows use their session's updatedAt
+          time={t.updatedAt || t.createdAt}
+          // The time it last moved ends the status line (phone and desktop)
           timeBelow
           below={
             action ? (

@@ -56,6 +56,7 @@ export type CodeRowProps = {
   session?: string;
   where?: ReactNode;
   below?: ReactNode;
+  time?: number;
   timeBelow?: boolean;
   untitled?: string;
   current?: boolean;
