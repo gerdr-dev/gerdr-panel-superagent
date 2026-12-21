@@ -7,8 +7,7 @@ import { workflow } from "./_config";
 
 export type FooterWho = { agent?: string; session?: string; role?: "router" | "worker" };
 
-const HAS_AGENT_VAR = /\{agent\}/i;
-const AGENT_VAR = /\{agent\}/gi;
+const AGENT_VAR = "{agent}";
 
 function listedAgents(ctx: Ctx): Array<{ id: string; name?: string }> {
   try {
@@ -40,7 +39,7 @@ function sessionAgent(ctx: Ctx, id?: string): string {
 
 export function footerOf(ctx: Ctx, who?: FooterWho): string {
   const tpl = workflow(ctx).footer;
-  if (!tpl || !HAS_AGENT_VAR.test(tpl)) return tpl;
+  if (!tpl || !tpl.includes(AGENT_VAR)) return tpl;
   const cfg = workflow(ctx);
   const agentId =
     sessionAgent(ctx, who?.session) ||
@@ -51,17 +50,17 @@ export function footerOf(ctx: Ctx, who?: FooterWho): string {
     "";
   const agents = listedAgents(ctx);
   const fallbackId = agentId || agents[0]?.id;
-  return tpl.replace(AGENT_VAR, labelFor(agents, fallbackId));
+  return tpl.split(AGENT_VAR).join(labelFor(agents, fallbackId));
 }
 
 /** Every footer this panel's agents could have appended, so echo matching strips the right one (_main.ts sentBy). */
 export function possibleFooters(ctx: Ctx): string[] {
   const tpl = workflow(ctx).footer;
   if (!tpl) return [];
-  if (!HAS_AGENT_VAR.test(tpl)) return [tpl];
+  if (!tpl.includes(AGENT_VAR)) return [tpl];
   const agents = listedAgents(ctx);
   const labels = new Set<string>(["AI", "Claude", ...agents.map((a) => labelFor(agents, a.id))]);
-  return [...labels].map((l) => tpl.replace(AGENT_VAR, l));
+  return [...labels].map((l) => tpl.split(AGENT_VAR).join(l));
 }
 
 /**
