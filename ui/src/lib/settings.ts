@@ -75,8 +75,8 @@ export type Settings = {
    */
   aiReply: boolean;
   /**
-   * A line under every message the panel sends in the person's name ("Claude 代发"), so the other side knows an agent
-   * wrote it (local/_say.ts). "" = none, the default.
+   * A line under every message the panel sends in the person's name ("Sent by Claude"), so the other side knows an
+   * agent wrote it (local/_say.ts). "Sent by Claude" by default; "" = none.
    */
   footer: string;
   /**
@@ -139,9 +139,9 @@ export const DEFAULTS: Settings = {
   runningOrder: "waiting-first",
   followUps: "worker",
   ack: "dispatch",
-  ackText: ACK_TEXT,
+  ackText: "",
   aiReply: false,
-  footer: "",
+  footer: "Sent by Claude",
   compactPercent: 30,
   compactIdleMinutes: 60,
   workerCompact: { percent: 60, idleMinutes: 30 },
