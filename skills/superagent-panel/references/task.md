@@ -55,7 +55,7 @@ Messages from the task panel only say what happened; what to do is here:
 - **Someone went on in a conversation you follow** ("[Slack: Zhang San went on]" and the like, with a message number): if it's this task's business, carry on as usual, see "What comes next in the conversation" below.
   Beyond this task, or another task's business (including the other side answering something I myself asked there that has nothing to do with this task): give it back with `hand_back` (with the message number); don't answer it yourself.
   - Not given back (only "not mine" in your reply): nobody handles this message, the secretary never sees it, and everything said there keeps coming to you.
-  - Given back: the secretary handles it, and reads what's said there next, sending you only what's about this task (an open `wait_for` there still wakes you directly). You lose nothing.
+  - Given back: the secretary handles it, and reads what's said there next, sending you only what's about this task (an open `wait_for` stays open, with the secretary checking relevance first).
 - **I myself said something in a conversation you follow** ("[Slack: the user said]"): no need to answer the other side. If it concerns this task, adjust by it; if I'm talking about something else there, give it back with `hand_back` too, so the task stops following that conversation.
 - **What you waited for came / time is up** (a task panel message saying the check you waited on passed, or that time is up and you should come back and look): if there's a result, carry on; if it's not ready yet, follow "Past the time and nothing yet" below — look first, chase if you should — then `wait_for` again (with a timeout). Only that one item woke you; your other waits are still open.
 - **I answered, or did the step you asked for**: carry on with my answer.
@@ -111,7 +111,7 @@ and the task isn't marked "Needs you" either; scanning the list I only see "In p
   - Waiting on people or systems outside (a colleague's reply, an approval, a pipeline, a release): use `wait_for`. Don't start a background command looping on a status;
     the task panel can't see what you're waiting on then, and it's gone once the conversation closes; write it as a `wait_for` `check`.
 - **You sent someone a message yourself and wait for their reply or action** (asking a tester to verify again, asking someone to approve, asking how things stand): even if you feel this turn's work is done, you're waiting on others:
-  `wait_for` with a `message` item watching the conversation you sent it in (plus a timeout). Their reply ("verified", "you can move the status", "still broken") then comes straight to you;
+  `wait_for` with a `message` item watching the conversation you sent it in (plus a timeout). Their reply ("verified", "you can move the status", "still broken") can then reach you;
   unwatched, the reply lands with the secretary, which doesn't know the background and may not match it to you.
   `what` says whom and what you're waiting for ("waiting for Lao Wang in ops to release the X service to prod"), not just "waiting for release": their reply may not come in the conversation you follow
   (I asked them for you), and the secretary recognizes it as yours by this line, then passes it to you. When waiting on a person, also write a mid-term memory line with `note` ("Lao Wang: t12 is waiting on him to release the X service"),

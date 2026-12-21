@@ -49,7 +49,9 @@ export type Wait = {
   /** The last time something woke it without ending it, and what. */
   woke?: { how: Text; at: number };
   /** How it ended: what came, or why it no longer applies. */
-  end?: { how: Text; at: number };
+  end?: { how: Text; at: number; replyId?: string };
+  /** Still waiting after a hand-back, but the secretary must judge the next message first. */
+  secretaryFirst?: boolean;
 };
 
 const KEEP_ENDED = 12;
@@ -87,19 +89,31 @@ export function isOutside(w: Wait) {
   return w.kind === "reply" || w.kind === "check" || w.kind === "time" || w.kind === "teammate";
 }
 
-/**
- * How long a conversation a worker waited on (wait_for message) stays followed after the wait ended. The worker being
- * woken ends the wait at once, and a person often sends a second line while it works: that one still reaches it. Past
- * this, the conversation is no longer the task's — 2026-11-05: t32 had waited on a colleague's DM the day before,
- * kept following it for good, and the colleague's next, unrelated DM went to t32, was handed back and became a task of its own.
- */
-const FOLLOW_GRACE = 2 * 3_600_000;
+// Allow a second line after an actual reply. A timeout, cancellation or a different item in the
+// same group also sets end.at, but none of those means someone spoke in this conversation.
+const FOLLOW_GRACE = 5 * 60_000;
 
-/** The conversations the task follows because it waits on them (wait_for message), open or lately ended. */
 export function waitingOn(t: Task, now = Date.now()): { source: string; key: string }[] {
   return (t.waits ?? [])
-    .filter((w) => w.kind === "reply" && w.on && (!w.end || now - w.end.at < FOLLOW_GRACE))
+    .filter((w) => w.kind === "reply" && w.on && (!w.end || (w.end.replyId && now - w.end.at < FOLLOW_GRACE)))
     .map((w) => ({ source: w.on!.source, key: w.on!.key }));
+}
+
+/** A message wakes its wait before the worker can say it was unrelated. Undo only that wake,
+ * with its original deadline. Never resurrect an expired or subsequently renewed wait. */
+export function handBackWaits(t: Task, e: { source: string; key?: string; id: string }, now = Date.now()) {
+  const waits = t.waits ?? [];
+  const here = waits.filter((w) => w.kind === "reply" && w.on?.source === e.source && w.on.key === e.key);
+  for (const w of here) {
+    if (w.end?.replyId === e.id && !here.some((other) => other.since > w.since)) {
+      const group = waits.filter((x) => isOutside(x) && x.since === w.since);
+      if (group.some((x) => x.kind === "time" && x.at && x.at > now)) {
+        for (const x of group) delete x.end;
+      }
+    }
+    if (w.end) delete w.end.replyId;
+    else w.secretaryFirst = true;
+  }
 }
 
 /** One thing that wakes a worker waiting on outside: news in a conversation, a check it wrote coming true, a time. */

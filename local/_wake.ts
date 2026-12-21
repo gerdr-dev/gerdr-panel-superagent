@@ -19,6 +19,8 @@ export type Wake = {
   text: string;
   /** Which open waits this answers (ended). Default: none. */
   ends?: (w: Wait) => boolean;
+  /** Only the matching conversation gets a short follow-up window, never its sibling waits. */
+  replyId?: string;
   /** The conversation it came from: a long wait on it that doesn't end (an MR still to merge) is marked woken. */
   on?: { source: string; key?: string };
   files?: string[];
@@ -64,6 +66,7 @@ export async function wake(ctx: Ctx, id: string, m: Wake): Promise<Task> {
     const hit = m.ends ? open(x).filter(m.ends) : [];
     const groups = new Set(hit.filter(isOutside).map((w) => w.since));
     const ended = hit.length ? endWaits(x, (w) => m.ends!(w) || (isOutside(w) && groups.has(w.since)), m.how) : [];
+    if (m.replyId) for (const w of hit) if (w.kind === "reply" && w.end) w.end.replyId = m.replyId;
     // What it waited on outside came (an approval, a reply, a job finished): the feed had "在等 X" and, until
     // 2026-11-05, never the answer, so a stretch of waiting ended in nothing (t52: 42 minutes between "等审批" and the
     // next line). Only the world's answers: the user's are logged as theirs (feed), a teammate's as its tell, and

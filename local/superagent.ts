@@ -66,7 +66,7 @@ async function one(d: Decision, ctx: Ctx) {
   }
   switch (d.decision) {
     case "accept": {
-      if (e.me) throw new Error("These are the user's own words: no new task. Use stop / attach on the To do cards following this conversation, or ignore if it has nothing to do with them");
+      if (e.me) throw new Error("These are the user's own words: no new task. Attach to a relevant task, stop a resolved To do card, or ignore");
       if (!d.parts?.length) throw new Error("accept needs parts");
       return accept(ctx, it, d.title, d.parts, d.dispatch === true, d.draftReply, d.dispatch === true ? undefined : d.hold?.trim() || undefined);
     }

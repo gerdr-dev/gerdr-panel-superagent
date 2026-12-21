@@ -7,7 +7,7 @@
 // trigger's `allow`), a task following its conversation, or the main session's judgement.
 
 import { load } from "./_store";
-import { compact, evaluate, followUp, followWhy, onMine, record, routeOf, state } from "./_main";
+import { compact, evaluate, record, routeMessage, state } from "./_main";
 import { onAssignEvent } from "./assign";
 import { L, T, setLang } from "./_i18n";
 
@@ -187,23 +187,8 @@ export async function onEvent(input: { event: GerdrEvent; trigger?: string; allo
     return { item: it.id, assign: as };
   }
   const ev = compact(e);
-  // The user's own words there: never new work, only for the tasks following the conversation
-  if (ev.me) {
-    const it = await onMine(ctx, ev, store.tasks);
-    return { item: it.id, mine: true, state: it.state };
-  }
-  // A conversation some task is in: straight to the task(s) following it, or to the secretary (routeOf says which, and why)
-  const { owners, known, straight } = routeOf(ctx, store.tasks, ev);
-  if (!straight && known.length) {
-    const it = record(ctx, ev, { state: "pending", sentAt: Date.now() });
-    await evaluate(ctx, [it.id], store.tasks);
-    return { item: it.id, pending: true, followUpOf: owners.map((t) => t.id) };
-  }
-  if (owners.length) {
-    for (const t of owners) await followUp(ctx, t.id, ev);
-    const it = record(ctx, ev, { state: "delivered", tasks: owners.map((t) => t.id), via: owners.map((t) => ({ task: t.id, why: followWhy(t, ev) })) });
-    return { item: it.id, delivered: it.tasks };
-  }
+  const routed = await routeMessage(ctx, ev, store.tasks);
+  if (routed) return { item: routed.id, state: routed.state, delivered: routed.tasks, pending: routed.state === "pending", mine: ev.me };
   const allow = input.allow ?? [];
   if (allow.length && ![ev.actor, ev.who].some((w) => w && allow.includes(w))) {
     const it = record(ctx, ev, { state: "filtered", reason: T("superagent.reason.notInAllow", { who: ev.who || ev.actor || T("superagent.word.unknownSender") }) });

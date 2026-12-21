@@ -26,7 +26,7 @@ import { textOf } from "./playbooks";
 import { DATA } from "./_user";
 import { activity, draftOf, find, ignoredText, load as loadTasks, note, update as updateTasks, type Outgoing, type Task } from "./_store";
 import { cutLine, wake } from "./_wake";
-import { waitingOn } from "./_waits";
+import { handBackWaits, waitingOn } from "./_waits";
 import { draftLines, pendingFor } from "./_outbox";
 import { clues } from "./_clues";
 import { L, T, foldOpts, lang, say, type KeyText, type Text } from "./_i18n";
@@ -68,7 +68,7 @@ export type Ev = {
   context?: { who: string; me?: boolean; text: string; at?: number }[];
   /**
    * The user said it themselves (data.me: a source's `mine` kind, slack-me's since 2026-12-10). Never new work: it only
-   * tells the tasks following the conversation that the user spoke there (onMine).
+   * tells the tasks following the conversation that the user spoke there (routeMessage).
    */
   me?: boolean;
 };
@@ -323,6 +323,9 @@ export function routeOf(ctx: Ctx, tasks: Task[], e: { source: string; key?: stri
   if (known.length > 1)
     return { owners, known, straight: false, why: L("这段对话里有 {n} 个任务（{list}），说的是哪个要秘书看", "This conversation holds {n} tasks ({list}): the secretary reads which one it is about", { n: known.length, list: known.map((t) => t.id).join(L("、", ", ")) }) };
   if (owners.some((t) => !t.session)) return { owners, known, straight: false, why: L("跟着它的任务还没派出去，没有 worker 能交回", "The task following it isn't handed out yet: no worker to give it back") };
+  const owner = owners[0];
+  if (followWhy(owner, e) === "wait" && owner.waits?.some((w) => !w.end && w.secretaryFirst && w.on?.source === e.source && w.on.key === e.key))
+    return { owners, known, straight: false, why: L("任务交回过消息，等待仍保留，先给秘书判断", "The task handed a message back. Its wait remains open, with the secretary judging first.") };
   return { owners, known, straight: true, why: "" };
 }
 
@@ -341,6 +344,8 @@ export function placeOf(e: Pick<Ev, "source" | "place" | "who" | "title">) {
  * worker decides: handle it within its task, or give it back (board.ts hand_back) for the main session to judge.
  */
 export async function followUp(ctx: Ctx, id: string, e: Ev) {
+  // A secretary attach must preserve who spoke, too. The user's own words never answer a wait.
+  if (e.me) return tellMine(ctx, find(loadTasks(ctx).store, id), e);
   const by = who(e) ? `${who(e)} ` : "";
   const text = (e.text ?? "").trim() || e.title || "";
   const files = e.files ?? [];
@@ -375,6 +380,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
     files: files.map((f) => f.path),
     // The wait_for that waited on this conversation came (all its items end, _wake.ts); any other it waits on stays
     // open (it takes those back itself)
+    replyId: e.reply || e.actor || e.who ? e.id : undefined,
     ends: (w) => w.kind === "reply" && !!e.key && w.on?.source === e.source && w.on?.key === e.key,
     on: e.key ? { source: e.source, key: e.key } : undefined,
     followup: e.id,
@@ -389,54 +395,44 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
   });
 }
 
-/**
- * What the user said themselves in a conversation (Ev.me). 2026-12-10, t588: a colleague asked in a DM, the user
- * answered right there in Slack, and the card sat in 待办 for hours: nothing told the board, as sources passed on only
- * others' messages. Never new work, never answered:
- * - nothing live follows the conversation: only logged (去向);
- * - a worker follows it: told, so a draft it still holds for the other side, or an answer it is working out, doesn't
- *   go out after the user's own;
- * - a card still in 待办 follows it: the secretary judges whether the user's words settled it (stop), add to it (attach)
- *   or are about something else (ignore). A card can't tell "this isn't mine" itself (routeOf, 2026-11-25).
- */
-export async function onMine(ctx: Ctx, ev: Ev, tasks: Task[]) {
-  const text = (ev.text ?? "").trim() || ev.title || "";
-  // A worker's own message as the user (send_message, the "taken" ack): the source skips only what it just posted
-  const by = sentBy(ctx, tasks, ev)(text);
-  if (by) return record(ctx, ev, { state: "filtered", reason: T("superagent.reason.sentAsYou", { t: by }) });
-  const live = subscribers(tasks, ev);
-  if (!live.length)
-    return record(ctx, ev, {
-      state: "filtered",
-      reason: sharers(tasks, ev).length ? T("superagent.reason.yourWordsEnded") : T("superagent.reason.yourWordsNoTask"),
-    });
-  const workers = live.filter((t) => t.session);
-  const cards = live.filter((t) => !t.session);
-  for (const t of workers) {
-    // Unrelated words of the user's are handed back too: hand_back is what makes a task stop following a conversation.
-    // 2026-12-14: this line once said "no hand_back", so t388, attached to a whole DM by one top-level reply, kept getting
-    // the user's unrelated questions there and never let go of it.
-    const drafts = ev.reply ? pendingFor(t, ev) : [];
-    await wake(ctx, t.id, {
-      outside: true,
-      how: T("superagent.wake.youSpoke"),
-      fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
-      text:
-        `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n${text}\n\n` +
-        `The user said this themselves in this conversation; it is not a new message from the other side: don't answer the other side. If it is about this task: they may have answered the other side already, or put it differently; adjust to it from here on, ` +
-        `and don't send what they said again. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
-        `and what is said there next goes to the secretary first; only saying "not mine" in your reply doesn't count.` +
-        (drafts.length ? `\n\nDrafts you wrote to this conversation, still waiting for the user to send:\n${draftLines(drafts)}\nOut of date → take them back with drop_reply; to say it differently → send_message with replaces.` : ""),
-      on: ev.key ? { source: ev.source, key: ev.key } : undefined,
-      followup: ev.id,
-      also: (x) => note(x, T("superagent.note.youSaid", { text })),
-    });
+/** Shared by the inbox and wait listeners. Untracked external messages fall through to the
+ * inbox's admission rules. The user's own messages can update work but never start it. */
+export async function routeMessage(ctx: Ctx, ev: Ev, tasks: Task[]) {
+  if (ev.me) {
+    const by = sentBy(ctx, tasks, ev)((ev.text ?? "").trim() || ev.title || "");
+    if (by) return record(ctx, ev, { state: "filtered", reason: T("superagent.reason.sentAsYou", { t: by }) });
   }
-  const via = workers.map((t) => ({ task: t.id, why: followWhy(t, ev) }));
-  if (!cards.length) return record(ctx, ev, { state: "delivered", tasks: workers.map((t) => t.id), via });
-  const it = record(ctx, ev, { state: "pending", sentAt: Date.now(), ...(via.length ? { via } : {}) });
-  await evaluate(ctx, [it.id], tasks);
-  return it;
+  const { owners, known, straight } = routeOf(ctx, tasks, ev);
+  if (ev.me && !owners.length)
+    return record(ctx, ev, { state: "filtered", reason: T(known.length ? "superagent.reason.yourWordsEnded" : "superagent.reason.yourWordsNoTask") });
+  if (!known.length) return;
+  if (!straight) {
+    const it = record(ctx, ev, { state: "pending", sentAt: Date.now() });
+    await evaluate(ctx, [it.id], tasks);
+    return it;
+  }
+  for (const t of owners) await followUp(ctx, t.id, ev);
+  const via = owners.map((t) => ({ task: t.id, why: followWhy(t, ev) }));
+  return record(ctx, ev, { state: "delivered", tasks: owners.map((t) => t.id), via });
+}
+
+async function tellMine(ctx: Ctx, t: Task, ev: Ev) {
+  const text = (ev.text ?? "").trim() || ev.title || "";
+  const drafts = ev.reply ? pendingFor(t, ev) : [];
+  return wake(ctx, t.id, {
+    outside: true,
+    how: T("superagent.wake.youSpoke"),
+    fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
+    text:
+      `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n${text}\n\n` +
+      `The user said this themselves in this conversation; it is not a new message from the other side: don't answer the other side. If it is about this task: they may have answered the other side already, or put it differently; adjust to it from here on, ` +
+      `and don't send what they said again. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
+      `and what is said there next goes to the secretary first; only saying "not mine" in your reply doesn't count.` +
+      (drafts.length ? `\n\nDrafts you wrote to this conversation, still waiting for the user to send:\n${draftLines(drafts)}\nOut of date → take them back with drop_reply; to say it differently → send_message with replaces.` : ""),
+    on: ev.key ? { source: ev.source, key: ev.key } : undefined,
+    followup: ev.id,
+    also: (x) => note(x, T("superagent.note.youSaid", { text })),
+  });
 }
 
 // ---- the main session ----
@@ -884,9 +880,8 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
   // the secretary looks tasks up when a message is about one (dispatch: attach / stop)
   return [
     `[Message ${it.id}] ${e.source}/${e.kind}${e.place ? ` · ${e.place}` : ""}${who(e) ? ` · ${who(e)}` : ""}`,
-    // onMine: only cards still in 待办 get here
     e.me
-      ? `This is **the user themselves** speaking in this conversation, not a new message from the other side: no new task, no answer to the other side. Look at the cards following this conversation that are still in To do: ` +
+      ? `This is **the user themselves** speaking in this conversation, not a new message from the other side: no new task, no answer to the other side. Attach to a running task only if these words concern it. For cards still in To do: ` +
         `the user's words already answered / settled it → stop (reason says how they answered, e.g. "the user answered directly in the DM: ask Jiacheng and Nifeng"); ` +
         `still to do, and these words give a new direction → attach (prompt works them into the description); nothing to do with the card → ignore (no reply). Unsure: leave it (ignore); don't close it for the user`
       : "",
@@ -896,6 +891,9 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
     e.text || e.title || "",
     e.files?.length ? `Attachments:\n${e.files.map((f) => `- ${f.name}: ${f.path}`).join("\n")}` : "",
     it.handBacks?.length ? `The workers it went to gave it back (not theirs: don't attach it to them again):\n${it.handBacks.map((h) => `- ${h.task}: ${h.reason}`).join("\n")}` : "",
+    ...related.flatMap((t) => (t.waits ?? [])
+      .filter((w) => !w.end && w.kind === "reply" && w.on?.source === e.source && w.on.key === e.key)
+      .map((w) => `${t.id} is waiting here for: ${w.what}. Attach only if relevant.`)),
     related.length ? `Tasks in this conversation: ${related.map((t) => `${t.id} "${t.title}" (${t.status})`).join(", ")}` : "",
     hints.length ? `Clues (numbers and links in this message and the talk before it appeared in these tasks' conversations; whether it is the same matter is for you to judge):\n${hints.join("\n")}` : "",
     hint ? `The user asked you to judge this one again${it.reason ? ` (last time: ${it.state}, reason: ${say(it.reason, "en")})` : ""}. The user's view: ${hint}\nDecide again by it.` : "",
@@ -957,16 +955,14 @@ export async function handBack(ctx: Ctx, task: string, eventId: string, reason: 
   // Back to the secretary only when the message was this task's by decision and every such task gave it back;
   // otherwise the secretary has judged it already (or is judging it)
   const owned = (it.state === "delivered" || it.state === "attached" || it.state === "accepted") && !!it.tasks?.includes(task);
-  // Only the thread entry goes: an open wait_for on the same conversation still routes its messages here (follows()).
-  // 2026-12-15: t229 kept an unrelated message of the user's in a DM because the tool said it "stops following" and
-  // feared losing the reply it was waiting for there; the descriptions now say the wait keeps it.
-  // The task stops following that conversation: what's said there next goes to the secretary first again, until it
-  // attaches something to this task again (thread or DM alike: some chats have no threads)
+  // Removing the thread alone leaves wait_for as another route into this task.
   const ev = it.event;
   if (ev.key) {
     updateTasks(ctx, (st) => {
       const t = st.tasks.find((x) => x.id === task);
-      if (t) t.threads = threadsOf(t).filter((x) => !(x.source === ev.source && x.key === ev.key));
+      if (!t) return;
+      t.threads = threadsOf(t).filter((x) => !(x.source === ev.source && x.key === ev.key));
+      handBackWaits(t, ev);
     });
     tasks = loadTasks(ctx).store.tasks;
   }
@@ -977,7 +973,7 @@ export async function handBack(ctx: Ctx, task: string, eventId: string, reason: 
   });
   const left = (now.tasks ?? []).filter((t) => !now.handBacks?.some((h) => h.task === t));
   if (left.length) return { note: `Given back; ${left.join(", ")} still handling it` };
-  if (!owned) return { note: "Given back; this task no longer follows that conversation" };
+  if (!owned) return { note: "Given back; the secretary judges further messages first" };
   await evaluate(ctx, [now.id], tasks);
   return { note: "Given back to the Superagent to judge again" };
 }

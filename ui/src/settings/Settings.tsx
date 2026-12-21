@@ -157,7 +157,7 @@ export default function SettingsPage({ onFlow }: { onFlow: () => void }) {
             <Row
               label={L("任务对话里的后续", "Follow-ups in a task's conversation")}
               hint={{ worker: L("已有任务的对话里又来的消息，直接交给它的 worker", "New messages in a conversation a task has go straight to its worker"), secretary: L("先给秘书判断：不理、交给这个任务或别的任务", "The secretary decides first: ignore, this task or another") }[s.followUps]}
-              more={s.followUps === "worker" ? L("这些情况还是先给秘书判断：那段对话里有过不止一个任务、任务已经完成、worker 把消息交回过（交回后它就不再跟着这段对话）。", "These still go to the secretary first: the conversation has had more than one task, the task is done, or the worker gave a message back (it then no longer follows that conversation).") : undefined}
+              more={s.followUps === "worker" ? L("多个任务关联、任务已完成或尚未派出时，先给秘书判断。仅靠等待跟进的对话，等到回复后续收 5 分钟。交回消息立即停止直达，保留未到期的等待。", "The secretary checks shared conversations, finished tasks and unassigned tasks first. A wait alone allows follow-ups for 5 minutes after a reply. Giving a message back stops direct delivery immediately and keeps unexpired waits.") : undefined}
             >
               <Select
                 className={W_SEL}

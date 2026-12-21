@@ -28,7 +28,7 @@ import { conversationKeys, endGroups, isOutside, mrConversation, open, outsideGr
 const sessionTitle = (w: Wait) => w.what.replace(/^它派出的「(.*?)」.*$/, "$1").replace(/^Its "(.*?)".*$/, "$1");
 import { cutLine, wake } from "./_wake";
 import { waitsState } from "./_cardstate";
-import { evaluate, followUp, follows, record, sharers, subscribers, compact, type Ev } from "./_main";
+import { followUp, follows, record, routeMessage, state, subscribers, compact, type Ev } from "./_main";
 import { mine, staleAsks } from "./board";
 import { USER } from "./_user";
 import { L, T, setLang, say } from "./_i18n";
@@ -433,25 +433,9 @@ export async function onFollowed(input: { event: GerdrEvent }, ctx: Ctx) {
   if (!e?.id) throw new Error("No event (this function is called by user/triggers/follow-*.json)");
   if (inboxTakes(ctx, e)) return { inbox: true };
   const { store } = load(ctx);
-  if (store.tasks.some((t) => t.origin?.id === e.id || t.followups?.includes(e.id))) return { duplicate: true };
-  const ev = compact(e);
-  const owners = subscribers(store.tasks, ev);
-  if (!owners.length) {
-    // Its tasks all ended: a person saying more there is the secretary's to judge (more work on one, or not)
-    if (!ev.actor || !sharers(store.tasks, ev).length) return { nobody: true };
-    const it = record(ctx, ev, { state: "pending", sentAt: Date.now() });
-    await evaluate(ctx, [it.id], store.tasks);
-    return { item: it.id, pending: true };
-  }
-  // Not handed out yet: judged by the secretary, as inbox.ts does (a card has no worker to give it back)
-  if (ev.actor && owners.some((t) => !t.session)) {
-    const it = record(ctx, ev, { state: "pending", sentAt: Date.now() });
-    await evaluate(ctx, [it.id], store.tasks);
-    return { item: it.id, pending: true, followUpOf: owners.map((t) => t.id) };
-  }
-  for (const t of owners) await followUp(ctx, t.id, ev);
-  const it = record(ctx, ev, { state: "delivered", tasks: owners.map((t) => t.id) });
-  return { item: it.id, delivered: it.tasks };
+  if (store.tasks.some((t) => t.origin?.id === e.id || t.followups?.includes(e.id)) || state(ctx).items.some((x) => x.event.id === e.id)) return { duplicate: true };
+  const it = await routeMessage(ctx, compact(e), store.tasks);
+  return it ? { item: it.id, delivered: it.tasks, pending: it.state === "pending" } : { nobody: true };
 }
 
 // ---- every minute ----
