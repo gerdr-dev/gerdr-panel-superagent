@@ -113,7 +113,7 @@ export default function LetGoPage() {
               onClick={() =>
                 setPolicies([
                   ...policies,
-                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], confirm: [], mode: { claude: "", codex: "" }, note: "" },
+                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], scope: "", confirm: [], mode: { claude: "", codex: "" }, note: "" },
                 ])
               }
             >
@@ -246,7 +246,23 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         </div>
       </Row>
 
-      <Row label={L("各环节", "Steps")} stack hint={L("放开之后秘书和 worker 就不问你了；没放开的照旧问你。", "Once let go, the secretary and workers stop asking you; the rest still ask.")}>
+      <Row
+        label={L("管哪些活", "Work it covers")}
+        stack
+        hint={L(
+          "留空 = 这些工作目录里所有活都按下面的开关走。填了条件后，秘书先按这条判断：符合的才走下面的自动放行；不符合的放进待办等你过目，worker 也会照常问你。",
+          "Empty: all work in these folders follows the steps below. When filled, the secretary judges by it first: only matching work is let go below; the rest goes to To do for you, and its worker asks you as usual.",
+        )}
+      >
+        <textarea
+          className={clsx(input, "h-16 py-1.5")}
+          value={p.scope}
+          placeholder={L("留空表示全部；例：只处理影响范围小的小 bug、简单问答；新功能和复杂需求进待办让我过目", "Empty = all work; e.g. only small low-impact bug fixes and simple questions; new features and complex work go to To do")}
+          onChange={(e) => onChange({ ...p, scope: e.target.value })}
+        />
+      </Row>
+
+      <Row label={L("命中后放开哪些动作", "Steps to let go")} stack hint={L("只有同时满足上面的工作目录、时间和「管哪些活」，这些放行才生效；没放开的照旧问你。", "Only applies when work matches the folders, time, and “Work it covers” above; closed steps still ask you.")}>
         <div className="space-y-1.5">
           {GATES.map((g) => (
             <div key={g} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
@@ -306,14 +322,14 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         </div>
       </Row>
 
-      <Row label={L("说明", "Note")} stack hint={L(
-          "这套策略生效时写给秘书和 worker 的话：哪些活才放行（只放简单的问答和修 bug，新功能、复杂需求先进待办让我过目：秘书照这句判断，没放行的那件 worker 也照常问你）、红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（选改动最小的）。不写就是这些仓库的活全放行。",
-          "What the secretary and workers are told while this policy is in effect: which work it lets go (only simple questions and bug fixes; new features and complex requirements go to To do for me first: the secretary judges by it, and the worker of one kept back asks you as usual), red lines (stop before deploying to production, touching live data, paying), how to decide when unsure (pick the smallest change). Empty: all work in these folders is let go.",
+      <Row label={L("红线与说明", "Red lines & notes")} stack hint={L(
+          "放行后干活时的规矩：哪些操作必须停下来问你（如改生产环境、动线上数据、付钱），以及拿不准时怎么定（如选改动最小的）。只在上面已放开的动作里起收窄作用，不会突破关着的开关。",
+          "Rules once let go: red lines that still stop and ask you (deploying to production, touching live data, paying) and how to decide when unsure (pick the smallest change). Only narrows the steps opened above; never overrides a closed step.",
         )}>
         <textarea
           className={clsx(input, "h-24 py-1.5")}
           value={p.note}
-          placeholder={L("例：只放行简单的问答和修 bug；新功能、要改多个模块的需求进待办等我过目。", "E.g. only let simple questions and bug fixes go; new features and changes across several modules go to To do for me.")}
+          placeholder={L("例：生产环境的改动（数据库、服务）依然停下来让我批；拿不准方案时选改动最小的。", "E.g. stop and ask me before any production change (database, services); when unsure, pick the smallest change.")}
           onChange={(e) => onChange({ ...p, note: e.target.value })}
         />
       </Row>

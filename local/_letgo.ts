@@ -187,12 +187,13 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
         (p?.note ? `\n\nThe note of the policy for your repository ("${p.name}"):\n${p.note}` : "")
       );
     }
-    if (!p || (!p.gates.some((g) => g === "decide" || g === "message") && !p.note)) return "";
+    if (!p || (!p.gates.some((g) => g === "decide" || g === "message") && !p.scope && !p.note)) return "";
     const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
+    const scope = p.scope ? `\nWork this policy covers: ${p.scope}` : "";
     const red = p.gates.includes("decide") || p.gates.includes("message") ? `\n${RED_LINES}` : "";
-    return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${red}${p.note ? `\n\nThis policy's note:\n${p.note}` : ""}`;
+    return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${scope}${red}${p.note ? `\n\nThis policy's red lines & notes:\n${p.note}` : ""}`;
   }
-  const mine = c.policies.filter((p) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.note);
+  const mine = c.policies.filter((p) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.scope || p.note);
   if (!mine.length) return "";
   // Whole once per set of policies (the notes can be long), then a line on each message
   const key = `${c.until ?? ""}:${JSON.stringify(c.policies)}`;
@@ -200,13 +201,13 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
   updateState(ctx, (s) => void (s.toldSecretary = key));
   const each = c.policies.map(
     (p) =>
-      `### "${p.name}" for ${reposText(p, "en")}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
+      `### "${p.name}" for ${reposText(p, "en")}\n- Work it covers: ${p.scope || "all work in these repositories"}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
       (p.confirm.length ? `\n- The user still reviews: ${p.confirm.join(", ")}` : "") +
-      (p.note ? `\nNote:\n${p.note}` : ""),
+      (p.note ? `\nRed lines & notes:\n${p.note}` : ""),
   );
   return (
     `${head} When several policies hold one repository, the one listed first counts; work for a repository no policy holds goes into To do as usual, and when unsure, ask the user. ` +
     `"When unsure" is about the time before handing work out: where a policy lets it go, decide yourself by that policy's note. ` +
-    `A policy that lets work from outside go lets go what its note allows: when the note keeps some kind of work for the user (e.g. "only simple questions and bug fixes; new features and complex requirements I look at first") and this one is of that kind, accept it with "hold": "<why, a short sentence>": it goes to To do, and its worker asks the user as if no policy held. A policy without a note lets everything in its repositories go.\n\n${each.join("\n\n")}`
+    `A policy that lets work from outside go only applies to what its "Work it covers" allows (and any narrowing in its note): when incoming work is outside that scope (e.g. a new feature or complex requirement when it only covers small bug fixes), accept it with "hold": "<why, a short sentence>": it goes to To do, and its worker asks the user as if no policy held. When "Work it covers" says all work and the note doesn't narrow it, everything in its repositories is let go.\n\n${each.join("\n\n")}`
   );
 }

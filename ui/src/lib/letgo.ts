@@ -41,6 +41,11 @@ export type Policy = {
   /** Repositories its gates hold in (paths as in 设置 → 仓库, or "*" for all). Work elsewhere: every gate closed. */
   repos: string[];
   /**
+   * Which work in its repositories this policy applies to (e.g. "only small bug fixes and simple questions").
+   * Empty: all work in its repositories. Outside work is held back by the secretary (Task.letgo = false).
+   */
+  scope: string;
+  /**
    * People and conversations still looked at first under it (a leader, a big channel): a member id, a name as the
    * source shows it, or a conversation / channel id. Writing to them stays a card for the user to send.
    */
@@ -101,6 +106,7 @@ export function normalizeLetGo(raw: any, legacy?: { inboxWork?: unknown; replies
       times: windows(p?.times),
       gates: GATES.filter((g) => Array.isArray(p?.gates) && p.gates.includes(g)),
       repos: strings(p?.repos).map((x) => x.replace(/(.)\/+$/, "$1")),
+      scope: typeof p?.scope === "string" ? p.scope.trim() : "",
       confirm: strings(p?.confirm),
       mode: Object.fromEntries(Object.entries(p?.mode && typeof p.mode === "object" ? p.mode : {}).map(([k, v]) => [k, str(v)]).filter(([k, v]) => k && v)),
       note: typeof p?.note === "string" ? p.note.trim() : "",
