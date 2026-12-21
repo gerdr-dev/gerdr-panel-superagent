@@ -706,8 +706,13 @@ export async function writeChatSystem(ctx: Ctx): Promise<string> {
 }
 
 /**
- * The secretary's session, started when there's none (or it failed, or 设置 changed who runs it). `first`: what a
+ * The secretary's session, started when there's none (or 设置 changed who runs it). `first`: what a
  * new one is sent first (nothing: it just opens, for the page). fresh: it was started now, with `first`.
+ *
+ * A session in status "error" is reused, not replaced: in Gerdr "error" only means the last turn failed
+ * (quota limit, rate limit, network error) and the next send retries on the same session. Replacing it with
+ * continueFrom on every incoming event cloned the full session log (~30 MB each time) in a loop whenever
+ * the account hit a monthly quota limit.
  */
 export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[], fold?: Text | false): Promise<{ id: { id: string; fresh: boolean }; changed: boolean; hash: string }> {
   const { hash: h, changed } = await writeSystem(ctx);
@@ -717,7 +722,7 @@ export async function ensureMain(ctx: Ctx, first?: string, attachments?: string[
   // Who it runs as (agent, model, effort, mode) is fixed when a session starts: changed in 设置, the next one takes it
   const who = JSON.stringify(r);
   const idle = cur?.status === "idle" || cur?.status === "error";
-  const replace = !!cur && idle && (cur.status === "error" || (!!s.who && s.who !== who));
+  const replace = !!cur && idle && !!s.who && s.who !== who;
   // The secretary is a bot with a main conversation (intakes/secretary.json "main"): Gerdr finds this one by its tags
   // and opens it from the bot's row (core BotGroup). Tagged here, once, for one started before
   const asBot = { bot: `${ctx.workspace.project}:secretary`, botMain: "1" };
