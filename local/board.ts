@@ -690,7 +690,7 @@ export async function send_message(
   const send = own ? (policySends ?? input.delivery === "send") : input.delivery !== "review";
   if (!kept && send) {
     // Waits until it's in the chat: a failure is this tool's error, so the worker never believes it went (2026-12-18)
-    const d = deliverTo(ctx, msg, text);
+    const d = deliverTo(ctx, msg, text, { agent: t.agent, session: t.session });
     if (d.state === "failed") throw new Error(notDelivered(where, d));
     if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
     update(ctx, (s) => {
@@ -747,7 +747,7 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   const settle = open ? `${it!.id} isn't settled yet: if answering was all, superagent.decide it as ignore (reason: answered for the user); if there's work in it, accept / attach as usual.` : "";
   const send = it ? input.delivery === "send" : input.delivery !== "review";
   if (send) {
-    const d = deliverTo(ctx, msg, text);
+    const d = deliverTo(ctx, msg, text, { session: ctx.caller.session, role: "router" });
     if (d.state === "failed") throw new Error(notDelivered(to.where, d));
     logDone(ctx, { kind: "sent", text: L("{w}：{text}", "{w}: {text}", { w: to.where, text }) });
     return {

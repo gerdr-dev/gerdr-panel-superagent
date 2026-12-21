@@ -37,7 +37,7 @@ export function status(input: { ref: string }, ctx: Ctx) {
         if (o && late.state === "pending") tellSecretary(ctx, o);
       }
     }
-    return outgoingState(o, footerOf(ctx));
+    return outgoingState(o, footerOf(ctx, { session: o?.session, role: "router" }));
   }
   let t = load(ctx).store.tasks.find((x) => x.id === task);
   const o = t?.outbox?.find((x) => x.id === id);
@@ -52,10 +52,10 @@ export function status(input: { ref: string }, ctx: Ctx) {
         return { t: x, o: y };
       });
       if (late.state === "pending") tellWorker(ctx, r.t, r.o);
-      return outgoingState(r.o, footerOf(ctx));
+      return outgoingState(r.o, footerOf(ctx, { agent: r.t.agent, session: r.t.session }));
     }
   }
-  return outgoingState(o, footerOf(ctx));
+  return outgoingState(o, footerOf(ctx, { agent: t?.agent, session: t?.session }));
 }
 
 /**
@@ -95,7 +95,7 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
   // Waits until it's in the chat: the button says 发送中… meanwhile, and a failure leaves it here to send again
-  const how = outcome(deliverTo(ctx, o.to, text));
+  const how = outcome(deliverTo(ctx, o.to, text, { agent: t.agent, session: t.session }));
   if (how.failed) {
     update(ctx, (s) => {
       const y = find(s, task).outbox!.find((z) => z.id === id)!;
@@ -124,7 +124,7 @@ function sendSec(id: string, input: { ref: string; text?: string }, ctx: Ctx) {
   if (!text) throw new Error(L("内容是空的", "It's empty"));
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
-  const how = outcome(deliverTo(ctx, o.to, text));
+  const how = outcome(deliverTo(ctx, o.to, text, { session: o.session, role: "router" }));
   if (how.failed) {
     secPatch(ctx, id, { failed: how.failed, ...(text !== o.text ? { text, edited: true } : {}) });
     throw new Error(failedText(how.failed));

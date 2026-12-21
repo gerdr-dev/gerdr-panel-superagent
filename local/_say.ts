@@ -5,16 +5,71 @@
 
 import { workflow } from "./_config";
 
-export function footerOf(ctx: Ctx): string {
-  return workflow(ctx).footer;
+export type FooterWho = { agent?: string; session?: string; role?: "router" | "worker" };
+
+const HAS_AGENT_VAR = /\{agent\}/i;
+const AGENT_VAR = /\{agent\}/gi;
+
+function listedAgents(ctx: Ctx): Array<{ id: string; name?: string }> {
+  try {
+    const raw = ctx.sessions.agents();
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function labelFor(agents: Array<{ id: string; name?: string }>, id?: string): string {
+  const key = (id ?? "").trim();
+  if (!key) return "AI";
+  const a = agents.find((x) => x.id === key);
+  const name = (a?.name ?? "").trim();
+  // Built-in Claude Code displays as "Claude" in short footers unless the user renamed it
+  if (key === "claude" && (!name || name === "Claude Code")) return "Claude";
+  return name || key;
+}
+
+function sessionAgent(ctx: Ctx, id?: string): string {
+  if (!id) return "";
+  try {
+    return ctx.sessions.get(id)?.agent?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function footerOf(ctx: Ctx, who?: FooterWho): string {
+  const tpl = workflow(ctx).footer;
+  if (!tpl || !HAS_AGENT_VAR.test(tpl)) return tpl;
+  const cfg = workflow(ctx);
+  const agentId =
+    sessionAgent(ctx, who?.session) ||
+    who?.agent?.trim() ||
+    (!who ? sessionAgent(ctx, (ctx as any).caller?.session) : "") ||
+    (who?.role === "router" ? cfg.router.agent : cfg.worker.agent) ||
+    cfg.router.agent ||
+    "";
+  const agents = listedAgents(ctx);
+  const fallbackId = agentId || agents[0]?.id;
+  return tpl.replace(AGENT_VAR, labelFor(agents, fallbackId));
+}
+
+/** Every footer this panel's agents could have appended, so echo matching strips the right one (_main.ts sentBy). */
+export function possibleFooters(ctx: Ctx): string[] {
+  const tpl = workflow(ctx).footer;
+  if (!tpl) return [];
+  if (!HAS_AGENT_VAR.test(tpl)) return [tpl];
+  const agents = listedAgents(ctx);
+  const labels = new Set<string>(["AI", "Claude", ...agents.map((a) => labelFor(agents, a.id))]);
+  return [...labels].map((l) => tpl.replace(AGENT_VAR, l));
 }
 
 /**
  * ctx.events.reply plus the footer. The footer is the text's last paragraph, which every source can send, and is named
  * in data.footer as well: a source that can draw it smaller (slack-me: Slack's grey context line) takes it off the text.
  */
-export function sayTo(ctx: Ctx, to: unknown, text: string, wait = 0) {
-  const footer = footerOf(ctx);
+export function sayTo(ctx: Ctx, to: unknown, text: string, wait = 0, who?: FooterWho) {
+  const footer = footerOf(ctx, who);
   const ev = (ctx as any).events;
   const opts = wait > 0 ? { wait } : undefined;
   return footer ? ev.reply(to, `${text}\n\n${footer}`, { footer }, opts) : ev.reply(to, text, {}, opts);
@@ -39,8 +94,8 @@ export type Delivery = { state: "none" | "pending" | "done" | "failed" | "timeou
  * it was emitted; on 2026-12-18 one to a Slack channel had failed and one went out three minutes late, both shown as
  * sent, and the worker posted the late one again by hand.
  */
-export function deliverTo(ctx: Ctx, to: unknown, text: string): Delivery {
-  const r = sayTo(ctx, to, text, SEND_WAIT);
+export function deliverTo(ctx: Ctx, to: unknown, text: string, who?: FooterWho): Delivery {
+  const r = sayTo(ctx, to, text, SEND_WAIT, who);
   return toDelivery(r?.receipt, r?.event?.id);
 }
 

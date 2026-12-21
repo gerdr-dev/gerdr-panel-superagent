@@ -443,7 +443,7 @@ function receiver(t: Task): Task {
 function answer(ctx: Ctx, it: Item, text: string) {
   if (!it.event.reply) return;
   try {
-    sayTo(ctx, { ...it.event, at: 0 }, text);
+    sayTo(ctx, { ...it.event, at: 0 }, text, 0, { session: (ctx as any).caller?.session, role: "router" });
   } catch (err: any) {
     ctx.log(`回复失败：${err?.message ?? err}`);
   }
