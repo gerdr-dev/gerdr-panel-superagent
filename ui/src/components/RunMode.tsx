@@ -45,15 +45,17 @@ export function ModeIcon({ mode, className }: { mode: Mode; className?: string }
   return mode === "letgo" ? <FastForward className={className} /> : <PauseCircle className={className} />;
 }
 
-/** The marks on a task's row in the list: one per switch on, nothing when none is. */
+/**
+ * The marks on a task's row in the list: one per switch on, nothing when none is. The icon alone, its name and words on
+ * hover (the person, 2026-12-21: the words left the status line a few characters; the title bar did the same on 12-19).
+ */
 export function ModeBadge({ t }: { t: Marked }) {
   useLetgoNow();
   return (
     <>
       {modesOf(t).map((m) => (
-        <span key={m} title={modeText(m, t).hint} className={`flex shrink-0 items-center gap-0.5 text-[10.5px] ${m === "letgo" ? "text-brand" : "text-warn"}`}>
+        <span key={m} title={`${modeText(m).label}\n${modeText(m, t).hint}`} aria-label={modeText(m).label} className={`flex shrink-0 items-center ${m === "letgo" ? "text-brand" : "text-warn"}`}>
           <ModeIcon mode={m} className="size-3" />
-          {modeText(m).label}
         </span>
       ))}
     </>
