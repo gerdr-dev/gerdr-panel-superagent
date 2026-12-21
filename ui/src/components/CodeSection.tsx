@@ -1353,6 +1353,10 @@ function PaletteTask({ t, agent, session, where }: { t: Task; agent?: string; se
   const busy = session ? session.status === "running" : t.live?.status === "running";
   const line = lineOf(t) || (t.status === "todo" ? L("还没派出去", "Not handed out yet") : "");
   const group = you ? "" : LABEL[t.status as Status];
+  // Gerdr's StatusDot draws an idle session as a transparent 8px dot: only put it in when it shows something, or it
+  // left a blank gap between the line's ▷▷ and the status word (the person, 2026-12-21)
+  const st = session ? (dotStatus?.(session) ?? session.status) : undefined;
+  const dot = StatusDot && st && ["waiting", "running", "error", "background", "starting"].includes(st) ? st : undefined;
   // Two lines, each ending at the row's edge on its own: the repository above, the status below. The title line used to
   // keep a blank slot for the status dot, so the repository stopped short of the status word and the edge zigzagged;
   // the dot now sits by the word. Not a grid with a shared right column: that column took the repository's width, so
@@ -1370,13 +1374,13 @@ function PaletteTask({ t, agent, session, where }: { t: Task; agent?: string; se
         <span className={clsx("min-w-0 flex-1 truncate", you && "font-medium")}>{t.title}</span>
         {t.repo && <span className="max-w-[30%] shrink-0 truncate text-[11px] text-muted-foreground">{where}</span>}
       </span>
-      <span className="flex min-w-0 items-center gap-2 pl-6">
+      <span className="flex min-w-0 items-center gap-1.5 pl-6">
         <span className="min-w-0 flex-1">
           <TaskLine t={t} line={line} you={you} busy={busy && !you} />
         </span>
-        {(group || (StatusDot && session)) && (
+        {(group || dot) && (
           <span className="flex shrink-0 items-center gap-1.5 text-[11px]">
-            {StatusDot && session && <StatusDot status={dotStatus?.(session) ?? session.status} />}
+            {dot && StatusDot && <StatusDot status={dot} />}
             {group && <span className={clsx(t.status === "running" ? "text-brand" : t.status === "review" ? "text-ok" : "text-muted-foreground")}>{group}</span>}
           </span>
         )}
