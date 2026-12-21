@@ -273,7 +273,7 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
   return (
     <article className="space-y-3 py-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-[14px] font-medium">
             <Zap className={clsx("size-3.5", s.enabled ? "text-brand" : "text-muted-foreground")} />
             {s.title || s.on}
@@ -295,7 +295,8 @@ function Row({ s, info, onSaved }: { s: Source; info?: TriggerInfo; onSaved: () 
         </div>
         {s.by ? (
           // Taken by one of the panel's own triggers already: a second one would take each event twice
-          <span className="shrink-0 text-[12px] text-muted-foreground">{L("已由「{by}」收着", "Taken in by “{by}”", { by: s.by })}</span>
+          // Capped and wrapped: a long trigger name took the row's width and squeezed the description into a column
+          <span className="w-56 shrink-0 text-right text-[12px] text-muted-foreground max-md:w-32">{L("已由「{by}」收着", "Taken in by “{by}”", { by: s.by })}</span>
         ) : (
           <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[13px]">
             {busy && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
