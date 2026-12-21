@@ -280,7 +280,7 @@ export type Task = {
   /** What came from outside while paused, for its worker once resumed. */
   held?: { text: string; files?: string[]; how: string; at: number }[];
   /** What its worker decided itself because the policy in effect let it (Let it go, board.ts ask_human with pick): for the user to see and overturn. */
-  decided?: { title: string; options: string[]; pick: string; why?: string; at: number }[];
+  decided?: { title: string; options: string[]; pick: string; why?: string; at: number; /** The user changed it afterwards (tasks.overturn): what they picked instead */ overturned?: { pick: string; at: number } }[];
   /**
    * A member of requirement `team` (the task whose card the user sees; its own worker is the lead, 负责人): it works
    * in its own repository next to the others and talks to them straight (board.ts tell), not through the router.

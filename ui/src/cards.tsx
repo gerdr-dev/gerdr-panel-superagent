@@ -378,7 +378,58 @@ function TaskTakenBack({ card }: CardProps) {
 registerCard("task-taken-back", TaskTakenBack);
 
 /** What a worker's tool changed on the board (local/_cards.ts eventCard). */
-type Event = { kind?: string; level?: "card" | "line"; kicker?: string; title?: string; body?: string; links?: { label?: string; url: string }[]; /** unix ms, when it happened */ at?: number };
+type Event = { kind?: string; level?: "card" | "line"; kicker?: string; title?: string; body?: string; links?: { label?: string; url: string }[]; /** unix ms, when it happened */ at?: number; project?: string; task?: string; /** decided: which decision on the task (Task.decided[].at) */ decision?: number };
+
+type Decided = { state: "ok" | "missing"; at?: number; options?: string[]; pick?: string; overturned?: string };
+
+/**
+ * A decision its worker made for the user under Let it go, changeable from its card (the person, 2026-12-21: the card
+ * said 「不对的话直接改」 and there was nowhere to change it). Every option a button: the one in force marked, a click on
+ * another changes it (tasks.overturn) and wakes the worker to redo what hung on it. Cards made before they carried
+ * `decision` are found by their title.
+ */
+function DecidedChoices({ e }: { e: Event }) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const key = e.task ? `decided:${e.task}:${e.decision ?? e.title}` : null;
+  const which = e.decision ? { at: e.decision } : { text: e.title };
+  const [st, get] = useCardStatus<Decided>(e.project, key, () => run<Decided>("tasks.decision", { task: e.task, ...which }, { project: e.project }), () => false, 120_000);
+  if (!st || st.state !== "ok" || !st.options?.length) return null;
+  const now = st.overturned ?? st.pick;
+  const change = async (pick: string) => {
+    setBusy(pick);
+    setErr("");
+    try {
+      await run("tasks.overturn", { task: e.task, ...which, pick }, { project: e.project });
+      await get();
+    } catch (x) {
+      setErr(String((x as Error)?.message ?? x));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="mt-1.5 space-y-1">
+      <div className="flex flex-wrap gap-1.5">
+        {st.options.map((o) => (
+          <button
+            key={o}
+            type="button"
+            disabled={!!busy || o === now}
+            title={o === now ? undefined : L("改成这个，worker 会按它重做", "Change to this: the worker redoes by it")}
+            onClick={() => void change(o)}
+            className={`inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-1 text-left text-[12px] ${o === now ? "border-brand bg-brand/10 text-brand" : "text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"}`}
+          >
+            {busy === o ? <LoaderCircle className="size-3 shrink-0 animate-spin" /> : o === now ? <Check className="size-3 shrink-0" /> : null}
+            <span className="min-w-0">{o}</span>
+          </button>
+        ))}
+      </div>
+      {st.overturned && <p className="text-[12px] text-brand">{L("你改过了：worker 原来选的是「{p}」", "You changed it: the worker had picked \"{p}\"", { p: st.pick ?? "" })}</p>}
+      {err && <p className="text-[12px] text-bad">{err}</p>}
+    </div>
+  );
+}
 
 const EVENT_ICON: Record<string, typeof Activity> = {
   reply: Send,
@@ -441,7 +492,8 @@ function TaskEvent({ card }: CardProps) {
         ) : (
           <p className="mt-1 whitespace-pre-wrap text-[13px]">{e.title}</p>
         ))}
-      {e.body && <p className="mt-1 whitespace-pre-wrap text-[12px] text-muted-foreground">{e.body}</p>}
+      {e.body && <p className="mt-1 whitespace-pre-wrap text-[12px] text-muted-foreground">{kind === "decided" && e.task ? e.body.replace(/\n?(可选的：|Options: )[^\n]*$/, "") : e.body}</p>}
+      {kind === "decided" && e.task && <DecidedChoices e={e} />}
       {e.links && (
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
           {e.links.map((l) => (

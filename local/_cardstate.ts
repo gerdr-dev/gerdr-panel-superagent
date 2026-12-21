@@ -88,5 +88,13 @@ export function cardStates(t: Task, footer = ""): Record<string, unknown> {
   const groups = new Map<number, Wait[]>();
   for (const w of t.waits ?? []) if (isOutside(w)) groups.set(w.since, [...(groups.get(w.since) ?? []), w]);
   for (const [since, ws] of groups) out[`wait:${t.id}:${since}`] = waitsState(t, ws);
+  // Decided for the user under Let it go (cards.tsx TaskEvent): what they changed it to, if they did
+  for (const d of t.decided ?? []) out[`decided:${t.id}:${d.at}`] = decidedState(d);
   return out;
+}
+
+/** A decision its worker made under Let it go (tasks.decision): the options, the pick, and what the user changed it to. */
+export function decidedState(d: NonNullable<Task["decided"]>[number] | undefined) {
+  if (!d) return { state: "missing" };
+  return { state: "ok", at: d.at, options: d.options, pick: d.pick, overturned: d.overturned?.pick };
 }

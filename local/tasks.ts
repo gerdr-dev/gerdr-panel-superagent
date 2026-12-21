@@ -10,7 +10,7 @@ import { forWorker } from "./memory";
 import { activity, blockersDone, going, draftOf, find, findAsk, ignoredLead, load, noteIgnored, noticeAgent, members, newTask, note, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
 import { open, syncAgents, syncSessions, wakeText } from "./_waits";
 import { cutLine, wake } from "./_wake";
-import { askState, cardStates } from "./_cardstate";
+import { askState, cardStates, decidedState } from "./_cardstate";
 import { closeSec, isSecAsk, secStatus, settleRelayed } from "./_secask";
 import { allAgents, defaultAgent, mentionsIn } from "./_agents";
 import { archived as archivedGroups, archivedCount, archiveOld, latest, revive, unarchive as bringBack } from "./_archive";
@@ -2091,3 +2091,54 @@ export function repos(input: unknown, ctx: Ctx) {
 
 // Work asked of the user by someone (assign.ts), as the board's actions: tasks.agree / decline / replyOrigin
 export { agree, decline, replyOrigin } from "./assign";
+
+/**
+ * A decision its worker made for the user under Let it go (board.ts decideAlone), as its card shows it: { task, at }
+ * (Task.decided[].at), or { task, text } for a card made before cards carried `at` (its title, "<question>：<pick>").
+ */
+export function decision(input: { task: string; at?: number; text?: string }, ctx: Ctx) {
+  setLang(ctx);
+  return decidedState(findDecided(find(load(ctx).store, input.task), input));
+}
+
+function findDecided(t: Task, input: { at?: number; text?: string }) {
+  const ds = t.decided ?? [];
+  if (input.at) return ds.find((d) => d.at === Number(input.at));
+  const text = String(input.text ?? "").trim();
+  // The card's title, in either language it was written in
+  return [...ds].reverse().find((d) => text === `${d.title}：${d.pick}` || text === `${d.title}: ${d.pick}`);
+}
+
+/**
+ * The user changes what its worker decided for them under Let it go: { task, at | text (as decision), pick }. Recorded on
+ * the decision, and the worker is told to redo what hung on it. Picking the worker's own choice again undoes a change.
+ */
+export async function overturn(input: { task: string; at?: number; text?: string; pick: string }, ctx: Ctx) {
+  setLang(ctx);
+  const pick = String(input.pick ?? "").trim();
+  if (!pick) throw new Error(L("要选一个", "Pick one"));
+  let was = "";
+  let title = "";
+  const t = update(ctx, (s) => {
+    const x = find(s, input.task);
+    const d = findDecided(x, input);
+    if (!d) throw new Error(L("{id} 上找不到这个决定", "No such decision on {id}", { id: x.id }));
+    was = d.overturned?.pick ?? d.pick;
+    title = d.title;
+    if (was === pick) return x;
+    d.overturned = pick === d.pick ? undefined : { pick, at: Date.now() };
+    note(x, L("你把「{t}」改成了：{p}", "You changed \"{t}\" to: {p}", { t: d.title, p: pick }));
+    x.updatedAt = Date.now();
+    return x;
+  });
+  const d = findDecided(t, input);
+  if (was !== pick && t.session) {
+    await wake(ctx, t.id, {
+      how: L("你把「{t}」改成了：{p}", "You changed \"{t}\" to: {p}", { t: title, p: pick }),
+      text:
+        `[Task panel] The user changed a decision you made for them under Let it go. "${title}": not "${was}", but "${pick}". ` +
+        `Go on by their choice: redo what depended on the old one; if something already done can't be undone (sent, released, data changed), say so plainly in your reply.`,
+    });
+  }
+  return decidedState(d);
+}

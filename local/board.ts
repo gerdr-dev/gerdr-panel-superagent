@@ -374,7 +374,8 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
         `If this crosses a red line (deploying / releasing to production, changing live data, anything irreversible or reaching far beyond the task, or what the policy's note names), call it again with redLine: true instead: it goes to the user.`,
     };
   const why = String(input.why ?? "").trim() || undefined;
-  t.decided = [...(t.decided ?? []), { title, options, pick, why, at: Date.now() }];
+  const at = Date.now();
+  t.decided = [...(t.decided ?? []), { title, options, pick, why, at }];
   // Said by what let it decide: the task's own 放手 switch, or a policy. A task let go by hand read "by policy" and
   // left the user asking who decided (2026-12-19)
   const by = t.letgo ? "letgo" : "policy";
@@ -387,6 +388,8 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     note: "Recorded; the user will see it when they're back. Carry on with your pick; a sentence in your reply is enough.",
     gerdrCard: eventCard(ctx, t.id, "decided", `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}`, {
       ...(t.letgo ? { kicker: `${L("Let it go 中，worker 替你定了", "Let it go: its worker decided for you")} · ${t.id}` } : {}),
+      // Which decision on the task: the card offers the other options to change it (tasks.overturn)
+      decision: at,
       body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
   };
 }
