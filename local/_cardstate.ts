@@ -93,8 +93,8 @@ export function cardStates(t: Task, footer = ""): Record<string, unknown> {
   return out;
 }
 
-/** A decision its worker made under Let it go (tasks.decision): the options, the pick, and what the user changed it to. */
+/** A decision its worker made under Let it go (tasks.decision): the question, options, pick, and what the user changed it to. */
 export function decidedState(d: NonNullable<Task["decided"]>[number] | undefined) {
   if (!d) return { state: "missing" };
-  return { state: "ok", at: d.at, options: d.options, pick: d.pick, overturned: d.overturned?.pick };
+  return { state: "ok", at: d.at, title: d.title, why: d.why, options: d.options, pick: d.pick, overturned: d.overturned?.pick };
 }
