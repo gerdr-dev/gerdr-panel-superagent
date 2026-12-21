@@ -1353,8 +1353,11 @@ function PaletteTask({ t, agent, session, where }: { t: Task; agent?: string; se
   const busy = session ? session.status === "running" : t.live?.status === "running";
   const line = lineOf(t) || (t.status === "todo" ? L("还没派出去", "Not handed out yet") : "");
   const group = you ? "" : LABEL[t.status as Status];
+  // Two lines sharing one right column (a grid, not two flex rows): the repository above and the status below both end
+  // at the row's edge. As two flex rows the title line kept a blank slot for the status dot, so its repository stopped
+  // short of the status word under it and the right edge zigzagged (the person, 2026-12-21). The dot sits by the word.
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
       <span className="flex min-w-0 items-center gap-2">
         {agent && AgentIcon ? (
           <AgentIcon agent={agent} className="size-4 shrink-0" />
@@ -1364,14 +1367,14 @@ function PaletteTask({ t, agent, session, where }: { t: Task; agent?: string; se
           </span>
         )}
         <span className={clsx("min-w-0 flex-1 truncate", you && "font-medium")}>{t.title}</span>
-        {t.repo && <span className="max-w-[30%] shrink-0 truncate text-[11px] text-muted-foreground">{where}</span>}
-        {StatusDot && session ? <StatusDot status={dotStatus?.(session) ?? session.status} /> : <span className="size-2 shrink-0" />}
       </span>
-      <span className="flex min-w-0 items-center gap-2 pl-6">
-        <span className="min-w-0 flex-1">
-          <TaskLine t={t} line={line} you={you} busy={busy && !you} />
-        </span>
-        {group && <span className={clsx("shrink-0 text-[11px]", t.status === "running" ? "text-brand" : t.status === "review" ? "text-ok" : "text-muted-foreground")}>{group}</span>}
+      <span className="max-w-[12rem] justify-self-end truncate text-right text-[11px] text-muted-foreground">{t.repo ? where : null}</span>
+      <span className="min-w-0 pl-6">
+        <TaskLine t={t} line={line} you={you} busy={busy && !you} />
+      </span>
+      <span className="flex items-center justify-self-end gap-1.5 text-[11px]">
+        {StatusDot && session && <StatusDot status={dotStatus?.(session) ?? session.status} />}
+        {group && <span className={clsx(t.status === "running" ? "text-brand" : t.status === "review" ? "text-ok" : "text-muted-foreground")}>{group}</span>}
       </span>
     </span>
   );
