@@ -125,6 +125,7 @@
   "superagent.reason.notNeededWhy": "你说不用了：{why}",
   "superagent.reason.proactiveRemoved": "主动工作已移除，这条旧记录只供查看",
   "superagent.reason.putInTodo": "放进待办，等你过目再派",
+  "superagent.reason.heldByNote": "放进待办：按策略说明要你过目（{r}）",
   "superagent.reason.replacedByNew": "换成了新的问题",
   "superagent.reason.replacedByNewer": "换成了新写的",
   "superagent.reason.saidStop": "{who} 说停：{why}",

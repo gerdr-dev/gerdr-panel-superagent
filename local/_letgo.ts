@@ -6,7 +6,9 @@
 // - message: board.ts send_message (sent instead of a card, except to the policy's `confirm` people)
 // - mode:    tasks.ts workerOf (the permission mode a worker starts in)
 // One task may also be let go by hand (Task.letgo, its menu's switch): decide and message open for its worker whatever
-// the policies say (taskOpens), the deciding policy's people still reviewed stay reviewed.
+// the policies say (taskOpens), the deciding policy's people still reviewed stay reviewed. Task.letgo false holds it back
+// instead: nothing let go for its worker whatever the policies say (turned off by hand, or the secretary judged by the
+// policy's note that this one needs the user: superagent.ts accept hold).
 // Several policies may be in effect at once, each over its repositories: for work in a repository, the first in effect
 // holding there decides (policyFor). Where none does, nothing is let go. How the agents should judge is that policy's
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
@@ -73,8 +75,12 @@ export function opens(ctx: Ctx, gate: Gate, repo?: string) {
 /** The gates a task's own switch (Task.letgo) opens: those of its worker. */
 const TASK_GATES: Gate[] = ["decide", "message"];
 
-/** Whether `gate` is open for this task's worker: the task let go by hand, else the policy deciding in its repository. */
+/**
+ * Whether `gate` is open for this task's worker: the task let go by hand, held back (letgo false: nothing open), else
+ * the policy deciding in its repository.
+ */
 export function taskOpens(ctx: Ctx, gate: Gate, t: { repo?: string; letgo?: boolean }) {
+  if (t.letgo === false) return false;
   return (!!t.letgo && TASK_GATES.includes(gate)) || opens(ctx, gate, t.repo);
 }
 
@@ -150,11 +156,19 @@ const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT_EN[g].label}: 
  * people and note (a repository none holds: everything asked). A worker: the one deciding in its repository. "" when
  * nothing of theirs is let go and there's nothing to say: then they work as always, asking.
  */
-export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, taskLetgo = false): string {
+export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, taskLetgo?: boolean, holdReason?: string): string {
   const c = current(ctx);
   const head = `[Let it go] Now: ${policyText(c, "en")}.`;
   if (who === "worker") {
     const p = pick(c.policies, repo);
+    if (taskLetgo === false) {
+      if (!p) return "";
+      return (
+        `[Let it go] This task is held back from the policy for your repository ("${p.name}")` +
+        (holdReason ? `: by its note it needs the user (${holdReason})` : ": the user turned Let it go off for it") +
+        `. Work as if no policy held: ask them about decisions, and messages to this task's conversations go to them as cards to send.`
+      );
+    }
     if (taskLetgo) {
       const confirm = p?.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
       return (
@@ -182,6 +196,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
   );
   return (
     `${head} When several policies hold one repository, the one listed first counts; work for a repository no policy holds goes into To do as usual, and when unsure, ask the user. ` +
-    `"When unsure" is about the time before handing work out: where a policy lets it go, decide yourself by that policy's note.\n\n${each.join("\n\n")}`
+    `"When unsure" is about the time before handing work out: where a policy lets it go, decide yourself by that policy's note. ` +
+    `A policy that lets work from outside go lets go what its note allows: when the note keeps some kind of work for the user (e.g. "only simple questions and bug fixes; new features and complex requirements I look at first") and this one is of that kind, accept it with "hold": "<why, a short sentence>": it goes to To do, and its worker asks the user as if no policy held. A policy without a note lets everything in its repositories go.\n\n${each.join("\n\n")}`
   );
 }

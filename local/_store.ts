@@ -265,9 +265,12 @@ export type Task = {
   /**
    * Let go by hand, for this task alone (its menu's 放手 switch, tasks.edit { letgo }): its worker decides itself and
    * answers its conversations directly, whatever the policies say (local/_letgo.ts taskOpens). The policy's people still
-   * reviewed stay reviewed.
+   * reviewed stay reviewed. false: held back from the policies — its worker asks as if none held (the switch turned off
+   * by hand, or the secretary judging by the policy's note that this one needs the user: holdReason).
    */
   letgo?: boolean;
+  /** Why the secretary held it back from the policy in effect (superagent.ts accept hold), by that policy's note. */
+  holdReason?: string;
   /**
    * Paused by hand (the same switch, tasks.edit { paused }; never with letgo): nothing from outside wakes its worker —
    * conversations it follows, its waits coming due, the panel's reminders. Each is still recorded as handled and kept

@@ -21,12 +21,13 @@ const FOLLOW_UP = /\n\s*\n(?=补充[（(：:]|[^\n]{0,60}?接着说[：:]|Addend
 
 /** task: on a reroute, an existing worker of the card kept for this part (it is told, not restarted). */
 type Part = { repo: string; agent?: string; model?: string; effort?: string; title?: string; prompt?: string; task?: string };
-type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait" | "handoff"; intake?: string; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean; /** accept / attach to a 待办: the reply the secretary drafts for the sender (settings aiReply) */ draftReply?: string };
+type Decision = { item: string; decision?: "accept" | "attach" | "stop" | "ignore" | "wait" | "handoff"; intake?: string; title?: string; parts?: Part[]; task?: string; reason?: string; reply?: string; told?: boolean; ask?: string; prompt?: string; edited?: boolean; dispatch?: boolean; /** accept: the policy would let it go, but by its note this one needs the user (a complex requirement): why. To do, and its worker asks as usual */ hold?: string; /** accept / attach to a 待办: the reply the secretary drafts for the sender (settings aiReply) */ draftReply?: string };
 
 /**
  * The main session's decisions on a batch, in one call: { decisions: [{ item, decision?, title?, parts?, task?,
  * reason?, reply? }] }. A board task (item tN) only needs parts. A message (item cN): accept (with parts; dispatch:
- * true when the user said to send it out, past the policy's 待办) / attach
+ * true when the user said to send it out, past the policy's 待办; hold: why the policy's note keeps this one for the
+ * user, into 待办 even where the policy lets work go) / attach
  * (task; told: true when the task already has the message, only linked; prompt: a card still in 待办 rewritten with
  * what the message adds) / stop (task, reason) / ignore (reason, reply?) /
  * wait (ask: the open sN its ask_human made, reason: what it asked; decided again once they answer) / handoff (intake:
@@ -67,7 +68,7 @@ async function one(d: Decision, ctx: Ctx) {
     case "accept": {
       if (e.me) throw new Error("These are the user's own words: no new task. Use stop / attach on the To do cards following this conversation, or ignore if it has nothing to do with them");
       if (!d.parts?.length) throw new Error("accept needs parts");
-      return accept(ctx, it, d.title, d.parts, d.dispatch === true, d.draftReply);
+      return accept(ctx, it, d.title, d.parts, d.dispatch === true, d.draftReply, d.dispatch === true ? undefined : d.hold?.trim() || undefined);
     }
     case "attach": {
       const t = receiver(notDone(live(ctx, d.task)));
@@ -318,7 +319,7 @@ async function rearrange(d: Decision, self: Task, ctx: Ctx) {
  * Accepting an event: a task from it, following its conversation, sent out as the parts say, and "taken" said where
  * it came from according to 设置 → 回复对方.
  */
-async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part[], told = false, draftReply?: string) {
+async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part[], told = false, draftReply?: string, hold?: string) {
   const e = it.event;
   const { ack } = workflow(ctx);
   const settle = (patch: Partial<Item>) => updateState(ctx, (s) => Object.assign(findItem(s, it.id), { decidedAt: Date.now(), ...patch }));
@@ -330,7 +331,10 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
   // told: the user already said to send it out (answering the secretary's question: "需要做，派出去"). The 待办 card is
   // there for them to look first, which they just did: before this, decide put it in 待办 and the secretary sent it
   // out with tasks.dispatch right after, a card flashing in 待办 for a second (t372, 2026-12-02).
-  const letgo = parts.length > 0 && parts.every((p) => opens(ctx, "inbox", p.repo));
+  // hold: the gate is open, but the policy's note (the user's own words for what may go: "simple questions and bug
+  // fixes, not new features") says this one needs them. The secretary judges by the note; the code only follows it,
+  // and the task is held back from the policy for its worker too (Task.letgo false), so it runs as without one.
+  const letgo = !hold && parts.length > 0 && parts.every((p) => opens(ctx, "inbox", p.repo));
   const review = !told && !letgo;
   const [first, ...rest] = parts;
   const split = parts.length > 1;
@@ -349,6 +353,7 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
       ...(review && first ? { repo: first.repo, agent: first.agent, model: first.model, effort: first.effort } : {}),
       ...(review && ack === "dispatch" ? { ackOnStart: true } : {}),
       ...(review && draftReply?.trim() ? { replySuggest: draftReply.trim() } : {}),
+      ...(hold ? { letgo: false, holdReason: hold } : {}),
     } as any,
     ctx,
   )) as Task;
@@ -356,10 +361,10 @@ async function accept(ctx: Ctx, it: Item, title: string | undefined, parts: Part
   if (review) {
     // A card per part, each to look at, change and send out on its own
     for (const p of rest)
-      ids.push(((await add({ title: p.title, prompt: `${p.prompt?.trim() || text}\n\n${source}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: e.files, from: t.id, router: mainId(ctx) } as any, ctx)) as Task).id);
-    settle({ state: "accepted", tasks: ids, reason: T("superagent.reason.putInTodo") });
+      ids.push(((await add({ title: p.title, prompt: `${p.prompt?.trim() || text}\n\n${source}`, repo: p.repo, agent: p.agent, model: p.model, effort: p.effort, attachments: e.files, from: t.id, router: mainId(ctx), ...(hold ? { letgo: false, holdReason: hold } : {}) } as any, ctx)) as Task).id);
+    settle({ state: "accepted", tasks: ids, reason: hold ? T("superagent.reason.heldByNote", { r: hold }) : T("superagent.reason.putInTodo") });
     if (ack === "accept") ackOrigin(ctx, find(load(ctx).store, t.id));
-    return { item: it.id, tasks: ids, review: "Put in To do: the user looks at it, adjusts it and hands it out" };
+    return { item: it.id, tasks: ids, review: `Put in To do: the user looks at it, adjusts it and hands it out${hold ? "; held back from the policy, its worker asks the user as usual" : ""}` };
   }
   try {
     ids = ((await dispatch({ id: t.id, parts }, ctx)) as Task[]).map((x) => x.id);

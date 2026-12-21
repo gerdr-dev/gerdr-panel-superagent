@@ -802,13 +802,16 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
     if (rest.title && !("autoTitle" in rest)) rest.autoTitle = undefined;
     // Marked done here (a board task that was only an instruction, carried out): when, as every other way to done does
     if ((rest.status === "done" || rest.status === "dropped") && !t.doneAt) rest.doneAt = Date.now();
-    // Its two switches, independent (paused is what comes in, let go what goes out: both may hold): only true is kept
+    // Its two switches, independent (paused is what comes in, let go what goes out: both may hold): only true is kept,
+    // but letgo turned off is kept as false: held back from the policies too ("关掉 Let it go（重新让我过目）")
     flips.length = 0; // update may run this again on a write race
     for (const k of ["letgo", "paused"] as const)
       if (k in rest) {
-        rest[k] = rest[k] === true || rest[k] === "true" ? true : undefined;
+        rest[k] = rest[k] === true || rest[k] === "true" ? true : k === "letgo" ? false : undefined;
         if (!!rest[k] !== !!t[k]) flips.push({ k, on: !!rest[k] });
       }
+    // Switched by hand: the secretary's reason for holding it back no longer says why
+    if ("letgo" in rest && !("holdReason" in rest)) rest.holdReason = undefined;
     const wasPaused = !!t.paused;
     Object.assign(t, rest, { updatedAt: Date.now() });
     held = [];
@@ -1055,7 +1058,8 @@ function workerOf(ctx: Ctx, t: Task, input: { agent?: string; model?: string; ef
   const chosen = input.mode || t.mode;
   // Let it go: the policy in effect may give workers in its repositories their own permission mode. Only at the start:
   // a session's mode isn't changed under it, so one started before keeps its own
-  if (!chosen) {
+  // Held back from the policies (letgo false): settings' mode, as with no policy
+  if (!chosen && t.letgo !== false) {
     // No agent named: Gerdr's default agent (defAgent, looked up by start). A role falls back to its engine's entry
     const id = agent || defAgent || "claude";
     const info = ctx.sessions.agents().find((a) => a.id === id);

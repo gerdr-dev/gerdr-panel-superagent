@@ -304,8 +304,16 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         </div>
       </Row>
 
-      <Row label={L("说明", "Note")} stack hint={L("这套策略生效时写给秘书和 worker 的话：红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（有八成把握就直接派、选改动最小的）。", "What the secretary and workers are told while this policy is in effect: red lines (stop before deploying to production, touching live data, paying), how to decide when unsure (assign when 80% sure, pick the smallest change).")}>
-        <textarea className={clsx(input, "h-24 py-1.5")} value={p.note} onChange={(e) => onChange({ ...p, note: e.target.value })} />
+      <Row label={L("说明", "Note")} stack hint={L(
+          "这套策略生效时写给秘书和 worker 的话：哪些活才放行（只放简单的问答和修 bug，新功能、复杂需求先进待办让我过目：秘书照这句判断，没放行的那件 worker 也照常问你）、红线（发生产、动线上数据、付钱之前停下）、拿不准时怎么定（选改动最小的）。不写就是这些仓库的活全放行。",
+          "What the secretary and workers are told while this policy is in effect: which work it lets go (only simple questions and bug fixes; new features and complex requirements go to To do for me first: the secretary judges by it, and the worker of one kept back asks you as usual), red lines (stop before deploying to production, touching live data, paying), how to decide when unsure (pick the smallest change). Empty: all work in these folders is let go.",
+        )}>
+        <textarea
+          className={clsx(input, "h-24 py-1.5")}
+          value={p.note}
+          placeholder={L("例：只放行简单的问答和修 bug；新功能、要改多个模块的需求进待办等我过目。", "E.g. only let simple questions and bug fixes go; new features and changes across several modules go to To do for me.")}
+          onChange={(e) => onChange({ ...p, note: e.target.value })}
+        />
       </Row>
     </Section>
   );

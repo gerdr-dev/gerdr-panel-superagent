@@ -125,6 +125,7 @@
   "superagent.reason.notNeededWhy": "You said it's not needed: {why}",
   "superagent.reason.proactiveRemoved": "Proactive work was removed: this old record is only for reading",
   "superagent.reason.putInTodo": "Put in To do for you to look at before sending out",
+  "superagent.reason.heldByNote": "Put in To do: by the policy's note it needs you ({r})",
   "superagent.reason.replacedByNew": "Replaced by a new question",
   "superagent.reason.replacedByNewer": "Replaced by a new one",
   "superagent.reason.saidStop": "{who} said stop: {why}",

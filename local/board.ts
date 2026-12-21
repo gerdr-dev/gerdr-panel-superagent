@@ -510,7 +510,7 @@ function my_taskRaw(input: unknown, ctx: Ctx) {
       ...(h.questions ? { questions: h.questions.filter((q) => !q.dropped).map((q) => ({ id: `${h.id}#${q.id}`, title: q.title, answer: q.answer })) } : {}),
     })),
     // Let it go: what the policy in effect lets this worker do without the user (it changes by the clock, so asked here, not told once)
-    ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo, !!t.letgo)),
+    ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo, t.letgo, t.holdReason)),
     // Paused by the user: nothing from outside reaches it until resumed (held, then given in one message)
     ...(t.paused ? { paused: "The user paused this task: follow-ups from outside and your waits coming due are held until they resume it. Finish or stop what you are on; don't start waiting on new things." } : {}),
     // Its send_message drafts still waiting for the user: drop_reply takes back the ones gone moot
@@ -672,7 +672,8 @@ export async function send_message(
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
   // The task let go by hand sends as an open gate would (the policy's people still reviewed stay reviewed: `kept`)
-  const policySends = t.letgo ? true : policy?.gates.includes("message");
+  // Held back (letgo false): as with no policy, a card for the user
+  const policySends = t.letgo ? true : t.letgo === false ? undefined : policy?.gates.includes("message");
   // The task's own conversation: a draft unless the policy or the user says send. Anyone else: sent, the card only says
   // so (the user, 2026-12-02: "not a card for me to click, just a note that it was sent"), unless the worker asks for review
   const send = own ? (policySends ?? input.delivery === "send") : input.delivery !== "review";
