@@ -103,3 +103,12 @@ test("a task's let it go: true, false, and null back to following the policies",
     expect(p.task().letgo).toBe(stored);
   }
 });
+
+test("the secretary is told, with every message, that work not let go is accepted into To do without asking", () => {
+  const { ctx } = panel({ policies: [{ id: "p1", name: "Days", repos: ["/other"], gates: ["inbox"], times: [{ days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "24:00" }] }] });
+  const first = agentText(ctx, "secretary");
+  const later = agentText(ctx, "secretary");
+  expect(first).toContain("still accepted without asking");
+  expect(later).toContain("given to you before");
+  expect(later).toContain("still accepted without asking");
+});

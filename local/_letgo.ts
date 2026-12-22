@@ -91,6 +91,12 @@ const RED_LINES =
   `Red lines still go to the user while let go: deploying or releasing to production, changing live data, and anything irreversible or reaching far beyond this task (a migration, a change across many modules or other people's services), plus whatever the policy's note names; where the note says otherwise, the note counts. ` +
   `Stop before such a step, finish what doesn't depend on it, and ask: ask_human with options and redLine: true (it is put before the user, not decided by you). Never take such a step on your own just because the task is let go.`;
 
+/**
+ * Said to the secretary with the policies, on every message: "not let go" was read as "ask before taking it", so it asked
+ * "send a worker?" about work accept would have put in 待办 for the user anyway (c4391, 2026-12-22).
+ */
+const NOT_LET_GO = `Work from outside that isn't let go is still accepted without asking: accept puts it in To do, where the user decides; don't ask them whether to take it or hand it out.`;
+
 /** The gates a task's own switch (Task.letgo) opens: those of its worker. */
 const TASK_GATES: Gate[] = ["decide", "message"];
 
@@ -226,7 +232,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
   if (![...c.policies, c.fallback].some(forMe)) return "";
   // Whole once per set of policies (the notes can be long), then a line on each message
   const key = `${c.until ?? ""}:${JSON.stringify([c.policies, c.fallback])}`;
-  if (state(ctx).toldSecretary === key) return `${head} Go by the policies given to you before (how to use them: ${skillFile(ctx, NOTE)}).`;
+  if (state(ctx).toldSecretary === key) return `${head} Go by the policies given to you before (how to use them: ${skillFile(ctx, NOTE)}). ${NOT_LET_GO}`;
   updateState(ctx, (s) => void (s.toldSecretary = key));
   const each = [...c.policies, ...(says(c.fallback) ? [c.fallback] : [])].map(
     (p) =>
@@ -237,7 +243,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
       (p.note ? `\nRed lines & notes:\n${p.note}` : ""),
   );
   return (
-    `${head} When several policies hold one repository, the one listed first counts; a repository none holds goes by the default policy (when it isn't listed below, nothing is let go there: its work goes into To do, and when unsure you ask). ` +
+    `${head} When several policies hold one repository, the one listed first counts; a repository none holds goes by the default policy (when it isn't listed below, nothing is let go there). ${NOT_LET_GO} ` +
     `"When unsure" is about the time before handing work out: where a policy lets it go, decide yourself by that policy's note. ` +
     `A policy that lets work from outside go only applies to what its "Work it covers" allows (and any narrowing in its note): when incoming work is outside that scope (e.g. a new feature or complex requirement when it only covers small bug fixes), accept it with "hold": "<why, a short sentence>": it goes to To do, and its worker asks the user as if no policy held. When "Work it covers" says all work and the note doesn't narrow it, everything in its repositories is let go.\n\n${each.join("\n\n")}`
   );
