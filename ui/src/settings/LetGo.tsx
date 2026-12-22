@@ -158,7 +158,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
       action={
         <>
           <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={L("临时换成哪套策略", "Switch to which policy for now")}>
-            <option value="">{L("不用策略（什么都问我）", "No policy (ask me everything)")}</option>
+            <option value="">{L("什么都问我", "Ask me everything")}</option>
             {policies.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -177,7 +177,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
         </>
       }
     >
-      <Row label={L("现在生效的", "In effect now")} hint={L("临时换成一套：到点之前只有它生效，别的都暂停，到点自动回到按时间。点了就生效，不用保存。", "Switch to one for now: until that time only it is in effect and the rest pause, then it goes back to the schedule. Takes effect at once, no need to save.")}>
+      <Row label={L("现在生效的", "In effect now")} hint={L("临时换成某一套策略，或者什么都问你：到点之前按你选的走，别的策略暂停，到点自动回到按时间。点了就生效，不用保存。", "Switch for now to one policy, or to asking you everything: until that time your choice holds and other policies pause, then it goes back to the schedule. Takes effect at once, no need to save.")}>
         <span className="text-[13px]">{st?.text ?? "…"}</span>
       </Row>
       {!!st?.log.length && (
@@ -262,12 +262,12 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
         </div>
       </Row>}
 
-      <Row
+      {!fallback && <Row
         label={L("管哪些活", "Work it covers")}
         stack
         hint={L(
-          "留空 = 这套策略管到的活都按下面的开关走。填了条件后，秘书先按这条判断：符合的才走下面的自动放行；不符合的放进待办等你过目，worker 也会照常问你。",
-          "Empty: all work this policy covers follows the steps below. When filled, the secretary judges by it first: only matching work is let go below; the rest goes to To do for you, and its worker asks you as usual.",
+          "留空 = 这些工作目录里所有活都按下面的开关走。填了条件后，秘书先按这条判断：符合的才走下面的自动放行；不符合的放进待办等你过目，worker 也会照常问你。",
+          "Empty: all work in these folders follows the steps below. When filled, the secretary judges by it first: only matching work is let go below; the rest goes to To do for you, and its worker asks you as usual.",
         )}
       >
         <textarea
@@ -276,7 +276,7 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
           placeholder={L("留空表示全部；例：只处理影响范围小的小 bug、简单问答；新功能和复杂需求进待办让我过目", "Empty = all work; e.g. only small low-impact bug fixes and simple questions; new features and complex work go to To do")}
           onChange={(e) => onChange({ ...p, scope: e.target.value })}
         />
-      </Row>
+      </Row>}
 
       <Row
         label={fallback ? L("放开哪些动作", "Steps to let go") : L("命中后放开哪些动作", "Steps to let go")}
@@ -300,7 +300,7 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
                       onClick={() => onChange({ ...p, gates: GATES.filter((x) => (x === g ? c === "open" : p.gates.includes(x))), ...(g === "message" ? { review: c === "review" } : {}) })}
                       className={clsx("rounded-sm px-2.5 py-1 text-[12px]", on ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}
                     >
-                      {gateText(lang)[g][c]}
+                      {fallback && g === "unsure" && c === "open" ? L("自己定", "Decide itself") : gateText(lang)[g][c]}
                     </button>
                   );
                 })}
@@ -349,7 +349,7 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
         </div>
       </Row>}
 
-      <Row label={L("红线与说明", "Red lines & notes")} stack hint={L(
+      {!fallback && <Row label={L("红线与说明", "Red lines & notes")} stack hint={L(
           "放行后干活时的规矩：哪些操作必须停下来问你（如改生产环境、动线上数据、付钱），以及拿不准时怎么定（如选改动最小的）。只在上面已放开的动作里起收窄作用，不会突破关着的开关。",
           "Rules once let go: red lines that still stop and ask you (deploying to production, touching live data, paying) and how to decide when unsure (pick the smallest change). Only narrows the steps opened above; never overrides a closed step.",
         )}>
@@ -359,7 +359,7 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
           placeholder={L("例：生产环境的改动（数据库、服务）依然停下来让我批；拿不准方案时选改动最小的。", "E.g. stop and ask me before any production change (database, services); when unsure, pick the smallest change.")}
           onChange={(e) => onChange({ ...p, note: e.target.value })}
         />
-      </Row>
+      </Row>}
     </Section>
   );
 }

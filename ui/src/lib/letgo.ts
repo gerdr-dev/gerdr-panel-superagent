@@ -87,7 +87,7 @@ const HHMM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strings = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(str).filter(Boolean))];
 
-/** What a policy and the default share: the gates, the narrowing, the people still reviewed, the note. */
+/** A policy's rules: the gates, the narrowing, the people still reviewed, the note. */
 function rules(p: any) {
   const gates = GATES.filter((g) => Array.isArray(p?.gates) && p.gates.includes(g));
   return {
@@ -99,7 +99,9 @@ function rules(p: any) {
   };
 }
 
-const defaultOf = (p?: any): Policy => ({ id: DEFAULT_ID, name: "", times: [], repos: [ANY_REPO], mode: {}, ...rules(p) });
+// The default has no narrowing and no note (the person, 2026-12-22: "这些不需要"): dropped here too, so nothing the
+// page can't show is ever in force
+const defaultOf = (p?: any): Policy => ({ id: DEFAULT_ID, name: "", times: [], repos: [ANY_REPO], mode: {}, ...rules(p), scope: "", note: "" });
 
 /** As it comes: no policy, and a default one letting nothing go. */
 export const LETGO_DEFAULTS: LetGo = { policies: [], default: defaultOf() };

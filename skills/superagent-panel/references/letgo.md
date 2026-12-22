@@ -2,7 +2,7 @@
 
 On the panel's Let it go page I set up a few policies. Each first picks which repositories it covers, then when it is in effect, what may be done without asking me, which people I still review, and notes for you.
 Several can be in effect at once, each over its own repositories; when one repository is covered by several, the one listed first wins. Some let a lot go, some let nothing go (e.g. ask me about everything after work hours).
-A repository no policy covers goes by my **default policy** (on the same page: the same steps, scope, people and notes, without folders or times). Untouched, it lets nothing go: ask me about everything as usual.
+A repository no policy covers goes by my **default policy** (on the same page: the same steps and people, without folders, times, scope or notes). Untouched, it lets nothing go: ask me about everything as usual.
 
 **Messages sent as me** have three choices, in the default policy and in each policy: send directly; the middle one (the answer to the task's conversation is a card, a message to anyone else goes at once); or **every one waits for my click** — then every `send_message` is a card, to colleagues too and even with `delivery: "send"`, so don't promise it went. A task's own Let it go switch still lets that task's messages go.
 
@@ -26,7 +26,7 @@ A repository no policy covers goes by my **default policy** (on the same page: t
 Use `gerdr panel run` (pass `--project <project>/superagent` when acting on another project's panel); never edit `user/settings.json` or `user/data/letgo.json` directly:
 
 - `gerdr panel run letgo.status` — policies currently in effect, how (`time` / `manual` / `none`), `until`, and the log of actions taken without asking.
-- `gerdr panel run letgo.set '{"policy":"p1","until":"18:00"}'` — temporarily force one policy by hand (`"policy":""` for none, ask everything; `until` takes `"HH:MM"`, hours `< 100`, or ms timestamp); `{"clear":true}` returns to the schedule.
+- `gerdr panel run letgo.set '{"policy":"p1","until":"18:00"}'` — temporarily force one policy by hand (`"policy":""` = ask me everything, the default policy's steps closed too; `until` takes `"HH:MM"`, hours `< 100`, or ms timestamp); `{"clear":true}` returns to the schedule.
 - `gerdr panel run settings.get` — read the full settings (including `settings.letgo.policies` and `settings.repos`).
 - `gerdr panel run settings.set '{"letgo":{"policies":[…]}}'` — update the policies (validated and normalized; `policies` replaces the whole list, so read with `settings.get` first). Each policy has:
   - `id`, `name`
@@ -38,4 +38,4 @@ Use `gerdr panel run` (pass `--project <project>/superagent` when acting on anot
   - `mode`: optional `{ "<agentId>": "<permissionMode>" }` override
   - `note`: red lines and guidance for the secretary and workers
   - `review`: `true` = every message agents write as the user waits for their click (ignored when `gates` has `message`)
-- `gerdr panel run settings.set '{"letgo":{"default":{…}}}'` — the default policy: `gates`, `scope`, `confirm`, `note`, `review` (replaces the whole default, keeps `policies`). E.g. "I want to click every message myself": `{"letgo":{"default":{"review":true}}}` after reading the current one with `settings.get`; a policy that sends directly still overrides it in its own folders, so change that one too.
+- `gerdr panel run settings.set '{"letgo":{"default":{…}}}'` — the default policy: `gates`, `confirm`, `review` (replaces the whole default, keeps `policies`). E.g. "I want to click every message myself": `{"letgo":{"default":{"review":true}}}` after reading the current one with `settings.get`; a policy that sends directly still overrides it in its own folders, so change that one too.

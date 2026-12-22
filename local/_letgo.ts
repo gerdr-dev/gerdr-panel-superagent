@@ -156,7 +156,7 @@ const reposText = (p: Policy, l = lang()) =>
   p.repos.includes(ANY_REPO) ? LL(l, "所有仓库", "all repositories") : p.repos.map(name).join(LL(l, "、", ", ")) || LL(l, "（没选仓库）", "(no repository picked)");
 
 /**
- * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "没有策略在生效，什么都问用户". Shown on the
+ * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "默认策略（什么都问你）". Shown on the
  * Let it go page (letgo.status) in the page's language, and put into agents' messages in English (`l` "en").
  */
 export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang()) {
@@ -164,15 +164,20 @@ export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang(
   const until = c.until ? LL(l, "到 {t}", "until {t}", { t: hhmm(c.until) }) : "";
   const more = how || until ? LL(l, "（{x}）", " ({x})", { x: [how, until].filter(Boolean).join(LL(l, "，", ", ")) }) : "";
   if (!c.policies.length) {
+    // The default policy is a policy too, so never "no policy in effect": either it applies, or (picked by hand) all
+    // is asked (the person, 2026-12-22: 「名字是不是得改下？」)
     const d = c.fallback;
+    const every = d.review ? LL(l, "，每条消息都等你点", ", every message waits for a click") : "";
+    const asked = LL(l, "什么都问你", "everything is asked") + every;
     const text = d.gates.length
-      ? LL(l, "没有策略在生效，按默认策略走", "No policy in effect: the default policy applies")
-      : d.review
-        ? LL(l, "没有策略在生效，什么都问用户，每条消息都等用户点", "No policy in effect: ask the user everything, every message waits for their click")
-        : LL(l, "没有策略在生效，什么都问用户", "No policy in effect: ask the user everything");
+      ? LL(l, "默认策略", "the default policy")
+      : c.by === "manual"
+        ? asked
+        : LL(l, "默认策略（{x}）", "the default policy ({x})", { x: asked });
     return text + more;
   }
-  return LL(l, "策略{p}在生效", "Policies in effect: {p}", { p: c.policies.map((p) => LL(l, "「{n}」（管 {r}）", "\"{n}\" (for {r})", { n: p.name, r: reposText(p, l) })).join(LL(l, "、", ", ")) }) + more;
+  const rest = c.policies.some((p) => p.repos.includes(ANY_REPO)) ? "" : LL(l, "，其余按默认策略", ", the default policy for the rest");
+  return LL(l, "策略{p}在生效", "Policies in effect: {p}", { p: c.policies.map((p) => LL(l, "「{n}」（管 {r}）", "\"{n}\" (for {r})", { n: p.name, r: reposText(p, l) })).join(LL(l, "、", ", ")) }) + more + rest;
 }
 
 // Agents' messages: the gates in English
