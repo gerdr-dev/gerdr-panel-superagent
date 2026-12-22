@@ -226,7 +226,7 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
       title={fallback ? L("默认策略", "Default policy") : L("策略", "Policy")}
       note={
         fallback
-          ? L("没有生效的策略管着的工作目录按这套走，秘书自己发消息也按它。一直有效，不分时间。任务上单独打开的 Let it go 仍然放行那个任务。", "Folders no policy in effect covers go by this one, and so do the secretary's own messages. Always on, at any time. A task's own Let it go switch still lets that task go.")
+          ? L("没有生效的策略管着的工作目录按这套走，秘书自己发消息也按它。一直有效，不分时间。任务菜单的 Let it go 里选了「本任务放行」或「本任务都问我」的，按任务的来。", "Folders no policy in effect covers go by this one, and so do the secretary's own messages. Always on, at any time. A task set to be let go, or to ask everything, in its menu's Let it go goes by that instead.")
           : L("几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。", "Each policy covers its own working folders; where several cover one, the higher one wins.")
       }
       action={

@@ -2,6 +2,8 @@
 import { expect, test } from "bun:test";
 import { agentText, opens, policyFor } from "../local/_letgo";
 import { send_message } from "../local/board";
+import { load } from "../local/_store";
+import { edit } from "../local/tasks";
 import { diff } from "../local/_config";
 import { normalize } from "../ui/src/lib/settings";
 
@@ -31,7 +33,7 @@ function panel(letgo: object, task: object = {}) {
       reply: (_e: unknown, text: string) => (sent.push(text), { event: { id: "r1" }, receipt: { state: "done" } }),
     },
   } as unknown as Ctx;
-  return { ctx, sent, send: (delivery?: "send" | "review", why?: string) => send_message({ text: "done", to: "e1", delivery, why }, ctx) };
+  return { ctx, sent, task: () => load(ctx).store.tasks[0], send: (delivery?: "send" | "review", why?: string) => send_message({ text: "done", to: "e1", delivery, why }, ctx) };
 }
 
 const always = [{ days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "24:00" }];
@@ -92,4 +94,12 @@ test("the person's additions to auto reach the worker", () => {
   const { ctx } = panel({ default: { messageNote: "show me anything to Alex" } });
   expect(agentText(ctx, "worker", "/repo")).toContain("show me anything to Alex");
   expect(agentText(panel({}).ctx, "worker", "/repo")).toBe("");
+});
+
+test("a task's let it go: true, false, and null back to following the policies", () => {
+  const p = panel({});
+  for (const [letgo, stored] of [[true, true], [false, false], [null, undefined]] as const) {
+    edit({ id: "t1", letgo } as any, p.ctx);
+    expect(p.task().letgo).toBe(stored);
+  }
 });

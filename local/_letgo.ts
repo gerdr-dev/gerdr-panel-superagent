@@ -202,7 +202,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
       if (!says(p)) return "";
       return (
         `[Let it go] This task is held back from ${which}` +
-        (holdReason ? `: by its note it needs the user (${holdReason})` : ": the user turned Let it go off for it") +
+        (holdReason ? `: by its note it needs the user (${holdReason})` : ": the user set it to ask them everything") +
         `. Work as if nothing were let go: ask them about decisions, and every message you write goes to them as a card to send.`
       );
     }

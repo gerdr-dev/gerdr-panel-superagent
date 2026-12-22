@@ -1,24 +1,24 @@
-import { FastForward, Inbox, PauseCircle, RotateCcw } from "lucide-react";
+import { Check, FastForward, Inbox, PauseCircle } from "lucide-react";
 import { L } from "../lib/i18n";
-import { letgoOf, useLetgoNow } from "../lib/letgoNow";
+import { followedPolicy } from "../lib/letgoNow";
 import type { Task } from "../lib/tasks";
 import type { RowMenuItem } from "./RowMenu";
 
-// A task's two switches, each its own thing (the person, 2026-12-19: 「把两个状态都分开吧。一个是放手，一个是消息接收」;
+// A task's two settings, each its own thing (the person, 2026-12-19: 「把两个状态都分开吧。一个是放手，一个是消息接收」;
 // under one 模式 row, 暂停 / 恢复 said nothing of what stopped):
-// - Let it go (Task.letgo; the person, 2026-12-19: no Chinese name, 「中文也不要叫放手了」): its worker goes on without the person looking first (local/_letgo.ts taskOpens).
+// - Let it go (Task.letgo; the person, 2026-12-19: no Chinese name, 「中文也不要叫放手了」), three choices in a
+//   submenu: follow the policies (unset), let this task go (true), ask everything for it (false). As an on / off switch
+//   it hid the third state, couldn't be put back to following, and never said which policy it followed (the person,
+//   2026-12-22: 「到底启用的是什么策略？」). local/_letgo.ts taskOpens has what each does.
 // - 消息接收 (Task.paused): paused, nothing from outside wakes it until resumed; held, then given at once (local/_wake.ts).
-// Independent, both may be on. Changed with tasks.edit (local/tasks.ts edit, which tells the worker). Each has its own
-// menu row, its own mark on the row (only when on) and its own tag in the title bar. A moving let-go mark was tried and
-// dropped (the person found it worse than a still one).
-// Let it go is marked whatever let it go: its own switch, or the policy in effect in its repository (lib/letgoNow.ts,
-// the person 2026-12-21: a task let go by a policy showed nothing); the hover says which. Turning it off holds it back
-// from the policies too (Task.letgo false). Components drawing these marks call useLetgoNow, so they follow the clock.
+// Independent. Changed with tasks.edit (local/tasks.ts edit, which tells the worker). The mark on the row and the tag in
+// the title bar show only what was set on the task: let go by itself, not by a policy (the person, 2026-12-22: 「▷▷ 只在
+// “本任务放行” 时显示」). A moving let-go mark was tried and dropped (the person found it worse than a still one).
 
 export type Mode = "letgo" | "paused";
 
 const TEXT: Record<Mode, () => { label: string; hint: string }> = {
-  letgo: () => ({ label: "Let it go", hint: L("Let it go：worker 自己拍板、直接回消息，不等你过目", "Let it go: its worker decides and replies itself, without waiting for you to look") }),
+  letgo: () => ({ label: "Let it go", hint: L("本任务放行：worker 自己拍板、直接发消息，不等你过目", "This task is let go: its worker decides and sends messages itself, without waiting for you to look") }),
   paused: () => ({
     label: L("暂停接收", "Not receiving"),
     hint: L(
@@ -28,33 +28,26 @@ const TEXT: Record<Mode, () => { label: string; hint: string }> = {
   }),
 };
 
-type Marked = Pick<Task, "letgo" | "paused" | "repo" | "status">;
+type Marked = Pick<Task, "letgo" | "paused" | "repo">;
 
-/** Its switches that are on, let go first (let go by its own switch or by the policy in effect). */
-export const modesOf = (t: Marked): Mode[] => [...(letgoOf(t) ? ["letgo" as const] : []), ...(t.paused ? ["paused" as const] : [])];
+/** What was set on the task, let go first. */
+export const modesOf = (t: Marked): Mode[] => [...(t.letgo === true ? ["letgo" as const] : []), ...(t.paused ? ["paused" as const] : [])];
 
-/** A mode's words; with the task, let go says whether a policy (which) or its own switch let it go. */
-export const modeText = (m: Mode, t?: Marked) => {
-  const x = TEXT[m]();
-  const by = m === "letgo" && t ? letgoOf(t) : undefined;
-  if (by?.by !== "policy") return x;
-  return { ...x, hint: L("{h}（策略「{p}」放行的）", "{h} (let go by the policy \"{p}\")", { h: x.hint, p: by.name }) };
-};
+export const modeText = (m: Mode) => TEXT[m]();
 
 export function ModeIcon({ mode, className }: { mode: Mode; className?: string }) {
   return mode === "letgo" ? <FastForward className={className} /> : <PauseCircle className={className} />;
 }
 
 /**
- * The marks on a task's row in the list: one per switch on, nothing when none is. The icon alone, its name and words on
+ * The marks on a task's row in the list: one per setting on, nothing when none is. The icon alone, its name and words on
  * hover (the person, 2026-12-21: the words left the status line a few characters; the title bar did the same on 12-19).
  */
 export function ModeBadge({ t }: { t: Marked }) {
-  useLetgoNow();
   return (
     <>
       {modesOf(t).map((m) => (
-        <span key={m} title={`${modeText(m).label}\n${modeText(m, t).hint}`} aria-label={modeText(m).label} className="flex shrink-0 items-center">
+        <span key={m} title={`${modeText(m).label}\n${modeText(m).hint}`} aria-label={modeText(m).label} className="flex shrink-0 items-center">
           {/* Colour and size on the icon itself, size important: ⌘K's items force every svg in them to 20px and muted
               ([&_[cmdk-item]_svg]:h-5, [&_svg:not([class*='text-'])]), which drew this mark big and grey there */}
           <ModeIcon mode={m} className={`size-3! ${m === "letgo" ? "text-brand" : "text-warn"}`} />
@@ -64,19 +57,32 @@ export function ModeBadge({ t }: { t: Marked }) {
   );
 }
 
-/** The menu row that flips one switch, worded by what it does now. */
-export function modeItem(t: Marked, m: Mode, flip: (m: Mode, on: boolean) => void): RowMenuItem {
-  const on = m === "letgo" ? !!letgoOf(t) : !!t[m];
-  const label =
-    m === "letgo"
-      ? on
-        ? L("关掉 Let it go（重新让我过目）", "Turn Let it go off (I look again)")
-        : L("Let it go（不用我过目）", "Let it go (no need for me to look)")
-      : on
-        ? L("恢复接收消息", "Resume receiving messages")
-        : L("暂停接收消息", "Pause receiving messages");
-  return { id: `mode-${m}`, label, icon: m === "paused" && on ? <Inbox /> : m === "letgo" && on ? <RotateCcw /> : <ModeIcon mode={m} />, onSelect: () => flip(m, !on) };
+/** A change to a task: paused on / off; letgo true / false, or null to follow the policies again. */
+type Flip = (m: Mode, value: boolean | null) => void;
+
+/** Let it go's three choices, the current one ticked. */
+export function letgoChoices(t: Marked, flip: Flip): RowMenuItem[] {
+  const now = t.letgo ?? null;
+  const policy = followedPolicy(t.repo);
+  const choices: [boolean | null, string, string][] = [
+    [null, "follow", policy ? L("跟随策略（现在是「{p}」）", "Follow the policy (now \"{p}\")", { p: policy }) : L("跟随策略", "Follow the policy")],
+    [true, "go", L("本任务放行：拍板、发消息不问我", "Let this task go: decisions and messages don't wait")],
+    [false, "ask", L("本任务都问我", "Ask me everything for this task")],
+  ];
+  return choices.map(([value, id, label]) => ({
+    id: `letgo-${id}`,
+    label,
+    icon: value === now ? <Check /> : <span className="size-4 shrink-0" />,
+    onSelect: () => void (value !== now && flip("letgo", value)),
+  }));
 }
 
-/** Both switches' rows, for a task's menus. */
-export const modeItems = (t: Marked, flip: (m: Mode, on: boolean) => void) => (["letgo", "paused"] as Mode[]).map((m) => modeItem(t, m, flip));
+/** The menu row of one setting: Let it go unfolds its choices, paused flips. */
+export function modeItem(t: Marked, m: Mode, flip: Flip): RowMenuItem {
+  if (m === "letgo") return { id: "mode-letgo", label: "Let it go", icon: <ModeIcon mode={m} />, children: letgoChoices(t, flip) };
+  const label = t.paused ? L("恢复接收消息", "Resume receiving messages") : L("暂停接收消息", "Pause receiving messages");
+  return { id: "mode-paused", label, icon: t.paused ? <Inbox /> : <ModeIcon mode={m} />, onSelect: () => flip(m, !t.paused) };
+}
+
+/** Both settings' rows, for a task's menus. */
+export const modeItems = (t: Marked, flip: Flip) => (["letgo", "paused"] as Mode[]).map((m) => modeItem(t, m, flip));

@@ -793,7 +793,7 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
       }
     }
   }
-  const flips: { k: "letgo" | "paused"; on: boolean }[] = [];
+  const flips: { k: "letgo" | "paused"; on: boolean | undefined }[] = [];
   let held: NonNullable<Task["held"]> = [];
   const out = update(ctx, (s) => {
     const t = find(s, input.id);
@@ -802,13 +802,15 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
     if (rest.title && !("autoTitle" in rest)) rest.autoTitle = undefined;
     // Marked done here (a board task that was only an instruction, carried out): when, as every other way to done does
     if ((rest.status === "done" || rest.status === "dropped") && !t.doneAt) rest.doneAt = Date.now();
-    // Its two switches, independent (paused is what comes in, let go what goes out: both may hold): only true is kept,
-    // but letgo turned off is kept as false: held back from the policies too ("关掉 Let it go（重新让我过目）")
+    // Its two settings, independent (paused is what comes in, let go what goes out: both may hold). paused: only true is
+    // kept. letgo: true let go, false ask everything (held back from the policies too), null back to following them
     flips.length = 0; // update may run this again on a write race
     for (const k of ["letgo", "paused"] as const)
       if (k in rest) {
-        rest[k] = rest[k] === true || rest[k] === "true" ? true : k === "letgo" ? false : undefined;
-        if (!!rest[k] !== !!t[k]) flips.push({ k, on: !!rest[k] });
+        const v = rest[k];
+        const on = v === true || v === "true";
+        rest[k] = on ? true : k === "letgo" && v !== null ? false : undefined;
+        if (rest[k] !== (k === "paused" ? t.paused || undefined : t.letgo)) flips.push({ k, on: rest[k] });
       }
     // Switched by hand: the secretary's reason for holding it back no longer says why
     if ("letgo" in rest && !("holdReason" in rest)) rest.holdReason = undefined;
@@ -832,24 +834,30 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
       // Not awaited: edit stays synchronous for its many callers; a failure is only logged
       void ctx.sessions.send(out.session, text, { ...(files.length ? { attachments: files } : {}), ...foldOpts(L("你恢复了接收消息，暂停期间攒下的 {n} 条给了它", "You resumed its message receiving: the {n} held while paused went to it", { n: held.length })) } as any).catch((e: any) => ctx.log(`resuming ${out.id}: ${e?.message ?? e}`));
     }
-    for (const f of flips) if (!(f.k === "paused" && !f.on && held.length)) noticeAgent(ctx, out.session, `mode:${f.k}`, MODE_NOTE[f.k][f.on ? 1 : 0], MODE_FOLD[f.k][f.on ? 1 : 0]());
+    for (const f of flips) {
+      if (f.k === "paused" && !f.on && held.length) continue;
+      const i = f.on ? 1 : f.k === "letgo" && f.on === undefined ? 2 : 0;
+      noticeAgent(ctx, out.session, `mode:${f.k}`, MODE_NOTE[f.k][i], MODE_FOLD[f.k][i]());
+    }
   }
   return out;
 }
 
-// Told to the worker when a switch flips (with its next message: a turn running isn't cut into): [off, on]
-const MODE_NOTE: Record<"letgo" | "paused", [string, string]> = {
+// Told to the worker when a setting changes (with its next message: a turn running isn't cut into): [off, on, and for
+// let go: following the policies again]
+const MODE_NOTE: Record<"letgo" | "paused", string[]> = {
   letgo: [
-    "[Task panel] The user took this task's let-go off: ask them about decisions again, and messages to this task's conversations go to them as cards to send, as usual.",
-    "[Task panel] The user let this task go: carry it through without waiting for them to look. Decisions you'd ask them about (ask_human with options) you make yourself, recorded for them; messages answering this task's conversations are sent directly. See my_task's letgo.",
+    "[Task panel] The user set this task to ask them everything: ask them about decisions, and every message you write goes to them as a card to send.",
+    "[Task panel] The user let this task go: carry it through without waiting for them to look. Decisions you'd ask them about (ask_human with options) you make yourself, recorded for them; your messages are sent directly. See my_task's letgo.",
+    "[Task panel] The user set this task back to following their policies: go by my_task's letgo (none: ask as usual).",
   ],
   paused: [
     "[Task panel] The user resumed this task: messages from outside and your waits reach you again.",
     "[Task panel] The user paused this task: nothing from outside reaches you until they resume it (follow-ups in its conversations, your waits coming due); those are held and come to you then. Finish or stop what you are on; don't start waiting on new things.",
   ],
 };
-const MODE_FOLD: Record<"letgo" | "paused", [() => string, () => string]> = {
-  letgo: [() => L("你关掉了 Let it go", "You turned Let it go off"), () => L("你给它开了 Let it go", "You turned Let it go on")],
+const MODE_FOLD: Record<"letgo" | "paused", (() => string)[]> = {
+  letgo: [() => L("你让它什么都问你", "You set it to ask you everything"), () => L("你放行了这个任务", "You let this task go"), () => L("你让它跟随策略", "You set it to follow the policy")],
   // Named by what stopped: 「你恢复了它」 left the person asking what was resumed (2026-12-19)
   paused: [() => L("你恢复了接收消息", "You resumed its message receiving"), () => L("你暂停了接收消息", "You paused its message receiving")],
 };
