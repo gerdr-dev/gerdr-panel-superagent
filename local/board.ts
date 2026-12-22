@@ -690,7 +690,7 @@ export async function send_message(
     // Waits until it's in the chat: a failure is this tool's error, so the worker never believes it went (2026-12-18)
     const d = deliverTo(ctx, msg, text, { agent: t.agent, session: t.session });
     if (d.state === "failed") throw new Error(notDelivered(where, d));
-    if (own) logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
+    logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
     update(ctx, (s) => {
       const x = find(s, t.id);
       note(x, T("superagent.note.sentTo", { w: where, text }));
