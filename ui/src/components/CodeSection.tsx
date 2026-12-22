@@ -446,11 +446,13 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const flipMode = (t: Task, m: Mode, on: boolean | null) => void act("edit", { id: t.id, [m]: on }).catch((e) => toast?.error?.(String(e?.message ?? e)));
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
   // when its conversation has no pane. 待办 → 进行中 is handing it out
-  const taskItems = (t: Task) => [
+  // `settings: false`: where it stands only, for the 移到… dialog and the title bar's status menu (the person,
+  // 2026-12-22: 「这个菜单，就不要 let it go 和暂停消息了」). Neither unfolds a submenu, so Let it go did nothing there
+  const taskItems = (t: Task, { settings = true } = {}) => [
     ...(["running", "review", "done"] as const)
       .filter((to) => to !== t.status && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => onMove(to, { task: t.id }) })),
-    ...modeItems(t, (m, on) => flipMode(t, m, on)),
+    ...(settings ? modeItems(t, (m, on) => flipMode(t, m, on)) : []),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
@@ -570,7 +572,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       tone: at === "running" ? "brand" : at === "review" ? "ok" : undefined,
       title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }) + (t.createdAt ? `\n${createdFull(t.createdAt)}` : ""),
       // When it was created heads the menu: the list doesn't show it any more, and a phone has no hover
-      items: [...(t.createdAt ? [{ id: "created", label: createdFull(t.createdAt), icon: <Clock />, disabled: true }] : []), ...taskItems(t)],
+      items: [...(t.createdAt ? [{ id: "created", label: createdFull(t.createdAt), icon: <Clock />, disabled: true }] : []), ...taskItems(t, { settings: false })],
     };
     // Its switches that are on, said in its title bar as on its row in the list; a tap switches it
     // Each switch that's on, its own tag in the title bar: the icon alone, its words on hover (the person, 2026-12-19:
@@ -892,7 +894,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       )}
       {ask && <AskDialog id={ask} tasks={all} act={act} onClose={() => setAsk("")} onGo={(id) => (/^a\d/.test(id) ? openAsk(id) : (setAsk(""), setDetail(id)))} />}
       {creating && <NewTaskDialog act={act} onClose={() => setCreating(false)} />}
-      {closingTask && <CloseDialog t={closingTask} items={taskItems(closingTask)} onClose={() => setClosing("")} />}
+      {closingTask && <CloseDialog t={closingTask} items={taskItems(closingTask, { settings: false })} onClose={() => setClosing("")} />}
       {importing && <ImportDialog repos={importRepos} sessions={importSessions} onClose={() => setImporting(false)} onDone={() => setImporting(false)} />}
     </WholeWindow>
   );
