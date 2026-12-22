@@ -161,12 +161,14 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
   const [until, setUntil] = useState("09:00");
   const call = (input: object) => run<Status>("letgo.set", input).then(onChange, (e) => onError(String(e.message || e)));
   return (
-    <Section
-      icon={Clock}
-      title={L("现在", "Now")}
-      action={
-        <>
-          <span className="text-[13px] text-muted-foreground">{L("临时换成", "Switch to")}</span>
+    <Section icon={Clock} title={L("现在", "Now")}>
+      <Row label={L("现在生效的", "In effect now")}>
+        <span className="text-[13px]">{st?.text ?? "…"}</span>
+      </Row>
+      {/* Under the status it changes, not up in the heading's corner (the person, 2026-12-22: 「做在下面」) */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px]">{L("临时换成", "Switch to")}</span>
           <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={L("临时换成哪套策略", "Switch to which policy for now")}>
             <option value="">{L("默认策略", "Default policy")}</option>
             {policies.map((p) => (
@@ -176,7 +178,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
             ))}
           </select>
           {/* A time already past today means tomorrow's (letgo.set takes the next one): said, not left to guess */}
-          <span className="text-[13px] text-muted-foreground">{until <= new Date().toTimeString().slice(0, 5) ? L("到明天", "until tomorrow") : L("到", "until")}</span>
+          <span className="text-[13px]">{until <= new Date().toTimeString().slice(0, 5) ? L("到明天", "until tomorrow") : L("到", "until")}</span>
           <input type="time" className={sel} value={until} onChange={(e) => setUntil(e.target.value)} aria-label={L("临时换到几点", "Until when")} />
           <Button variant="outline" onClick={() => void call({ policy: pick, until })}>
             {L("切换", "Switch")}
@@ -186,12 +188,9 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
               {L("回到按时间", "Back to the schedule")}
             </Button>
           )}
-        </>
-      }
-    >
-      <Row label={L("现在生效的", "In effect now")} hint={L("上面临时切换后，到点之前只按你选的那套走，别的策略暂停，到点自动回到按时间。点了就生效，不用保存。", "After switching above, only your choice holds until that time and other policies pause, then it goes back to the schedule. Takes effect at once, no need to save.")}>
-        <span className="text-[13px]">{st?.text ?? "…"}</span>
-      </Row>
+        </div>
+        <p className="text-[12px] text-muted-foreground">{L("到点之前只按你选的那套走，别的策略暂停，到点自动回到按时间。点了就生效，不用保存。", "Until that time only your choice holds and other policies pause, then it goes back to the schedule. Takes effect at once, no need to save.")}</p>
+      </div>
       {!!st?.log.length && (
         <div className="space-y-0.5">
           <p className="text-[12px] text-muted-foreground">{L("这段时间没问你就做了的：", "Done without asking you in this period:")}</p>
