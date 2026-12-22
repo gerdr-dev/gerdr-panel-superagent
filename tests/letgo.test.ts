@@ -31,7 +31,7 @@ function panel(letgo: object, task: object = {}) {
       reply: (_e: unknown, text: string) => (sent.push(text), { event: { id: "r1" }, receipt: { state: "done" } }),
     },
   } as unknown as Ctx;
-  return { ctx, sent, send: (delivery?: "send" | "review") => send_message({ text: "done", to: "e1", delivery }, ctx) };
+  return { ctx, sent, send: (delivery?: "send" | "review", why?: string) => send_message({ text: "done", to: "e1", delivery, why }, ctx) };
 }
 
 const always = [{ days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "24:00" }];
@@ -41,7 +41,6 @@ const cases: [string, object, object, "send" | "review" | undefined, boolean][] 
   ["auto: nothing said is a card", {}, {}, undefined, false],
   ["auto: the agent sends", {}, {}, "send", true],
   ["send directly: nothing said goes", { default: { gates: ["message"] } }, {}, undefined, true],
-  ["send directly: the agent may still ask", { default: { gates: ["message"] } }, {}, "review", false],
   ["review holds every message", { default: { review: true } }, {}, "send", false],
   ["the task's own switch sends", { default: { review: true } }, { letgo: true }, undefined, true],
   ["a task held back gets cards", { default: { gates: ["message"] } }, { letgo: false }, "send", false],
@@ -57,6 +56,22 @@ for (const [name, letgo, task, delivery, goes] of cases)
     await p.send(delivery);
     expect(p.sent.length).toBe(goes ? 1 : 0);
   });
+
+const why = (r: any) => r.gerdrCard.why as string;
+
+test("send directly: a card needs the agent's reason, shown on it", async () => {
+  const p = panel({ default: { gates: ["message"] } });
+  await expect(p.send("review")).rejects.toThrow("Nothing was sent or drafted");
+  expect(p.sent.length).toBe(0);
+  expect(why(await p.send("review", "it promises a date"))).toContain("it promises a date");
+  expect(p.sent.length).toBe(0);
+});
+
+test("a card held by the setting says so without the agent's reason", async () => {
+  expect(why(await panel({ default: { review: true } }).send("review"))).toBeTruthy();
+  expect(why(await panel({ default: { gates: ["message"], confirm: ["dm"] } }).send("review"))).toContain("dm");
+  expect(why(await panel({ default: { gates: ["message"] } }, { letgo: false }).send("review"))).toContain("Let it go");
+});
 
 test("the default decides only where no policy does", () => {
   const { ctx } = panel({ default: { gates: ["decide", "unsure"] } });

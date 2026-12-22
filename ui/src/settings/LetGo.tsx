@@ -8,7 +8,7 @@ import { useUnsaved } from "../components/unsaved";
 import { run } from "../lib/gerdr";
 import { normalize, type Settings } from "../lib/settings";
 import { reloadLetgoNow } from "../lib/letgoNow";
-import { ALL_DAYS, ANY_REPO, AUTO_RULE, dayNames, gateText, GATES, messageMode, type Policy, type Window } from "../lib/letgo";
+import { ALL_DAYS, ANY_REPO, AUTO_RULE, HOLD_RULE, dayNames, gateText, GATES, messageMode, type Policy, type Window } from "../lib/letgo";
 import { Row, MODES, Section } from "./Settings";
 import { L, lang } from "../lib/i18n";
 
@@ -389,7 +389,7 @@ function MessageHow({ p, onChange }: { p: Policy; onChange: (p: Policy) => void 
         {mode === "review"
           ? L("每条都出卡片，你点了才发；你在对话里让它发的也一样。", "Every message is a card you click to send, even ones you told the agent to send.")
           : mode === "send"
-            ? L("不出卡片，直接以你的名义发出去。", "No card: sent as you at once.")
+            ? L("直接以你的名义发出去。{rule}", "Sent as you at once. {rule}", { rule: HOLD_RULE[lang] })
             : L("AI 看内容决定，发给谁都一样。{rule}", "The agent decides by what it says, whoever it's for. {rule}", { rule: AUTO_RULE[lang] })}
       </p>
       {mode === "auto" && (

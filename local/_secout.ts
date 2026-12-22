@@ -16,11 +16,11 @@ export function secDrafts(ctx: Ctx): SecOutgoing[] {
   return state(ctx).outbox ?? [];
 }
 
-export function secHold(ctx: Ctx, text: string, to: Outgoing["to"], where: string, session?: string): SecOutgoing {
+export function secHold(ctx: Ctx, text: string, to: Outgoing["to"], where: string, session?: string, why?: string): SecOutgoing {
   return updateState(ctx, (s) => {
     const all = s.outbox ?? [];
     const n = all.reduce((m, o) => Math.max(m, Number(o.id.slice(1)) || 0), 0) + 1;
-    const o: SecOutgoing = { id: `o${n}`, text, to, where, at: Date.now(), state: "pending", session };
+    const o: SecOutgoing = { id: `o${n}`, text, to, where, at: Date.now(), state: "pending", session, why };
     // Settled ones are kept a while for their cards' states, not forever
     s.outbox = [...all.filter((x) => x.state === "pending" || Date.now() - (x.doneAt ?? x.at) < 30 * 86_400_000), o];
     return o;

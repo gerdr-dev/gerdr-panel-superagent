@@ -719,6 +719,8 @@ type Out = {
   edited?: boolean;
   reason?: string;
   footer?: string;
+  /** Why it waited for the user's click instead of going at once */
+  why?: string;
   /** Where it is in the chat (the add-on's receipt): opened from the row */
   link?: string;
   /** Sent, but the add-on hadn't said it went out when the wait ended: still asked about */
@@ -734,7 +736,7 @@ type Out = {
  * can answer it too.
  */
 export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the list it is shown in (↗), at its heading's end */ corner?: ReactNode }) {
-  const c = card as { ref?: string; project?: string; task?: string; where?: string; text?: string };
+  const c = card as { ref?: string; project?: string; task?: string; where?: string; text?: string; why?: string };
   const [st, get] = useCardStatus<Out>(
     c.project,
     c.ref ? `out:${c.ref}` : null,
@@ -752,6 +754,7 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
   const box = useRef<HTMLTextAreaElement>(null);
   const text = st?.text ?? c.text ?? "";
   const where = st?.where ?? c.where ?? "";
+  const why = st?.why ?? c.why;
   const value = draft ?? text;
   const edited = draft != null && draft !== text;
   // Grows with the text, so a long reply is read whole without scrolling inside the box
@@ -831,6 +834,8 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
           <Md chat>{replyMd(value, /slack/i.test(where))}</Md>
         </div>
       )}
+      {/* Kept once it ended too: the card stays as tall as before the click */}
+      {why && <p className="text-[12px] text-muted-foreground">{why}</p>}
       {over ? (
         // The buttons' row, at their height (py-1 and a border, as the buttons have): where it ended instead
         <div className="flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">

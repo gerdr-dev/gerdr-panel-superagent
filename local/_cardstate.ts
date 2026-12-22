@@ -17,6 +17,7 @@ export function outgoingState(o: Outgoing | undefined, footer = "") {
     doneAt: o.doneAt,
     edited: o.edited,
     reason: o.reason && say(o.reason),
+    ...(o.why ? { why: o.why } : {}),
     ...(footer && o.state === "pending" ? { footer } : {}),
     // How the send went (Gerdr's receipts): where it is, not confirmed yet, or why the last try didn't go out
     ...(o.link ? { link: o.link } : {}),

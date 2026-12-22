@@ -79,6 +79,22 @@ export const messageMode = (p: Policy): MessageMode => (p.gates.includes("messag
 export const sends = (mode: MessageMode, delivery?: "send" | "review") => (mode === "send" ? delivery !== "review" : mode === "auto" && delivery === "send");
 
 /**
+ * When an agent may still hold a message back where messages are sent directly, always with its reason (board.ts
+ * send_message refuses a card without one). Left open ("when the user should see it first"), workers applied auto's
+ * criteria: a report of checked results got a card seconds after the worker read "Send directly" (t706, 2026-12-22).
+ */
+export const HOLD_RULE = {
+  zh: "只有两种情况 agent 会拦下来给你看，卡片上写明原因：替你答应或决定了你没同意过的事（接新活、定时间、对请求说行或不行、给钱或权限），或者你说过这类要先看。汇报结果和结论不算，涉及线上、金额也一样。",
+  en: "Only two things may hold one back, with the reason on the card: it promises or decides something you haven't agreed to (new work, a date, yes or no to a request, money or access), or you said you want to see this kind first. Reporting results and conclusions is neither, production and figures included.",
+};
+
+/** HOLD_RULE as agents read it (prompts are English and speak of "the user"). */
+export const HOLD_RULE_AGENT =
+  `only when the message promises or decides something the user hasn't agreed to (new work, a date, yes or no to a request, money or access), ` +
+  `or the user wants to see it first (they told you, or their memory or the policy's note says so). ` +
+  `Reporting results, conclusions and figures is not a reason, production and money included: check them, and say in the message what you haven't`;
+
+/**
  * How an agent judges a message in auto mode: the panel's criteria, shown on the page above the person's own additions
  * (messageNote). The English one is in send_message's description.
  */

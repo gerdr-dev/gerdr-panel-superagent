@@ -14,7 +14,7 @@
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
 // DESIGN.md「Let it go」.
 
-import { ANY_REPO, DEFAULT_ID, activeAt, fallbackOf, messageMode, says, GATE_TEXT_EN, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
+import { ANY_REPO, DEFAULT_ID, activeAt, fallbackOf, messageMode, says, GATE_TEXT_EN, HOLD_RULE_AGENT, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
 import { workflow } from "./_config";
 import { DATA, skillFile } from "./_user";
 import { L, lang } from "./_i18n";
@@ -176,7 +176,7 @@ export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang(
 const MESSAGE_LINE = {
   review: "every message is a card for the user, whatever delivery you pass",
   auto: "you judge each message and pass delivery, as send_message describes",
-  send: "sent directly (pass delivery review only when the user should see it first)",
+  send: `pass delivery "send"; "review" ${HOLD_RULE_AGENT}; it needs why. The red lines below are about steps you take, not about telling someone what happened`,
 };
 
 const gateLine = (p: Policy, g: Gate) => {
@@ -210,7 +210,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
       const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
       return (
         `[Let it go] The user let this task go (the switch on the task itself): carry it through without waiting for them to look.\n` +
-        `- ${GATE_TEXT_EN.decide.label}: ${GATE_TEXT_EN.decide.open}\n- ${GATE_TEXT_EN.message.label}: ${GATE_TEXT_EN.message.open}${confirm}` +
+        `- ${GATE_TEXT_EN.decide.label}: ${GATE_TEXT_EN.decide.open}\n- ${GATE_TEXT_EN.message.label}: ${GATE_TEXT_EN.message.open} (${MESSAGE_LINE.send})${confirm}` +
         `\nWhat only the user can do (signing in, 2FA, approvals, paying) still goes to them; push, merge, release and the like follow their memory's rules as always.\n${RED_LINES}` +
         (p.note ? `\n\nThe note of ${which}:\n${p.note}` : "")
       );

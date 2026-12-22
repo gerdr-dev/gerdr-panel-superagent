@@ -9,11 +9,11 @@ export function pending(t: Task): Outgoing[] {
 }
 
 /** Puts a message in the task's outbox; returns it (its card ref is `<task>~<id>`). */
-export function hold(ctx: Ctx, taskId: string, text: string, to: Outgoing["to"], where: string): Outgoing {
+export function hold(ctx: Ctx, taskId: string, text: string, to: Outgoing["to"], where: string, why?: string): Outgoing {
   return update(ctx, (s) => {
     const t = find(s, taskId);
     const n = (t.outbox ?? []).reduce((m, o) => Math.max(m, Number(o.id.slice(1)) || 0), 0) + 1;
-    const o: Outgoing = { id: `o${n}`, text, to, where, at: Date.now(), state: "pending" };
+    const o: Outgoing = { id: `o${n}`, text, to, where, at: Date.now(), state: "pending", why };
     t.outbox = [...(t.outbox ?? []), o];
     note(t, T("superagent.note.drafted", { where }));
     t.updatedAt = Date.now();
