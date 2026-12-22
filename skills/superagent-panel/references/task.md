@@ -34,7 +34,7 @@ Use your own messaging tools only to look things up: finding people, finding DM 
   `kind: task` is where the task came from or was merged in; `waiting` is one where you're waiting for someone's reply. To answer a particular message, use its message number (every message passed to you has one).
   - The dispatch message was rewritten by the secretary or me and often doesn't say where the message came from: don't conclude from it that "nothing is tied to this"; go by `conversations`.
   - When people in different conversations asked different things, write and send separately, each as words to that person.
-  - With a policy covering this repository, send by the policy. Without one, by default a "Send / Don't send" card comes up on my side, showing the recipient and what you wrote, and I can edit the text before sending;
+  - With a policy covering this repository, send by the policy. I may have every message wait for my click: then it's a card whatever you pass, colleagues included. Without one, by default a "Send / Don't send" card comes up on my side, showing the recipient and what you wrote, and I can edit the text before sending;
     when I explicitly told you to send this to them, pass `delivery: "send"` to send directly.
   - Once a card is up, don't wait and don't ask; carry on. Whether I sent it or not, a line before your next message tells you (that you sent oN to …), and after that don't say it's waiting for me to look.
   - When the conversation moves on (I answered there myself, the other side's question changed), your draft not yet sent (oN, in messages to you and in `my_task`'s `outbox`)

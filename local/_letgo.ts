@@ -10,11 +10,11 @@
 // instead: nothing let go for its worker whatever the policies say (turned off by hand, or the secretary judged by the
 // policy's note that this one needs the user: superagent.ts accept hold).
 // Several policies may be in effect at once, each over its repositories: for work in a repository, the first in effect
-// holding there decides (policyFor). Where none does, nothing is let go. How the agents should judge is that policy's
+// holding there decides (policyFor). Where none does, the default policy does (fallbackOf), untouched: nothing let go. How the agents should judge is that policy's
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
 // DESIGN.md「Let it go」.
 
-import { ANY_REPO, activeAt, GATE_TEXT_EN, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
+import { ANY_REPO, DEFAULT_ID, activeAt, fallbackOf, says, GATE_TEXT_EN, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
 import { workflow } from "./_config";
 import { DATA, skillFile } from "./_user";
 import { L, lang } from "./_i18n";
@@ -52,15 +52,22 @@ export function updateState<T>(ctx: Ctx, f: (s: State) => T): T {
   return out;
 }
 
-/** The policies in effect now (in order), how (manual / time / none), until when, and the settings. */
+/** The policies in effect now (in order), how (manual / time / none), until when, the default, and the settings. */
 export function current(ctx: Ctx) {
   const l = workflow(ctx).letgo;
-  return { ...activeAt(l, new Date(), state(ctx).manual), letgo: l };
+  const at = new Date();
+  const manual = state(ctx).manual;
+  return { ...activeAt(l, at, manual), fallback: fallbackOf(l, at, manual), letgo: l };
 }
 
-/** The policy that decides for work in this repository now, if any. */
-export function policyFor(ctx: Ctx, repo?: string): Policy | undefined {
-  return pick(current(ctx).policies, repo);
+const deciding = (c: ReturnType<typeof current>, repo?: string): Policy => pick(c.policies, repo) ?? c.fallback;
+
+/**
+ * The policy that decides for work in this repository now: the first in effect holding there, else the default. Without
+ * a repository (the secretary): an all-repository one in effect, else the default.
+ */
+export function policyFor(ctx: Ctx, repo?: string): Policy {
+  return deciding(current(ctx), repo);
 }
 
 /**
@@ -68,8 +75,11 @@ export function policyFor(ctx: Ctx, repo?: string): Policy | undefined {
  * there is a repository: any policy in effect that opens it.
  */
 export function opens(ctx: Ctx, gate: Gate, repo?: string) {
-  if (gate === "unsure") return current(ctx).policies.some((p) => p.gates.includes("unsure"));
-  return !!policyFor(ctx, repo)?.gates.includes(gate);
+  if (gate === "unsure") {
+    const c = current(ctx);
+    return [...c.policies, c.fallback].some((p) => p.gates.includes("unsure"));
+  }
+  return policyFor(ctx, repo).gates.includes(gate);
 }
 
 /**
@@ -96,7 +106,7 @@ export function taskOpens(ctx: Ctx, gate: Gate, t: { repo?: string; letgo?: bool
 /** The permission mode the deciding policy gives this agent (a role: else its engine's) in this repository; "" = 设置's. */
 export function modeFor(ctx: Ctx, agent: string, base: string | undefined, repo?: string) {
   const p = policyFor(ctx, repo);
-  return (p && (p.mode[agent] || (base ? p.mode[base] : ""))) || "";
+  return p.mode[agent] || (base ? p.mode[base] : "") || "";
 }
 
 /**
@@ -153,12 +163,24 @@ export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang(
   const how = c.by === "manual" ? LL(l, "手动选的", "picked by hand") : c.by === "time" ? LL(l, "按时间", "by the clock") : "";
   const until = c.until ? LL(l, "到 {t}", "until {t}", { t: hhmm(c.until) }) : "";
   const more = how || until ? LL(l, "（{x}）", " ({x})", { x: [how, until].filter(Boolean).join(LL(l, "，", ", ")) }) : "";
-  if (!c.policies.length) return LL(l, "没有策略在生效，什么都问用户", "No policy in effect: ask the user everything") + more;
+  if (!c.policies.length) {
+    const d = c.fallback;
+    const text = d.gates.length
+      ? LL(l, "没有策略在生效，按默认策略走", "No policy in effect: the default policy applies")
+      : d.review
+        ? LL(l, "没有策略在生效，什么都问用户，每条消息都等用户点", "No policy in effect: ask the user everything, every message waits for their click")
+        : LL(l, "没有策略在生效，什么都问用户", "No policy in effect: ask the user everything");
+    return text + more;
+  }
   return LL(l, "策略{p}在生效", "Policies in effect: {p}", { p: c.policies.map((p) => LL(l, "「{n}」（管 {r}）", "\"{n}\" (for {r})", { n: p.name, r: reposText(p, l) })).join(LL(l, "、", ", ")) }) + more;
 }
 
 // Agents' messages: the gates in English
-const gateLine = (p: Policy | undefined, g: Gate) => `${GATE_TEXT_EN[g].label}: ${p?.gates.includes(g) ? GATE_TEXT_EN[g].open : GATE_TEXT_EN[g].closed}`;
+const gateLine = (p: Policy, g: Gate) => {
+  const t = GATE_TEXT_EN[g];
+  const state = p.gates.includes(g) ? t.open : g === "message" && p.review ? `${t.review} (whatever delivery you pass, colleagues included)` : t.closed;
+  return `${t.label}: ${state}`;
+};
 
 /**
  * What an agent is told about the policies in effect. The secretary: each one with its repositories, its two gates,
@@ -169,44 +191,49 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
   const c = current(ctx);
   const head = `[Let it go] Now: ${policyText(c, "en")}.`;
   if (who === "worker") {
-    const p = pick(c.policies, repo);
+    const p = deciding(c, repo);
+    const which = p.id === DEFAULT_ID ? "the default policy" : `the policy for your repository ("${p.name}")`;
     if (taskLetgo === false) {
-      if (!p) return "";
+      if (!says(p)) return "";
       return (
-        `[Let it go] This task is held back from the policy for your repository ("${p.name}")` +
+        `[Let it go] This task is held back from ${which}` +
         (holdReason ? `: by its note it needs the user (${holdReason})` : ": the user turned Let it go off for it") +
-        `. Work as if no policy held: ask them about decisions, and messages to this task's conversations go to them as cards to send.`
+        `. Work as if nothing were let go: ask them about decisions, and messages to this task's conversations go to them as cards to send.` +
+        (p.review ? " Every other message you write waits for their click too." : "")
       );
     }
     if (taskLetgo) {
-      const confirm = p?.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
+      const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
       return (
         `[Let it go] The user let this task go (the switch on the task itself): carry it through without waiting for them to look.\n` +
         `- ${GATE_TEXT_EN.decide.label}: ${GATE_TEXT_EN.decide.open}\n- ${GATE_TEXT_EN.message.label}: ${GATE_TEXT_EN.message.open}${confirm}` +
         `\nWhat only the user can do (signing in, 2FA, approvals, paying) still goes to them; push, merge, release and the like follow their memory's rules as always.\n${RED_LINES}` +
-        (p?.note ? `\n\nThe note of the policy for your repository ("${p.name}"):\n${p.note}` : "")
+        (p.note ? `\n\nThe note of ${which}:\n${p.note}` : "")
       );
     }
-    if (!p || (!p.gates.some((g) => g === "decide" || g === "message") && !p.scope && !p.note)) return "";
+    if (!p.gates.some((g) => g === "decide" || g === "message") && !p.review && !p.scope && !p.note) return "";
     const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
     const scope = p.scope ? `\nWork this policy covers: ${p.scope}` : "";
     const red = p.gates.includes("decide") || p.gates.includes("message") ? `\n${RED_LINES}` : "";
-    return `${head}\nThe policy for your repository is "${p.name}":\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${scope}${red}${p.note ? `\n\nThis policy's red lines & notes:\n${p.note}` : ""}`;
+    const whose = p.id === DEFAULT_ID ? "No policy covers your repository, so the default one applies" : `The policy for your repository is "${p.name}"`;
+    return `${head}\n${whose}:\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${scope}${red}${p.note ? `\n\nThis policy's red lines & notes:\n${p.note}` : ""}`;
   }
-  const mine = c.policies.filter((p) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.scope || p.note);
-  if (!mine.length) return "";
+  const forMe = (p: Policy) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.review || !!p.scope || !!p.note;
+  if (![...c.policies, c.fallback].some(forMe)) return "";
   // Whole once per set of policies (the notes can be long), then a line on each message
-  const key = `${c.until ?? ""}:${JSON.stringify(c.policies)}`;
+  const key = `${c.until ?? ""}:${JSON.stringify([c.policies, c.fallback])}`;
   if (state(ctx).toldSecretary === key) return `${head} Go by the policies given to you before (how to use them: ${skillFile(ctx, NOTE)}).`;
   updateState(ctx, (s) => void (s.toldSecretary = key));
-  const each = c.policies.map(
+  const each = [...c.policies, ...(says(c.fallback) ? [c.fallback] : [])].map(
     (p) =>
-      `### "${p.name}" for ${reposText(p, "en")}\n- Work it covers: ${p.scope || "all work in these repositories"}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
+      (p.id === DEFAULT_ID ? "### The default policy, for every repository none above holds, and for your own messages" : `### "${p.name}" for ${reposText(p, "en")}`) +
+      `\n- Work it covers: ${p.scope || "all work in these repositories"}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
+      (p.review ? `\n- ${gateLine(p, "message")}` : "") +
       (p.confirm.length ? `\n- The user still reviews: ${p.confirm.join(", ")}` : "") +
       (p.note ? `\nRed lines & notes:\n${p.note}` : ""),
   );
   return (
-    `${head} When several policies hold one repository, the one listed first counts; work for a repository no policy holds goes into To do as usual, and when unsure, ask the user. ` +
+    `${head} When several policies hold one repository, the one listed first counts; a repository none holds goes by the default policy (when it isn't listed below, nothing is let go there: its work goes into To do, and when unsure you ask). ` +
     `"When unsure" is about the time before handing work out: where a policy lets it go, decide yourself by that policy's note. ` +
     `A policy that lets work from outside go only applies to what its "Work it covers" allows (and any narrowing in its note): when incoming work is outside that scope (e.g. a new feature or complex requirement when it only covers small bug fixes), accept it with "hold": "<why, a short sentence>": it goes to To do, and its worker asks the user as if no policy held. When "Work it covers" says all work and the note doesn't narrow it, everything in its repositories is let go.\n\n${each.join("\n\n")}`
   );

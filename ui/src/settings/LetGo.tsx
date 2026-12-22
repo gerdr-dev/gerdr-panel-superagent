@@ -83,8 +83,8 @@ export default function LetGoPage() {
         <h1 className="text-[22px] font-semibold tracking-tight">Let it go</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {L(
-            "秘书和 worker 什么时候可以不问你自己往下做。每套策略先选管哪些工作目录，再定在哪些时间生效、各环节放不放开、哪些人仍要你过目、worker 用什么权限模式、给它们的说明。几套可以同时生效、各管各的工作目录（比如 a 全天全放行，其余的只在白天放开一部分）；同一个工作目录被几套管着时，排在上面的为准。没有策略管着的工作目录，什么都问你。没问你就做了的事都会记下来，策略一换秘书给你写一份简报。",
-            "When the secretary and workers may go on without asking you. Each policy first picks the working folders it covers, then when it is in effect, which steps it lets go, who you still review messages to, the workers' permission mode and a note for them. Several can be in effect at once, each over its own folders (say, everything let go for a all day, part of it for the rest only by day); where several cover one folder, the higher one wins. A folder no policy covers asks you everything. What's done without asking you is logged, and when the policy changes the secretary writes you a briefing.",
+            "秘书和 worker 什么时候可以不问你自己往下做。每套策略先选管哪些工作目录，再定在哪些时间生效、各环节放不放开、哪些人仍要你过目、worker 用什么权限模式、给它们的说明。几套可以同时生效、各管各的工作目录（比如 a 全天全放行，其余的只在白天放开一部分）；同一个工作目录被几套管着时，排在上面的为准。没有策略管着的工作目录按默认策略走（没改过就是什么都问你）。没问你就做了的事都会记下来，策略一换秘书给你写一份简报。",
+            "When the secretary and workers may go on without asking you. Each policy first picks the working folders it covers, then when it is in effect, which steps it lets go, who you still review messages to, the workers' permission mode and a note for them. Several can be in effect at once, each over its own folders (say, everything let go for a all day, part of it for the rest only by day); where several cover one folder, the higher one wins. A folder no policy covers goes by the default policy (untouched, it asks you everything). What's done without asking you is logged, and when the policy changes the secretary writes you a briefing.",
           )}
         </p>
       </header>
@@ -94,6 +94,17 @@ export default function LetGoPage() {
       {s && (
         <>
           <Now st={st} policies={policies} onChange={setSt} onError={setErr} />
+          <PolicyCard
+            fallback
+            p={s.letgo.default}
+            repos={[]}
+            first
+            last
+            onUp={() => {}}
+            onDown={() => {}}
+            onChange={(np) => setS((x) => (x ? { ...x, letgo: { ...x.letgo, default: np } } : x))}
+            onRemove={() => {}}
+          />
           {policies.map((p, i) => (
             <PolicyCard
               key={p.id}
@@ -113,7 +124,7 @@ export default function LetGoPage() {
               onClick={() =>
                 setPolicies([
                   ...policies,
-                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], scope: "", confirm: [], mode: { claude: "", codex: "" }, note: "" },
+                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], scope: "", confirm: [], mode: { claude: "", codex: "" }, note: "", review: false },
                 ])
               }
             >
@@ -184,8 +195,9 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
   );
 }
 
-function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: boolean; onUp: () => void; onDown: () => void; onChange: (p: Policy) => void; onRemove: () => void }) {
-  const { p, repos, onChange } = props;
+/** `fallback`: the default policy's card, without what it has none of (name, order, folders, times, permission mode). */
+function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; first: boolean; last: boolean; onUp: () => void; onDown: () => void; onChange: (p: Policy) => void; onRemove: () => void }) {
+  const { p, fallback, repos, onChange } = props;
   const any = p.repos.includes(ANY_REPO);
   const toggle = (r: string) => onChange({ ...p, repos: p.repos.includes(r) ? p.repos.filter((x) => x !== r) : [...p.repos, r] });
   // A repository ticked here but gone from 设置 → 仓库 still shows, to untick
@@ -198,10 +210,14 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
   return (
     <Section
       icon={ShieldCheck}
-      title={L("策略", "Policy")}
-      note={L("几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。", "Each policy covers its own working folders; where several cover one, the higher one wins.")}
+      title={fallback ? L("默认策略", "Default policy") : L("策略", "Policy")}
+      note={
+        fallback
+          ? L("没有生效的策略管着的工作目录按这套走，秘书自己发消息也按它。一直有效，不分时间。任务上单独打开的 Let it go 仍然放行那个任务。", "Folders no policy in effect covers go by this one, and so do the secretary's own messages. Always on, at any time. A task's own Let it go switch still lets that task go.")
+          : L("几套策略各管各的工作目录；同一个工作目录被几套管着时，排在上面的为准。", "Each policy covers its own working folders; where several cover one, the higher one wins.")
+      }
       action={
-        <>
+        fallback ? undefined : <>
           <input className={clsx(input, "w-40 font-medium")} value={p.name} aria-label={L("策略的名字", "Policy name")} onChange={(e) => onChange({ ...p, name: e.target.value })} />
           <Button variant="ghost" size="icon" disabled={props.first} aria-label={L("往上挪", "Move up")} title={L("往上挪（同一个工作目录被几套同时管着时，上面的为准）", "Move up (where several policies cover one working folder, the higher one wins)")} onClick={props.onUp}>
             <ArrowUp className="size-3.5" />
@@ -215,10 +231,10 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         </>
       }
     >
-      <Row
+      {!fallback && <Row
         label={L("管哪些工作目录", "Working folders it covers")}
         stack
-        hint={p.repos.length ? L("下面的环节和权限模式只管这些工作目录。别的工作目录归别的策略管，都不管的什么都问你。「秘书拿不准时」是派活前的事，不看工作目录。", "The steps and permission modes below apply to these working folders only. Others belong to other policies; one no policy covers asks you everything. “When the secretary isn't sure” happens before assigning, so it ignores folders.") : L("先选这套策略管哪些工作目录：还没选时它什么都不管。", "First pick the working folders this policy covers: until then it covers nothing.")}
+        hint={p.repos.length ? L("下面的环节和权限模式只管这些工作目录。别的工作目录归别的策略管，都不管的按默认策略走。「秘书拿不准时」是派活前的事，不看工作目录。", "The steps and permission modes below apply to these working folders only. Others belong to other policies; one no policy covers goes by the default policy. “When the secretary isn't sure” happens before assigning, so it ignores folders.") : L("先选这套策略管哪些工作目录：还没选时它什么都不管。", "First pick the working folders this policy covers: until then it covers nothing.")}
       >
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <label className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -232,9 +248,9 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
             </label>
           ))}
         </div>
-      </Row>
+      </Row>}
 
-      <Row label={L("生效时间", "When")} stack hint={L("结束早于开始就是跨过午夜（19:00–09:00 到第二天早上）；结束填 24:00 是到当天结束。没有时间段的策略只在上面临时换成它时生效。", "An end before the start crosses midnight (19:00–09:00 runs to the next morning); 24:00 is the end of the day. A policy with no time range is in effect only when switched to above.")}>
+      {!fallback && <Row label={L("生效时间", "When")} stack hint={L("结束早于开始就是跨过午夜（19:00–09:00 到第二天早上）；结束填 24:00 是到当天结束。没有时间段的策略只在上面临时换成它时生效。", "An end before the start crosses midnight (19:00–09:00 runs to the next morning); 24:00 is the end of the day. A policy with no time range is in effect only when switched to above.")}>
         <div className="space-y-1.5">
           {p.times.map((w, i) => (
             <WindowRow key={i} w={w} onChange={(nw) => onChange({ ...p, times: p.times.map((x, j) => (j === i ? nw : x)) })} onRemove={() => onChange({ ...p, times: p.times.filter((_, j) => j !== i) })} />
@@ -244,14 +260,14 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
             {L("加一个时间段", "Add a time range")}
           </Button>
         </div>
-      </Row>
+      </Row>}
 
       <Row
         label={L("管哪些活", "Work it covers")}
         stack
         hint={L(
-          "留空 = 这些工作目录里所有活都按下面的开关走。填了条件后，秘书先按这条判断：符合的才走下面的自动放行；不符合的放进待办等你过目，worker 也会照常问你。",
-          "Empty: all work in these folders follows the steps below. When filled, the secretary judges by it first: only matching work is let go below; the rest goes to To do for you, and its worker asks you as usual.",
+          "留空 = 这套策略管到的活都按下面的开关走。填了条件后，秘书先按这条判断：符合的才走下面的自动放行；不符合的放进待办等你过目，worker 也会照常问你。",
+          "Empty: all work this policy covers follows the steps below. When filled, the secretary judges by it first: only matching work is let go below; the rest goes to To do for you, and its worker asks you as usual.",
         )}
       >
         <textarea
@@ -262,21 +278,32 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         />
       </Row>
 
-      <Row label={L("命中后放开哪些动作", "Steps to let go")} stack hint={L("只有同时满足上面的工作目录、时间和「管哪些活」，这些放行才生效；没放开的照旧问你。", "Only applies when work matches the folders, time, and “Work it covers” above; closed steps still ask you.")}>
+      <Row
+        label={fallback ? L("放开哪些动作", "Steps to let go") : L("命中后放开哪些动作", "Steps to let go")}
+        stack
+        hint={
+          fallback
+            ? L("没放开的照旧问你。发消息中间那一档：回任务来的那段对话出卡片（你在对话里明确让它发的直接发），找别的同事直接发。要每一条都经过你，选「每条都等我点」。", "Closed steps still ask you. The middle choice for messages: replies to the conversation a task came from are cards (sent directly when you told the agent to), messages to other people go at once. To click every single one, pick “Every one waits for my click”.")
+            : L("只有同时满足上面的工作目录、时间和「管哪些活」，这些放行才生效；没放开的照旧问你。", "Only applies when work matches the folders, time, and “Work it covers” above; closed steps still ask you.")
+        }
+      >
         <div className="space-y-1.5">
           {GATES.map((g) => (
             <div key={g} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
               <span className="text-muted-foreground">{gateText(lang)[g].label}</span>
               <div className="inline-flex rounded-md border p-0.5">
-                {[false, true].map((open) => (
-                  <button
-                    key={String(open)}
-                    onClick={() => onChange({ ...p, gates: GATES.filter((x) => (x === g ? open : p.gates.includes(x))) })}
-                    className={clsx("rounded-sm px-2.5 py-1 text-[12px]", p.gates.includes(g) === open ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}
-                  >
-                    {open ? gateText(lang)[g].open : gateText(lang)[g].closed}
-                  </button>
-                ))}
+                {(g === "message" ? (["review", "closed", "open"] as const) : (["closed", "open"] as const)).map((c) => {
+                  const on = c === (p.gates.includes(g) ? "open" : g === "message" && p.review ? "review" : "closed");
+                  return (
+                    <button
+                      key={c}
+                      onClick={() => onChange({ ...p, gates: GATES.filter((x) => (x === g ? c === "open" : p.gates.includes(x))), ...(g === "message" ? { review: c === "review" } : {}) })}
+                      className={clsx("rounded-sm px-2.5 py-1 text-[12px]", on ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}
+                    >
+                      {gateText(lang)[g][c]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -293,7 +320,7 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
         />
       </Row>
 
-      <Row label={L("worker 权限模式", "Worker permission mode")} stack hint={L("这套策略生效时、在它管的工作目录里新开的 worker 用的模式（已经在跑的不变）。每个 agent 列的是它自己的模式；跟设置走 = 「设置 → 干活」或 Gerdr 给它定的。角色没单独选时用它底子引擎那一行的。", "The mode for workers started in its folders while this policy is in effect (running ones keep theirs). Each agent lists its own modes; Follow settings = Settings → Workers, or what Gerdr set for it. A role without its own pick uses its underlying engine's row.")}>
+      {!fallback && <Row label={L("worker 权限模式", "Worker permission mode")} stack hint={L("这套策略生效时、在它管的工作目录里新开的 worker 用的模式（已经在跑的不变）。每个 agent 列的是它自己的模式；跟设置走 = 「设置 → 干活」或 Gerdr 给它定的。角色没单独选时用它底子引擎那一行的。", "The mode for workers started in its folders while this policy is in effect (running ones keep theirs). Each agent lists its own modes; Follow settings = Settings → Workers, or what Gerdr set for it. A role without its own pick uses its underlying engine's row.")}>
         <div className="space-y-1.5">
           {agents.map((a) => {
             const v = p.mode[a.id] ?? "";
@@ -320,7 +347,7 @@ function PolicyCard(props: { p: Policy; repos: string[]; first: boolean; last: b
           })}
           {!agents.length && <p className="text-[12px] text-muted-foreground">{L("正在读有哪些 agent…", "Reading the agents…")}</p>}
         </div>
-      </Row>
+      </Row>}
 
       <Row label={L("红线与说明", "Red lines & notes")} stack hint={L(
           "放行后干活时的规矩：哪些操作必须停下来问你（如改生产环境、动线上数据、付钱），以及拿不准时怎么定（如选改动最小的）。只在上面已放开的动作里起收窄作用，不会突破关着的开关。",

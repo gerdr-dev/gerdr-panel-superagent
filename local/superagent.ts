@@ -2,7 +2,7 @@
 // retry). How it works is in _main.ts; why, in DESIGN.md「Superagent」.
 
 import { sayTo } from "./_say";
-import { logDone, opens } from "./_letgo";
+import { confirmFor, logDone, opens, policyFor } from "./_letgo";
 import { ackOrigin, add, dispatch, drop, edit, lastWords, say, start } from "./tasks";
 import { activity, find, load, memberName, members, note, update, type Task } from "./_store";
 import { contextLines, evaluate, findItem, follows, followUp, followWhy, mainId, placeOf, routeOf, state, threadsOf, updateState, type Item } from "./_main";
@@ -175,6 +175,7 @@ async function one(d: Decision, ctx: Ctx) {
     }
     case "ignore": {
       if (!d.reason) throw new Error("ignore needs a reason");
+      if (d.reply?.trim() && !e.me) mayAnswer(ctx, it);
       settle({ state: "ignored", reason: d.reason });
       // The user's own words are never answered back to themselves
       if (d.reply?.trim() && !e.me) answer(ctx, it, d.reply.trim());
@@ -438,6 +439,16 @@ function notDone(t: Task): Task {
 function receiver(t: Task): Task {
   if (!t.session && t.status !== "todo") throw new Error(`${t.id} has no worker conversation, so the message can't reach anyone; attach it to another task, or ignore it`);
   return t;
+}
+
+/** Refused before anything is settled when this reply must wait for the user: send_message makes it a card. */
+function mayAnswer(ctx: Ctx, it: Item) {
+  const p = policyFor(ctx);
+  const kept = confirmFor(p, it.event as any);
+  if (p.review || kept)
+    throw new Error(
+      `${kept ? `The user still looks first at "${kept}"` : "The user has every message wait for their click"}: write the reply with send_message (to "${it.id}"), which puts it on a card for them, then decide without "reply".`,
+    );
 }
 
 function answer(ctx: Ctx, it: Item, text: string) {

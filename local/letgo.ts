@@ -17,7 +17,8 @@ export function status(input: unknown, ctx: Ctx) {
 /** → { policies in effect, until }: what the task list's Let it go marks need (ui/src/lib/letgoNow.ts), without the log. */
 export function now(input: unknown, ctx: Ctx) {
   const c = current(ctx);
-  return { policies: c.policies, until: c.until };
+  // The default last: it marks the tasks it lets go like any policy
+  return { policies: [...c.policies, c.fallback], until: c.until };
 }
 
 /**

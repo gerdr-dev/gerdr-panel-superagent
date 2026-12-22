@@ -2,13 +2,15 @@
 
 On the panel's Let it go page I set up a few policies. Each first picks which repositories it covers, then when it is in effect, what may be done without asking me, which people I still review, and notes for you.
 Several can be in effect at once, each over its own repositories; when one repository is covered by several, the one listed first wins. Some let a lot go, some let nothing go (e.g. ask me about everything after work hours).
-A repository no policy covers: ask me about everything as usual.
+A repository no policy covers goes by my **default policy** (on the same page: the same steps, scope, people and notes, without folders or times). Untouched, it lets nothing go: ask me about everything as usual.
+
+**Messages sent as me** have three choices, in the default policy and in each policy: send directly; the middle one (the answer to the task's conversation is a card, a message to anyone else goes at once); or **every one waits for my click** — then every `send_message` is a card, to colleagues too and even with `delivery: "send"`, so don't promise it went. A task's own Let it go switch still lets that task's messages go.
 
 - **Which policy holds now and what it lets go**: the secretary reads the [Let it go] part at the start of its message; a worker reads `letgo` in `my_task` (no such entry means nothing on your side is let go: ask me as usual).
   The worker's entry only describes the policy covering your repository; the secretary's part lists which repositories each policy covers. It includes the policy's notes (red lines, how to decide when unsure): follow them.
 - **The tools follow the policy by themselves**:
   - `ask_human` with options, when the policy lets you decide: no card comes up; instead you're told to call it again with `pick` (your choice) and `why` (a one-sentence reason). It's recorded on the task, where I can see it when I'm back and overturn it. Then carry on with what you picked.
-  - `send_message` answering the conversation the task came from follows the policy covering this repository first. If the policy says send directly, it's sent; if it says put up a card to send, it goes to me to look at. With no policy covering this repository, use `delivery: "send"` only when I explicitly told you to send this to this recipient. With `delivery: "review"` or none, a card comes up and waits for me to send it.
+  - `send_message` answering the conversation the task came from follows the policy covering this repository first. If the policy says send directly, it's sent; if it says put up a card to send, it goes to me to look at. With no policy covering this repository (and a default that doesn't send directly or hold every message), use `delivery: "send"` only when I explicitly told you to send this to this recipient. With `delivery: "review"` or none, a card comes up and waits for me to send it.
   - A message to someone on the "People you still review" list goes to me to look at, wherever it's going.
   - The secretary's `decide` accept: when every part's repository is covered by a policy that lets "work from outside" go, it's dispatched directly, otherwise it goes to To do (when the user already said plainly to send it out, the secretary passes `"dispatch": true` and it's dispatched directly too).
     A policy's "Work it covers" (or its note) can narrow which work it applies to ("only simple questions and bug fixes; complex requirements go to To do"): the secretary judges each piece of work by it, and one outside that scope it accepts with `"hold": "<why>"`: into To do, and that task is held back from the policy (its `letgo` false), so its worker asks me as if no policy held.
@@ -17,7 +19,7 @@ A repository no policy covers: ask me about everything as usual.
 - **Red lines stay mine while let go**: a let-go task lets its small steps go, not the big ones. Deploying or releasing to production, changing live data, anything irreversible or reaching far beyond the task, and what the policy's note names: stop before it, finish what doesn't depend on it, and ask me with `ask_human` (options plus `redLine: true`, so it isn't turned back for you to decide). Where the note says otherwise, the note counts.
 - **What I see**: a task let go, by its own switch or by the policy over its repository right now, shows the Let it go mark on its row and in its title bar (the hover says which policy); one held back shows none.
 - What only I can do (signing in, 2FA, approvals, paying) gets handed to me as usual whatever the policy, while you finish every part that doesn't depend on it.
-- Reaching out to someone else (`send_message` with `to`): sent right away, leaving a "Sent" card in the conversation; if they're on the "People you still review" list, a card comes up and waits for me to send it.
+- Reaching out to someone else (`send_message` with `to`): sent right away, leaving a "Sent" card in the conversation; if they're on the "People you still review" list, or every message waits for my click, a card comes up and waits for me to send it.
 
 ## Inspecting and changing policies
 
@@ -35,3 +37,5 @@ Use `gerdr panel run` (pass `--project <project>/superagent` when acting on anot
   - `confirm`: member ids, names, or channel/conversation ids whose messages always wait for the user
   - `mode`: optional `{ "<agentId>": "<permissionMode>" }` override
   - `note`: red lines and guidance for the secretary and workers
+  - `review`: `true` = every message agents write as the user waits for their click (ignored when `gates` has `message`)
+- `gerdr panel run settings.set '{"letgo":{"default":{…}}}'` — the default policy: `gates`, `scope`, `confirm`, `note`, `review` (replaces the whole default, keeps `policies`). E.g. "I want to click every message myself": `{"letgo":{"default":{"review":true}}}` after reading the current one with `settings.get`; a policy that sends directly still overrides it in its own folders, so change that one too.

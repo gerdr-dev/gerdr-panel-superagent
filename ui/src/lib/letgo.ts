@@ -4,9 +4,10 @@
 // own (the person, 2026-11-26: "就是策略，然后再选一个时间段生效它"; someone may let some repositories go in the day
 // and nothing at all once off work). Each has its own times, gates, repositories, people still looked at first (a
 // leader), worker permission mode and note. Several may be in effect at once over different repositories (a: all let
-// go, all day; the rest: only in the day); for one repository the first in effect that holds there decides. Nothing
-// is global, and there is no "as usual" policy: where none decides, nothing is let go — every gate closed, the careful
-// default for whoever never set anything up.
+// go, all day; the rest: only in the day); for one repository the first in effect that holds there decides. Where none
+// does, the default policy decides (LetGo.default): the person's own "as usual", every gate closed until they say
+// otherwise. It is a fallback, never added on top of a policy, so "ask everything after work" stays a policy that
+// overrides a lax default (the person, 2026-12-22: "我们的默认策略也需要有一个……应该有地方可以配置").
 //
 // Pure: the shape, the defaults and "which policy is in effect now", for both the page (ui/src/settings/LetGo.tsx) and
 // local/_letgo.ts (the code that follows it).
@@ -57,21 +58,51 @@ export type Policy = {
   mode: Record<string, string>;
   /** Said to the secretary and the workers while it is in effect (red lines, "有八成把握就直接派"). */
   note: string;
+  /**
+   * Every message an agent writes as the person waits for their click: a card even to a colleague (otherwise sent at
+   * once) and even when the agent was told to send it. Never together with the "message" gate, which wins.
+   */
+  review: boolean;
 };
+
+/** The default policy's id: reserved, no policy of the list takes it. */
+export const DEFAULT_ID = "default";
 
 /**
  * The policies, in order. Several can be in effect at once, each over its own repositories (2026-11-26, the person:
  * "对于不同的仓库，我可以设计不同的权限"); where two in effect hold in one repository, the one higher up wins.
  */
-export type LetGo = { policies: Policy[] };
-
-export const LETGO_DEFAULTS: LetGo = { policies: [] };
+export type LetGo = {
+  policies: Policy[];
+  /**
+   * For folders no policy in effect covers, and the secretary (which has none) when no all-folder one is. A policy
+   * without times or folders; its name is put on by fallbackOf, in the reader's language.
+   */
+  default: Policy;
+};
 
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 const HHMM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strings = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(str).filter(Boolean))];
+
+/** What a policy and the default share: the gates, the narrowing, the people still reviewed, the note. */
+function rules(p: any) {
+  const gates = GATES.filter((g) => Array.isArray(p?.gates) && p.gates.includes(g));
+  return {
+    gates,
+    scope: typeof p?.scope === "string" ? p.scope.trim() : "",
+    confirm: strings(p?.confirm),
+    note: typeof p?.note === "string" ? p.note.trim() : "",
+    review: p?.review === true && !gates.includes("message"),
+  };
+}
+
+const defaultOf = (p?: any): Policy => ({ id: DEFAULT_ID, name: "", times: [], repos: [ANY_REPO], mode: {}, ...rules(p) });
+
+/** As it comes: no policy, and a default one letting nothing go. */
+export const LETGO_DEFAULTS: LetGo = { policies: [], default: defaultOf() };
 
 function windows(v: unknown): Window[] {
   const out: Window[] = [];
@@ -98,21 +129,19 @@ export function normalizeLetGo(raw: any, legacy?: { inboxWork?: unknown; replies
   }
   const policies: Policy[] = [];
   for (const p of list) {
-    const id = str(p?.id).replace(/[^\w-]/g, "") || `p${policies.length + 1}`;
+    let id = str(p?.id).replace(/[^\w-]/g, "") || `p${policies.length + 1}`;
+    if (id === DEFAULT_ID) id = `p${policies.length + 1}`;
     if (policies.some((x) => x.id === id)) continue;
     policies.push({
       id,
       name: str(p?.name) || id,
       times: windows(p?.times),
-      gates: GATES.filter((g) => Array.isArray(p?.gates) && p.gates.includes(g)),
       repos: strings(p?.repos).map((x) => x.replace(/(.)\/+$/, "$1")),
-      scope: typeof p?.scope === "string" ? p.scope.trim() : "",
-      confirm: strings(p?.confirm),
       mode: Object.fromEntries(Object.entries(p?.mode && typeof p.mode === "object" ? p.mode : {}).map(([k, v]) => [k, str(v)]).filter(([k, v]) => k && v)),
-      note: typeof p?.note === "string" ? p.note.trim() : "",
+      ...rules(p),
     });
   }
-  return { policies };
+  return { policies, default: defaultOf(r.default) };
 }
 
 const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
@@ -144,6 +173,18 @@ export function activeAt(l: LetGo, at: Date, manual?: Manual): { policies: Polic
   const ps = byTime(l, at);
   return { policies: ps, by: ps.length ? "time" : "none", until: nextChange(l, at) };
 }
+
+/**
+ * The default policy as it decides at `at`: with no policy picked by hand ("ask me everything") its gates are closed
+ * too. Every-message-waits and the people still reviewed stay: they only ask more.
+ */
+export function fallbackOf(l: LetGo, at: Date, manual?: Manual): Policy {
+  const none = !!manual && manual.until > at.getTime() && !manual.policy;
+  return { ...l.default, name: L("默认", "Default"), gates: none ? [] : l.default.gates };
+}
+
+/** Whether a policy changes anything for a worker or the secretary (the default, untouched, does not). */
+export const says = (p: Policy) => !!(p.gates.length || p.review || p.scope || p.note || p.confirm.length);
 
 const normRepo = (p?: string) => (p ?? "").trim().replace(/(.)\/+$/, "$1");
 
@@ -177,18 +218,18 @@ export function nextChange(l: LetGo, at: Date): number | undefined {
  * Each gate open / closed, in words for the page and the agents. local/_letgo.ts imports this file too (agents' prompts
  * are English: GATE_TEXT_EN); the page picks with gateText(lang).
  */
-export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: string }> = {
+export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: string; review?: string }> = {
   inbox: { label: "外面来的活", open: "直接派出去", closed: "放进待办等我过目" },
   unsure: { label: "秘书拿不准时", open: "按说明自己定", closed: "问我" },
   decide: { label: "worker 要拍板时", open: "自己选，记成「替你定了」", closed: "问我" },
-  message: { label: "以我的名义发消息", open: "直接发", closed: "出待发送卡片，我点了才发" },
+  message: { label: "以我的名义发消息", open: "直接发", closed: "回复出卡片，找同事直接发", review: "每条都等我点" },
 };
 
 export const GATE_TEXT_EN: typeof GATE_TEXT = {
   inbox: { label: "Work from outside", open: "Dispatch it right away", closed: "Put it in To do for me to look at" },
   unsure: { label: "When the secretary isn't sure", open: "Decide by the instructions", closed: "Ask me" },
   decide: { label: "When a worker must decide", open: "Choose, noted as \"decided for you\"", closed: "Ask me" },
-  message: { label: "Messages sent as me", open: "Send directly", closed: "Show a card to send, sent when I click" },
+  message: { label: "Messages sent as me", open: "Send directly", closed: "Card for replies, others sent directly", review: "Every one waits for my click" },
 };
 
 /** GATE_TEXT in the page's language (lib/i18n lang). */
