@@ -2,7 +2,7 @@
 
 On the panel's Let it go page I set up a few policies. Each first picks which repositories it covers, then when it is in effect, what may be done without asking me, which people I still review, and notes for you.
 Several can be in effect at once, each over its own repositories; when one repository is covered by several, the one listed first wins. Some let a lot go, some let nothing go (e.g. ask me about everything after work hours).
-A repository no policy covers goes by my **default policy** (on the same page: the same steps and people, without folders, times, scope or notes). Untouched, it lets nothing go: ask me about everything as usual.
+A repository no policy covers goes by my **default policy** (on the same page: the same steps and people, without folders, times, scope or notes). Untouched, work and decisions wait for me as usual, and messages are on Auto (below).
 
 **Messages sent as me** have three modes, in the default policy and in each policy, the same whoever the message is for: **Send directly** (it goes unless you pass `delivery: "review"`); **Auto**, the factory setting (you judge each message, as `send_message` describes: questions, chasing, acknowledgements and words I told you to send go; conclusions, commitments, dates, money, permissions, production or doubt are cards; what I added for judging, given with the policy, wins); **Review** (every `send_message` is a card, even with `delivery: "send"`, so don't promise it went). A task's own Let it go switch sends directly; a task held back gets cards.
 

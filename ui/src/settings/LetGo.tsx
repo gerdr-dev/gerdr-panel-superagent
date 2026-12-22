@@ -83,8 +83,8 @@ export default function LetGoPage() {
         <h1 className="text-[22px] font-semibold tracking-tight">Let it go</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {L(
-            "秘书和 worker 什么时候可以不问你自己往下做。每套策略先选管哪些工作目录，再定在哪些时间生效、各环节放不放开、哪些人仍要你过目、worker 用什么权限模式、给它们的说明。几套可以同时生效、各管各的工作目录（比如 a 全天全放行，其余的只在白天放开一部分）；同一个工作目录被几套管着时，排在上面的为准。没有策略管着的工作目录按默认策略走（没改过就是什么都问你）。没问你就做了的事都会记下来，策略一换秘书给你写一份简报。",
-            "When the secretary and workers may go on without asking you. Each policy first picks the working folders it covers, then when it is in effect, which steps it lets go, who you still review messages to, the workers' permission mode and a note for them. Several can be in effect at once, each over its own folders (say, everything let go for a all day, part of it for the rest only by day); where several cover one folder, the higher one wins. A folder no policy covers goes by the default policy (untouched, it asks you everything). What's done without asking you is logged, and when the policy changes the secretary writes you a briefing.",
+            "秘书和 worker 什么时候可以不问你自己往下做。每套策略先选管哪些工作目录，再定在哪些时间生效、各环节放不放开、哪些人仍要你过目、worker 用什么权限模式、给它们的说明。几套可以同时生效、各管各的工作目录（比如 a 全天全放行，其余的只在白天放开一部分）；同一个工作目录被几套管着时，排在上面的为准。没有策略管着的工作目录按默认策略走（没改过时：派活和拍板都问你，发消息按「自动」）。没问你就做了的事都会记下来，策略一换秘书给你写一份简报。",
+            "When the secretary and workers may go on without asking you. Each policy first picks the working folders it covers, then when it is in effect, which steps it lets go, who you still review messages to, the workers' permission mode and a note for them. Several can be in effect at once, each over its own folders (say, everything let go for a all day, part of it for the rest only by day); where several cover one folder, the higher one wins. A folder no policy covers goes by the default policy (untouched, work and decisions wait for you, and messages are on Auto). What's done without asking you is logged, and when the policy changes the secretary writes you a briefing.",
           )}
         </p>
       </header>
