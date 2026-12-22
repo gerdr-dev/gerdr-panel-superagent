@@ -22,7 +22,7 @@ export function now(input: unknown, ctx: Ctx) {
 }
 
 /**
- * By hand: { policy: a policy's id, or "" for none (nothing let go); until: ms, "HH:MM" (the next one) or hours (< 100) }.
+ * By hand: { policy: a policy's id, or "" for the default policy only; until: ms, "HH:MM" (the next one) or hours (< 100) }.
  * { clear: true } goes back to the times.
  */
 export function set(input: { policy?: string; until?: number | string; clear?: boolean }, ctx: Ctx) {
@@ -34,7 +34,7 @@ export function set(input: { policy?: string; until?: number | string; clear?: b
   const policy = String(input?.policy ?? "").trim();
   const all = current(ctx).letgo.policies;
   if (policy && !all.some((p) => p.id === policy))
-    throw new Error(L("没有策略 {p}：有 {all}；\"\" 是什么都问", "No policy {p}: there are {all}; \"\" asks everything", { p: policy, all: all.map((p) => `${p.id} (${p.name})`).join(", ") || L("（还没建）", "(none yet)") }));
+    throw new Error(L("没有策略 {p}：有 {all}；\"\" 是只用默认策略", "No policy {p}: there are {all}; \"\" is the default policy only", { p: policy, all: all.map((p) => `${p.id} (${p.name})`).join(", ") || L("（还没建）", "(none yet)") }));
   const until = untilOf(input?.until);
   if (!until || until <= Date.now()) throw new Error(L('until 要是以后的时间：毫秒时间戳、"HH:MM"（下一个这个钟点）或小时数', 'until must be in the future: a timestamp in ms, "HH:MM" (the next such time) or a number of hours'));
   updateState(ctx, (s) => void (s.manual = { policy, until }));

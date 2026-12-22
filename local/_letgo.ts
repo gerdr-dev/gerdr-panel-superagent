@@ -57,7 +57,7 @@ export function current(ctx: Ctx) {
   const l = workflow(ctx).letgo;
   const at = new Date();
   const manual = state(ctx).manual;
-  return { ...activeAt(l, at, manual), fallback: fallbackOf(l, at, manual), letgo: l };
+  return { ...activeAt(l, at, manual), fallback: fallbackOf(l), letgo: l };
 }
 
 const deciding = (c: ReturnType<typeof current>, repo?: string): Policy => pick(c.policies, repo) ?? c.fallback;
@@ -156,7 +156,7 @@ const reposText = (p: Policy, l = lang()) =>
   p.repos.includes(ANY_REPO) ? LL(l, "所有仓库", "all repositories") : p.repos.map(name).join(LL(l, "、", ", ")) || LL(l, "（没选仓库）", "(no repository picked)");
 
 /**
- * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "默认策略". Shown on the
+ * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "默认策略（手动选的，到 09:00）". Shown on the
  * Let it go page (letgo.status) in the page's language, and put into agents' messages in English (`l` "en").
  */
 export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang()) {
@@ -164,9 +164,8 @@ export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang(
   const until = c.until ? LL(l, "到 {t}", "until {t}", { t: hhmm(c.until) }) : "";
   const more = how || until ? LL(l, "（{x}）", " ({x})", { x: [how, until].filter(Boolean).join(LL(l, "，", ", ")) }) : "";
   if (!c.policies.length) {
-    // The default policy is a policy too, so never "no policy in effect": either it applies, or (picked by hand) all
-    // is asked (the person, 2026-12-22: 「名字是不是得改下？」)
-    const text = c.by === "manual" && !c.fallback.gates.length ? LL(l, "什么都问你", "everything is asked") : LL(l, "默认策略", "the default policy");
+    // The default policy is a policy too, so never "no policy in effect" (the person, 2026-12-22: 「名字是不是得改下？」)
+    const text = LL(l, "默认策略", "the default policy");
     return text + more;
   }
   const rest = c.policies.some((p) => p.repos.includes(ANY_REPO)) ? "" : LL(l, "，其余按默认策略", ", the default policy for the rest");

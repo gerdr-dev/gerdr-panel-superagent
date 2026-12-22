@@ -139,6 +139,15 @@ export default function LetGoPage() {
   );
 }
 
+/** "14:05", with the day when it isn't today's: last night's "21:15" read at noon looked like a time still to come. */
+function when(at: number) {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 0) return time;
+  return `${days === 1 ? L("昨天", "Yesterday") : `${d.getMonth() + 1}/${d.getDate()}`} ${time}`;
+}
+
 const newId = (ps: Policy[]) => {
   for (let i = ps.length + 1; ; i++) if (!ps.some((p) => p.id === `p${i}`)) return `p${i}`;
 };
@@ -157,17 +166,20 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
       title={L("现在", "Now")}
       action={
         <>
+          <span className="text-[13px] text-muted-foreground">{L("临时换成", "Switch to")}</span>
           <select className={sel} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={L("临时换成哪套策略", "Switch to which policy for now")}>
-            <option value="">{L("什么都问我", "Ask me everything")}</option>
+            <option value="">{L("默认策略", "Default policy")}</option>
             {policies.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
+          {/* A time already past today means tomorrow's (letgo.set takes the next one): said, not left to guess */}
+          <span className="text-[13px] text-muted-foreground">{until <= new Date().toTimeString().slice(0, 5) ? L("到明天", "until tomorrow") : L("到", "until")}</span>
           <input type="time" className={sel} value={until} onChange={(e) => setUntil(e.target.value)} aria-label={L("临时换到几点", "Until when")} />
           <Button variant="outline" onClick={() => void call({ policy: pick, until })}>
-            {L("就这样", "Apply")}
+            {L("切换", "Switch")}
           </Button>
           {st?.manual && (
             <Button variant="ghost" onClick={() => void call({ clear: true })}>
@@ -177,7 +189,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
         </>
       }
     >
-      <Row label={L("现在生效的", "In effect now")} hint={L("临时换成某一套策略，或者什么都问你：到点之前按你选的走，别的策略暂停，到点自动回到按时间。点了就生效，不用保存。", "Switch for now to one policy, or to asking you everything: until that time your choice holds and other policies pause, then it goes back to the schedule. Takes effect at once, no need to save.")}>
+      <Row label={L("现在生效的", "In effect now")} hint={L("上面临时切换后，到点之前只按你选的那套走，别的策略暂停，到点自动回到按时间。点了就生效，不用保存。", "After switching above, only your choice holds until that time and other policies pause, then it goes back to the schedule. Takes effect at once, no need to save.")}>
         <span className="text-[13px]">{st?.text ?? "…"}</span>
       </Row>
       {!!st?.log.length && (
@@ -185,7 +197,7 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
           <p className="text-[12px] text-muted-foreground">{L("这段时间没问你就做了的：", "Done without asking you in this period:")}</p>
           {st.log.slice(-12).map((d, i) => (
             <p key={i} className="truncate text-[12px]" title={d.text}>
-              <span className="text-muted-foreground">{new Date(d.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> {d.task ? `${d.task} · ` : ""}
+              <span className="text-muted-foreground">{when(d.at)}</span> {d.task ? `${d.task} · ` : ""}
               {d.text}
             </p>
           ))}

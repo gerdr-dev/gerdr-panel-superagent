@@ -188,7 +188,7 @@ export function byTime(l: LetGo, at: Date): Policy[] {
   return l.policies.filter((p) => p.times.some((w) => covers(w, at)));
 }
 
-/** By hand, until a time: only this policy is in effect (the others wait). policy "": none (nothing let go). */
+/** By hand, until a time: only this policy is in effect (the others wait). policy "": only the default one. */
 export type Manual = { policy: string; until: number };
 
 /**
@@ -201,13 +201,9 @@ export function activeAt(l: LetGo, at: Date, manual?: Manual): { policies: Polic
   return { policies: ps, by: ps.length ? "time" : "none", until: nextChange(l, at) };
 }
 
-/**
- * The default policy as it decides at `at`: with no policy picked by hand ("ask me everything") its gates are closed
- * too and every message waits. The people still reviewed stay.
- */
-export function fallbackOf(l: LetGo, at: Date, manual?: Manual): Policy {
-  const none = !!manual && manual.until > at.getTime() && !manual.policy;
-  return { ...l.default, name: L("默认", "Default"), gates: none ? [] : l.default.gates, review: none || l.default.review };
+/** The default policy as it decides, named in the reader's language. */
+export function fallbackOf(l: LetGo): Policy {
+  return { ...l.default, name: L("默认", "Default") };
 }
 
 /** Whether a policy changes anything for a worker or the secretary (the default, untouched, does not). */

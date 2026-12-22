@@ -26,7 +26,7 @@ A repository no policy covers goes by my **default policy** (on the same page: t
 Use `gerdr panel run` (pass `--project <project>/superagent` when acting on another project's panel); never edit `user/settings.json` or `user/data/letgo.json` directly:
 
 - `gerdr panel run letgo.status` — policies currently in effect, how (`time` / `manual` / `none`), `until`, and the log of actions taken without asking.
-- `gerdr panel run letgo.set '{"policy":"p1","until":"18:00"}'` — temporarily force one policy by hand (`"policy":""` = ask me everything, the default policy's steps closed too; `until` takes `"HH:MM"`, hours `< 100`, or ms timestamp); `{"clear":true}` returns to the schedule.
+- `gerdr panel run letgo.set '{"policy":"p1","until":"18:00"}'` — temporarily force one policy by hand (`"policy":""` = only the default policy, timed ones paused; `until` takes `"HH:MM"`, hours `< 100`, or ms timestamp); `{"clear":true}` returns to the schedule.
 - `gerdr panel run settings.get` — read the full settings (including `settings.letgo.policies` and `settings.repos`).
 - `gerdr panel run settings.set '{"letgo":{"policies":[…]}}'` — update the policies (validated and normalized; `policies` replaces the whole list, so read with `settings.get` first). Each policy has:
   - `id`, `name`
