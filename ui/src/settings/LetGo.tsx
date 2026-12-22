@@ -162,9 +162,11 @@ function Now({ st, policies, onChange, onError }: { st: Status | null; policies:
   const call = (input: object) => run<Status>("letgo.set", input).then(onChange, (e) => onError(String(e.message || e)));
   return (
     <Section icon={Clock} title={L("现在", "Now")}>
-      <Row label={L("现在生效的", "In effect now")}>
-        <span className="text-[13px]">{st?.text ?? "…"}</span>
-      </Row>
+      {/* Beside its label, not a Row: a short status pushed to the far edge left the line between them empty */}
+      <p className="text-[13px]">
+        <span className="mr-2 text-muted-foreground">{L("现在生效的", "In effect now")}</span>
+        {st?.text ?? "…"}
+      </p>
       {/* Under the status it changes, not up in the heading's corner (the person, 2026-12-22: 「做在下面」) */}
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
