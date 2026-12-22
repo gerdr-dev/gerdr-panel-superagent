@@ -659,8 +659,8 @@ function heldWhy(mode: MessageMode, kept?: string, why?: string, task?: Task) {
   if (task?.letgo === false)
     return task.holdReason ? L("这个任务没有放行：{r}", "This task is held back from Let it go: {r}", { r: task.holdReason }) : L("这个任务关了 Let it go", "Let it go is off for this task");
   if (mode === "review") return L("发消息设的是「审核」", "Messages are on Review");
-  if (why) return L("agent 要你先看：{why}", "The agent wants you to look first: {why}", { why });
-  return L("发消息是「自动」，agent 判断这条要你看", "Messages are on Auto: the agent left this one to you");
+  if (why) return L("这条消息需要你审核：{why}", "This message needs your review: {why}", { why });
+  return L("这条消息需要你审核", "This message needs your review");
 }
 
 /**
