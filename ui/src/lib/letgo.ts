@@ -22,7 +22,7 @@ export type Gate =
   | "unsure"
   /** A worker's decision (ask_human with options): it picks, the pick is recorded, nobody is asked. */
   | "decide"
-  /** What a worker writes as the user (send_message): sent at once, not a card for the user to send. */
+  /** What the agents write as the user (send_message): sent at once, not a card for the user to send. */
   | "message";
 
 export const GATES: Gate[] = ["inbox", "unsure", "decide", "message"];
@@ -59,10 +59,32 @@ export type Policy = {
   /** Said to the secretary and the workers while it is in effect (red lines, "有八成把握就直接派"). */
   note: string;
   /**
-   * Every message an agent writes as the person waits for their click: a card even to a colleague (otherwise sent at
-   * once) and even when the agent was told to send it. Never together with the "message" gate, which wins.
+   * The messages an agent writes as the person have three modes, whoever they are for (messageMode): the "message" gate
+   * (send directly), this (every one waits for their click), or neither: the agent judges each one (auto).
    */
   review: boolean;
+  /** The person's additions to the auto mode's criteria (AUTO_RULE), winning where the two differ. */
+  messageNote: string;
+};
+
+export type MessageMode = "review" | "auto" | "send";
+
+export const messageMode = (p: Policy): MessageMode => (p.gates.includes("message") ? "send" : p.review ? "review" : "auto");
+
+/**
+ * Whether a message goes at once, by the mode and what the agent asked for. Not by whom it is for: replies and messages
+ * to others once had different rules, which nobody could tell from the page (the person, 2026-12-22: "要不要不用区分
+ * 来源和找人渠道"). An agent may always ask for a card; in auto one that says nothing gets a card.
+ */
+export const sends = (mode: MessageMode, delivery?: "send" | "review") => (mode === "send" ? delivery !== "review" : mode === "auto" && delivery === "send");
+
+/**
+ * How an agent judges a message in auto mode: the panel's criteria, shown on the page above the person's own additions
+ * (messageNote). The English one is in send_message's description.
+ */
+export const AUTO_RULE = {
+  zh: "问问题、催进度、简单确认、你让它发的话，直接发；给结论或答复、做承诺、定时间，涉及钱、权限、线上，或者拿不准的，出卡片。",
+  en: "Sent directly: questions, chasing, simple acknowledgements, words you told it to send. A card: conclusions or answers, commitments or dates, anything about money, permissions or production, or when unsure.",
 };
 
 /** The default policy's id: reserved, no policy of the list takes it. */
@@ -87,21 +109,23 @@ const HHMM = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strings = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(str).filter(Boolean))];
 
-/** A policy's rules: the gates, the narrowing, the people still reviewed, the note. */
-function rules(p: any) {
+/** A policy's rules: the gates, the narrowing, the people still reviewed, the notes. `unsetReview`: `review` never said. */
+function rules(p: any, unsetReview: boolean) {
   const gates = GATES.filter((g) => Array.isArray(p?.gates) && p.gates.includes(g));
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   return {
     gates,
-    scope: typeof p?.scope === "string" ? p.scope.trim() : "",
+    scope: text(p?.scope),
     confirm: strings(p?.confirm),
-    note: typeof p?.note === "string" ? p.note.trim() : "",
-    review: p?.review === true && !gates.includes("message"),
+    note: text(p?.note),
+    review: !gates.includes("message") && (typeof p?.review === "boolean" ? p.review : unsetReview),
+    messageNote: text(p?.messageNote),
   };
 }
 
 // The default has no narrowing and no note (the person, 2026-12-22: "这些不需要"): dropped here too, so nothing the
-// page can't show is ever in force
-const defaultOf = (p?: any): Policy => ({ id: DEFAULT_ID, name: "", times: [], repos: [ANY_REPO], mode: {}, ...rules(p), scope: "", note: "" });
+// page can't show is ever in force. Untouched, its messages are auto
+const defaultOf = (p?: any): Policy => ({ id: DEFAULT_ID, name: "", times: [], repos: [ANY_REPO], mode: {}, ...rules(p, false), scope: "", note: "" });
 
 /** As it comes: no policy, and a default one letting nothing go. */
 export const LETGO_DEFAULTS: LetGo = { policies: [], default: defaultOf() };
@@ -140,7 +164,8 @@ export function normalizeLetGo(raw: any, legacy?: { inboxWork?: unknown; replies
       times: windows(p?.times),
       repos: strings(p?.repos).map((x) => x.replace(/(.)\/+$/, "$1")),
       mode: Object.fromEntries(Object.entries(p?.mode && typeof p.mode === "object" ? p.mode : {}).map(([k, v]) => [k, str(v)]).filter(([k, v]) => k && v)),
-      ...rules(p),
+      // Never said: saved when a closed message gate read "a card, sent when I click", so it stays that
+      ...rules(p, true),
     });
   }
   return { policies, default: defaultOf(r.default) };
@@ -178,15 +203,15 @@ export function activeAt(l: LetGo, at: Date, manual?: Manual): { policies: Polic
 
 /**
  * The default policy as it decides at `at`: with no policy picked by hand ("ask me everything") its gates are closed
- * too. Every-message-waits and the people still reviewed stay: they only ask more.
+ * too and every message waits. The people still reviewed stay.
  */
 export function fallbackOf(l: LetGo, at: Date, manual?: Manual): Policy {
   const none = !!manual && manual.until > at.getTime() && !manual.policy;
-  return { ...l.default, name: L("默认", "Default"), gates: none ? [] : l.default.gates };
+  return { ...l.default, name: L("默认", "Default"), gates: none ? [] : l.default.gates, review: none || l.default.review };
 }
 
 /** Whether a policy changes anything for a worker or the secretary (the default, untouched, does not). */
-export const says = (p: Policy) => !!(p.gates.length || p.review || p.scope || p.note || p.confirm.length);
+export const says = (p: Policy) => !!(p.gates.length || p.review || p.scope || p.note || p.messageNote || p.confirm.length);
 
 const normRepo = (p?: string) => (p ?? "").trim().replace(/(.)\/+$/, "$1");
 
@@ -224,14 +249,14 @@ export const GATE_TEXT: Record<Gate, { label: string; open: string; closed: stri
   inbox: { label: "外面来的活", open: "直接派出去", closed: "放进待办等我过目" },
   unsure: { label: "秘书拿不准时", open: "按说明自己定", closed: "问我" },
   decide: { label: "worker 要拍板时", open: "自己选，记成「替你定了」", closed: "问我" },
-  message: { label: "以我的名义发消息", open: "直接发", closed: "回复出卡片，找同事直接发", review: "每条都等我点" },
+  message: { label: "以我的名义发消息", open: "直接发", closed: "自动", review: "审核" },
 };
 
 export const GATE_TEXT_EN: typeof GATE_TEXT = {
   inbox: { label: "Work from outside", open: "Dispatch it right away", closed: "Put it in To do for me to look at" },
   unsure: { label: "When the secretary isn't sure", open: "Decide by the instructions", closed: "Ask me" },
   decide: { label: "When a worker must decide", open: "Choose, noted as \"decided for you\"", closed: "Ask me" },
-  message: { label: "Messages sent as me", open: "Send directly", closed: "Card for replies, others sent directly", review: "Every one waits for my click" },
+  message: { label: "Messages sent as me", open: "Send directly", closed: "Auto", review: "Review" },
 };
 
 /** GATE_TEXT in the page's language (lib/i18n lang). */

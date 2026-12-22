@@ -14,7 +14,7 @@
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
 // DESIGN.md「Let it go」.
 
-import { ANY_REPO, DEFAULT_ID, activeAt, fallbackOf, says, GATE_TEXT_EN, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
+import { ANY_REPO, DEFAULT_ID, activeAt, fallbackOf, messageMode, says, GATE_TEXT_EN, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
 import { workflow } from "./_config";
 import { DATA, skillFile } from "./_user";
 import { L, lang } from "./_i18n";
@@ -156,7 +156,7 @@ const reposText = (p: Policy, l = lang()) =>
   p.repos.includes(ANY_REPO) ? LL(l, "所有仓库", "all repositories") : p.repos.map(name).join(LL(l, "、", ", ")) || LL(l, "（没选仓库）", "(no repository picked)");
 
 /**
- * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "默认策略（什么都问你）". Shown on the
+ * "策略「a 全放行」（管 annulo）、「白天」（管 所有仓库）（按时间，到 19:00）", or "默认策略". Shown on the
  * Let it go page (letgo.status) in the page's language, and put into agents' messages in English (`l` "en").
  */
 export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang()) {
@@ -166,14 +166,7 @@ export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang(
   if (!c.policies.length) {
     // The default policy is a policy too, so never "no policy in effect": either it applies, or (picked by hand) all
     // is asked (the person, 2026-12-22: 「名字是不是得改下？」)
-    const d = c.fallback;
-    const every = d.review ? LL(l, "，每条消息都等你点", ", every message waits for a click") : "";
-    const asked = LL(l, "什么都问你", "everything is asked") + every;
-    const text = d.gates.length
-      ? LL(l, "默认策略", "the default policy")
-      : c.by === "manual"
-        ? asked
-        : LL(l, "默认策略（{x}）", "the default policy ({x})", { x: asked });
+    const text = c.by === "manual" && !c.fallback.gates.length ? LL(l, "什么都问你", "everything is asked") : LL(l, "默认策略", "the default policy");
     return text + more;
   }
   const rest = c.policies.some((p) => p.repos.includes(ANY_REPO)) ? "" : LL(l, "，其余按默认策略", ", the default policy for the rest");
@@ -181,10 +174,18 @@ export function policyText(c: ReturnType<typeof current>, l: "zh" | "en" = lang(
 }
 
 // Agents' messages: the gates in English
+const MESSAGE_LINE = {
+  review: "every message is a card for the user, whatever delivery you pass",
+  auto: "you judge each message and pass delivery, as send_message describes",
+  send: "sent directly (pass delivery review only when the user should see it first)",
+};
+
 const gateLine = (p: Policy, g: Gate) => {
   const t = GATE_TEXT_EN[g];
-  const state = p.gates.includes(g) ? t.open : g === "message" && p.review ? `${t.review} (whatever delivery you pass, colleagues included)` : t.closed;
-  return `${t.label}: ${state}`;
+  if (g !== "message") return `${t.label}: ${p.gates.includes(g) ? t.open : t.closed}`;
+  const mode = messageMode(p);
+  const own = mode === "auto" && p.messageNote ? `\n  The user's additions for judging (they win where they differ): ${p.messageNote}` : "";
+  return `${t.label}: ${mode === "send" ? t.open : mode === "review" ? t.review : t.closed} (${MESSAGE_LINE[mode]})${own}`;
 };
 
 /**
@@ -203,8 +204,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
       return (
         `[Let it go] This task is held back from ${which}` +
         (holdReason ? `: by its note it needs the user (${holdReason})` : ": the user turned Let it go off for it") +
-        `. Work as if nothing were let go: ask them about decisions, and messages to this task's conversations go to them as cards to send.` +
-        (p.review ? " Every other message you write waits for their click too." : "")
+        `. Work as if nothing were let go: ask them about decisions, and every message you write goes to them as a card to send.`
       );
     }
     if (taskLetgo) {
@@ -216,14 +216,14 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
         (p.note ? `\n\nThe note of ${which}:\n${p.note}` : "")
       );
     }
-    if (!p.gates.some((g) => g === "decide" || g === "message") && !p.review && !p.scope && !p.note) return "";
+    if (!p.gates.some((g) => g === "decide" || g === "message") && !p.review && !p.scope && !p.note && !p.messageNote) return "";
     const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
     const scope = p.scope ? `\nWork this policy covers: ${p.scope}` : "";
     const red = p.gates.includes("decide") || p.gates.includes("message") ? `\n${RED_LINES}` : "";
     const whose = p.id === DEFAULT_ID ? "No policy covers your repository, so the default one applies" : `The policy for your repository is "${p.name}"`;
     return `${head}\n${whose}:\n- ${gateLine(p, "decide")}\n- ${gateLine(p, "message")}${confirm}${scope}${red}${p.note ? `\n\nThis policy's red lines & notes:\n${p.note}` : ""}`;
   }
-  const forMe = (p: Policy) => p.gates.includes("inbox") || p.gates.includes("unsure") || p.review || !!p.scope || !!p.note;
+  const forMe = (p: Policy) => p.gates.some((g) => g !== "decide") || p.review || !!p.scope || !!p.note || !!p.messageNote;
   if (![...c.policies, c.fallback].some(forMe)) return "";
   // Whole once per set of policies (the notes can be long), then a line on each message
   const key = `${c.until ?? ""}:${JSON.stringify([c.policies, c.fallback])}`;
@@ -233,7 +233,7 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
     (p) =>
       (p.id === DEFAULT_ID ? "### The default policy, for every repository none above holds, and for your own messages" : `### "${p.name}" for ${reposText(p, "en")}`) +
       `\n- Work it covers: ${p.scope || "all work in these repositories"}\n- ${gateLine(p, "inbox")}\n- ${gateLine(p, "unsure")}` +
-      (p.review ? `\n- ${gateLine(p, "message")}` : "") +
+      (messageMode(p) !== "auto" || p.messageNote ? `\n- ${gateLine(p, "message")}` : "") +
       (p.confirm.length ? `\n- The user still reviews: ${p.confirm.join(", ")}` : "") +
       (p.note ? `\nRed lines & notes:\n${p.note}` : ""),
   );

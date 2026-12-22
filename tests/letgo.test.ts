@@ -1,6 +1,6 @@
 // bun test tests/letgo.test.ts — the default policy and what holds a message back, through the real send_message.
 import { expect, test } from "bun:test";
-import { opens, policyFor } from "../local/_letgo";
+import { agentText, opens, policyFor } from "../local/_letgo";
 import { send_message } from "../local/board";
 import { diff } from "../local/_config";
 import { normalize } from "../ui/src/lib/settings";
@@ -34,14 +34,21 @@ function panel(letgo: object, task: object = {}) {
   return { ctx, sent, send: (delivery?: "send" | "review") => send_message({ text: "done", to: "e1", delivery }, ctx) };
 }
 
+const always = [{ days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "24:00" }];
+const policy = (p: object) => ({ id: "p1", repos: ["/repo"], times: always, ...p });
+
 const cases: [string, object, object, "send" | "review" | undefined, boolean][] = [
-  ["untouched default: a card", {}, {}, undefined, false],
-  ["untouched default: told to send", {}, {}, "send", true],
-  ["default sends directly", { default: { gates: ["message"] } }, {}, undefined, true],
-  ["default holds every message", { default: { review: true } }, {}, "send", false],
-  ["the task's own switch still lets it go", { default: { review: true } }, { letgo: true }, undefined, true],
-  ["a policy over the repository beats the default", { default: { review: true }, policies: [{ id: "p1", repos: ["/repo"], gates: ["message"], times: [{ days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "24:00" }] }] }, {}, undefined, true],
-  ["a conversation the default still reviews", { default: { gates: ["message"], confirm: ["dm"] } }, {}, undefined, false],
+  ["auto: nothing said is a card", {}, {}, undefined, false],
+  ["auto: the agent sends", {}, {}, "send", true],
+  ["send directly: nothing said goes", { default: { gates: ["message"] } }, {}, undefined, true],
+  ["send directly: the agent may still ask", { default: { gates: ["message"] } }, {}, "review", false],
+  ["review holds every message", { default: { review: true } }, {}, "send", false],
+  ["the task's own switch sends", { default: { review: true } }, { letgo: true }, undefined, true],
+  ["a task held back gets cards", { default: { gates: ["message"] } }, { letgo: false }, "send", false],
+  ["a policy over the repository beats the default", { default: { review: true }, policies: [policy({ gates: ["message"] })] }, {}, undefined, true],
+  ["a policy saved before there were three modes still waits", { policies: [policy({ gates: ["decide"] })] }, {}, "send", false],
+  ["a policy set to auto", { policies: [policy({ gates: [], review: false })] }, {}, "send", true],
+  ["a conversation still reviewed", { default: { gates: ["message"], confirm: ["dm"] } }, {}, "send", false],
 ];
 
 for (const [name, letgo, task, delivery, goes] of cases)
@@ -64,4 +71,10 @@ test("an untouched default is not stored, and no policy can take its id", () => 
   const l = normalize({ letgo: { policies: [{ id: "default" }], default: { gates: ["message"], review: true } } }).letgo;
   expect(l.policies[0].id).toBe("p1");
   expect(l.default.review).toBe(false);
+});
+
+test("the person's additions to auto reach the worker", () => {
+  const { ctx } = panel({ default: { messageNote: "show me anything to Alex" } });
+  expect(agentText(ctx, "worker", "/repo")).toContain("show me anything to Alex");
+  expect(agentText(panel({}).ctx, "worker", "/repo")).toBe("");
 });

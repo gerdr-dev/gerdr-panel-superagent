@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Clock, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import clsx from "clsx";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "../components/Button";
 import { input, useAgents, type AgentOption } from "../components/pickers";
 import { SaveBar } from "../components/SaveBar";
@@ -8,7 +8,7 @@ import { useUnsaved } from "../components/unsaved";
 import { run } from "../lib/gerdr";
 import { normalize, type Settings } from "../lib/settings";
 import { reloadLetgoNow } from "../lib/letgoNow";
-import { ALL_DAYS, ANY_REPO, dayNames, gateText, GATES, type Policy, type Window } from "../lib/letgo";
+import { ALL_DAYS, ANY_REPO, AUTO_RULE, dayNames, gateText, GATES, messageMode, type Policy, type Window } from "../lib/letgo";
 import { Row, MODES, Section } from "./Settings";
 import { L, lang } from "../lib/i18n";
 
@@ -124,7 +124,7 @@ export default function LetGoPage() {
               onClick={() =>
                 setPolicies([
                   ...policies,
-                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], scope: "", confirm: [], mode: { claude: "", codex: "" }, note: "", review: false },
+                  { id: newId(policies), name: L("策略 {n}", "Policy {n}", { n: policies.length + 1 }), times: [{ days: [1, 2, 3, 4, 5], from: "09:00", to: "19:00" }], gates: [], repos: [], scope: "", confirm: [], mode: { claude: "", codex: "" }, note: "", review: false, messageNote: "" },
                 ])
               }
             >
@@ -283,13 +283,14 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
         stack
         hint={
           fallback
-            ? L("没放开的照旧问你。发消息中间那一档：回任务来的那段对话出卡片（你在对话里明确让它发的直接发），找别的同事直接发。要每一条都经过你，选「每条都等我点」。", "Closed steps still ask you. The middle choice for messages: replies to the conversation a task came from are cards (sent directly when you told the agent to), messages to other people go at once. To click every single one, pick “Every one waits for my click”.")
+            ? L("没放开的照旧问你。", "Closed steps still ask you.")
             : L("只有同时满足上面的工作目录、时间和「管哪些活」，这些放行才生效；没放开的照旧问你。", "Only applies when work matches the folders, time, and “Work it covers” above; closed steps still ask you.")
         }
       >
         <div className="space-y-1.5">
           {GATES.map((g) => (
-            <div key={g} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <Fragment key={g}>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
               <span className="text-muted-foreground">{gateText(lang)[g].label}</span>
               <div className="inline-flex rounded-md border p-0.5">
                 {(g === "message" ? (["review", "closed", "open"] as const) : (["closed", "open"] as const)).map((c) => {
@@ -306,11 +307,13 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
                 })}
               </div>
             </div>
+            {g === "message" && <MessageHow p={p} onChange={onChange} />}
+            </Fragment>
           ))}
         </div>
       </Row>
 
-      <Row label={L("仍要你过目的人", "People you still review")} stack hint={L("一行一个：Slack 成员 id、显示名（包含就算）、或者对话 / 频道 id。就算放开了「以我的名义发消息」，给他们的消息也出卡片等你发。", "One per line: a Slack member id, a display name (contains counts), or a conversation / channel id. Even with “Messages as me” let go, messages to them wait on a card for you to send.")}>
+      <Row label={L("仍要你过目的人", "People you still review")} stack hint={L("一行一个：Slack 成员 id、显示名（包含就算）、或者对话 / 频道 id。不管发消息选哪一档，给他们的消息都出卡片等你发。", "One per line: a Slack member id, a display name (contains counts), or a conversation / channel id. Whatever the message choice, messages to them wait on a card for you to send.")}>
         <textarea
           className={clsx(input, "h-16 py-1.5")}
           value={confirm}
@@ -361,6 +364,31 @@ function PolicyCard(props: { p: Policy; fallback?: boolean; repos: string[]; fir
         />
       </Row>}
     </Section>
+  );
+}
+
+/** What the chosen message mode does; in auto, the criteria and the person's own additions to them. */
+function MessageHow({ p, onChange }: { p: Policy; onChange: (p: Policy) => void }) {
+  const mode = messageMode(p);
+  return (
+    <div className="space-y-1.5 text-[12px] text-muted-foreground">
+      <p>
+        {mode === "review"
+          ? L("每条都出卡片，你点了才发；你在对话里让它发的也一样。", "Every message is a card you click to send, even ones you told the agent to send.")
+          : mode === "send"
+            ? L("不出卡片，直接以你的名义发出去。", "No card: sent as you at once.")
+            : L("AI 看内容决定，发给谁都一样。{rule}", "The agent decides by what it says, whoever it's for. {rule}", { rule: AUTO_RULE[lang] })}
+      </p>
+      {mode === "auto" && (
+        <textarea
+          className={clsx(input, "h-16 py-1.5 text-foreground")}
+          value={p.messageNote}
+          aria-label={L("你对「自动」的补充", "Your additions for Auto")}
+          placeholder={L("你的补充（和上面冲突时以你的为准），例：发给 leader 的先给我看；回复客服群的直接发", "Your additions (they win over the above), e.g. show me anything to my lead first; reply to the support channel directly")}
+          onChange={(e) => onChange({ ...p, messageNote: e.target.value })}
+        />
+      )}
+    </div>
   );
 }
 

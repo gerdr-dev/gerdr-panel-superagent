@@ -34,16 +34,15 @@ Use your own messaging tools only to look things up: finding people, finding DM 
   `kind: task` is where the task came from or was merged in; `waiting` is one where you're waiting for someone's reply. To answer a particular message, use its message number (every message passed to you has one).
   - The dispatch message was rewritten by the secretary or me and often doesn't say where the message came from: don't conclude from it that "nothing is tied to this"; go by `conversations`.
   - When people in different conversations asked different things, write and send separately, each as words to that person.
-  - With a policy covering this repository, send by the policy. I may have every message wait for my click: then it's a card whatever you pass, colleagues included. Without one, by default a "Send / Don't send" card comes up on my side, showing the recipient and what you wrote, and I can edit the text before sending;
-    when I explicitly told you to send this to them, pass `delivery: "send"` to send directly.
+  - Pass `delivery` on every message (`send` or `review`), judged as `send_message` describes and by what my Let it go setting adds (`letgo` in `my_task`), whoever the message is for. A `review` card shows the recipient and what you wrote, and I can edit the text before sending.
   - Once a card is up, don't wait and don't ask; carry on. Whether I sent it or not, a line before your next message tells you (that you sent oN to …), and after that don't say it's waiting for me to look.
   - When the conversation moves on (I answered there myself, the other side's question changed), your draft not yet sent (oN, in messages to you and in `my_task`'s `outbox`)
     is stale: `drop_reply` it at once, and to say it differently, `send_message` with `replaces`; don't leave me an out-of-date message to send.
 - **Reaching other people** (asking a colleague for approval, chasing a review, asking how things stand, nudging in a conversation you're waiting on): `to` can be a DM id (`D0…`),
   a member id (`U0…`, opens a DM with them first), a message link or event id (posted in that thread), a channel id,
   or the link / key of something whose messages came in lately (e.g. a Meegle work item's link: posted as a comment there). `name` is what I call them (Biao-ge), shown on the card.
-  - Sent directly, with a card in your conversation: the recipient, the whole message, "Sent" and the time; no click from me needed. To have me look first, pass `delivery: "review"`;
-    people on the policy's "People you still review" list also get a card.
+  - One that goes at once (`delivery: "send"`, unless my setting holds everything) leaves a card in your conversation: the recipient, the whole message, "Sent" and the time; no click from me needed.
+    People on the policy's "People you still review" list always get a card for me.
   - To wait for their reply: `wait_for` with a `message` item, `conversation` set to the same DM id or link (a member id won't do; look up the DM id first).
 - If my memory still says "send messages with tool xx, post the result back to the original conversation", that's an old rule from before `send_message`; follow this instead.
 - A task with no tied conversation (one I created by hand, the second half split out, one handed over) that needs to answer the person who came to me: `to` is their DM id or the message link.

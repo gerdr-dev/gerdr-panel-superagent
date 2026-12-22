@@ -16,7 +16,7 @@ import { GENERAL, MEMORY, nameOf } from "./_memory";
 import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
 import { agentText, confirmFor, logDone, NOTE, policyFor, taskOpens } from "./_letgo";
-import { DEFAULT_ID } from "../ui/src/lib/letgo";
+import { messageMode, sends } from "../ui/src/lib/letgo";
 import { newFrom } from "./tasks";
 import { L, T, lang, say, sayAll, setLang, type Text } from "./_i18n";
 
@@ -98,10 +98,9 @@ export const tools = {
   send_message: {
     description:
       "Write to someone as the user, in a chat (Slack, a Meegle work item…): the people in the conversations your task came from or follows, or anyone else (a colleague asked for a review, an approval, how something stands). to is always required: nothing is picked for you. A task may hold several conversations (two people's messages made one task): my_task's conversations lists them, each with the `to` that answers there, and each message passed to you comes with its id — decide yourself who each message is for. This is the only way to send a message as the user: never with another command-line tool or an API, so the user sees in the task what went out. " +
-      "To one of the task's own conversations: the applicable Let it go policy decides first; if none covers this repository, delivery send only when the user explicitly asked you to send this to them, otherwise review (the default) puts an editable Send / Don't send card before the user and you carry on without waiting. " +
-      "To anyone else: sent at once and shown in the task as a sent message (delivery review to have the user look first; a policy's always-review recipients still get a card). The user may have every message wait for their click (the policy covering the repository, or their default one): then each is a card, whatever delivery says. To wait for their answer, wait_for a message item on the same conversation. " +
+      "delivery says whether it goes at once (send) or waits on an editable Send / Don't send card for the user while you carry on without waiting (review; also when omitted). Their Let it go setting for messages says how far that is yours, the same whoever you write to: Review: every message is a card whatever you pass. Auto (unless they chose otherwise): you judge each message. send for asking a question, chasing or nudging, a simple acknowledgement, or words the user told you to send; review for a conclusion or an answer, a commitment or a date, anything about money, permissions or production, or when you are unsure; their own additions (my_task's letgo) win where they differ. Send directly: it goes unless you pass review. People on a policy's always-review list get a card in any case. To wait for their answer, wait_for a message item on the same conversation. " +
       "Not for a task someone asked of the user through another panel (my_task shows requestedBy): that's reply_requester. " +
-      "The secretary (no task) uses it too, only when the user told it to write (or a Let it go policy let it decide for them): to answer a message it was given, to is its cN, and it is a draft card unless delivery send; anyone else is sent at once.",
+      "The secretary (no task) uses it too, only when the user told it to write (or a Let it go policy let it decide for them); to answer a message it was given, to is its cN.",
     input: {
       type: "object",
       properties: {
@@ -117,7 +116,7 @@ export const tools = {
           type: "string",
           enum: ["send", "review"],
           description:
-            "The task's own conversations (no Let it go policy covering this repository): send only if the user explicitly asked you to send this to them; review (default) shows the user a draft. Anyone else: send (default) or review. An applicable policy takes precedence, including its recipients who always require review.",
+            "send: it goes at once; review (also when omitted): a card the user sends. How to choose is in the tool's description; their Let it go setting takes precedence.",
         },
         replaces: { type: "string", description: "A draft of yours still waiting for the user (o1) that this one replaces: it is taken back" },
       },
@@ -212,8 +211,8 @@ export function instructions(input: unknown, ctx: Ctx) {
         `(my_task's conversations lists each, with the to that answers there): this task IS linked to them, even when the ` +
         `brief doesn't say so. To write to the people there, use send_message with that to, never another tool; ` +
         `nothing is picked for you — when two people's messages made this task, decide whom each message is for. ` +
-        `It puts an editable Send / Don't send card before the user, or sends: if no policy applies, use delivery: send when the ` +
-        `user explicitly tells you to send that message to that recipient, otherwise review and carry on without waiting. An applicable policy takes precedence.`
+        `Pass delivery on each message as send_message describes: it sends, or puts an editable Send / Don't send card before ` +
+        `the user and you carry on without waiting. Their Let it go setting takes precedence.`
       : "") +
     (t.assigned
       ? ` ${t.assigned.by ?? "Someone"} asked the user for this task (through ${t.origin?.source ?? "another panel"}): they ` +
@@ -683,21 +682,15 @@ export async function send_message(
   if (replaced) withdraw(ctx, t.id, replaced, T("superagent.reason.replacedByNewer"));
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
-  // The task let go by hand sends as an open gate would (the policy's people still reviewed stay reviewed: `kept`)
-  // Held back (letgo false): as with no policy, a card for the user
-  // The default policy with its gate closed says nothing either way (delivery decides), unlike a policy's closed gate
-  const open = policy.gates.includes("message");
-  const policySends = t.letgo ? true : t.letgo === false ? undefined : policy.id === DEFAULT_ID ? open || undefined : open;
-  // Every message waits for the user's click, whatever the worker passes; the task's own switch still lets it go
-  const every = !t.letgo && policy.review;
-  // The task's own conversation: a draft unless the policy or the user says send. Anyone else: sent, the card only says
-  // so (the user, 2026-12-02: "not a card for me to click, just a note that it was sent"), unless the worker asks for review
-  const send = own ? (policySends ?? input.delivery === "send") : input.delivery !== "review";
-  if (!kept && !every && send) {
+  // The task let go by hand sends (the policy's people still reviewed stay reviewed: `kept`); held back (letgo false),
+  // every message is a card; else the policy's mode, the same whoever it is for
+  const mode = t.letgo ? "send" : t.letgo === false ? "review" : messageMode(policy);
+  const send = sends(mode, input.delivery);
+  if (!kept && send) {
     // Waits until it's in the chat: a failure is this tool's error, so the worker never believes it went (2026-12-18)
     const d = deliverTo(ctx, msg, text, { agent: t.agent, session: t.session });
     if (d.state === "failed") throw new Error(notDelivered(where, d));
-    if (policySends && own) logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
+    if (own) logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
     update(ctx, (s) => {
       const x = find(s, t.id);
       note(x, T("superagent.note.sentTo", { w: where, text }));
@@ -717,7 +710,7 @@ export async function send_message(
   const others = pendingFor(find(load(ctx).store, t.id), msg).filter((x) => x.id !== o.id);
   return {
     note:
-      (kept ? `The policy in effect still has the user look first at "${kept}", so this wasn't sent directly. ` : every ? "The user has every message wait for their click, so this wasn't sent directly. " : "") +
+      (kept ? `The policy in effect still has the user look first at "${kept}", so this wasn't sent directly. ` : mode === "review" ? "Every message of yours waits for the user's click here, so this wasn't sent directly. " : "") +
       "Handed to the user to look at: they decide whether it goes, and you won't hear the outcome. Don't wait, don't ask, carry on with your work; no need to write these words again in your reply." +
       (others.length ? `\nYou have other unsent drafts in the same conversation:\n${draftLines(others)}\nAny replaced by this one or out of date, take back now with drop_reply.` : ""),
     gerdrCard: { type: "task-outgoing", ref: `${t.id}~${o.id}`, project: ctx.workspace.project, task: t.id, where, text },
@@ -750,10 +743,11 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   if (replaced) secWithdraw(ctx, replaced, T("superagent.reason.replacedByNewer"));
   const open = it && (it.state === "pending" || it.state === "waiting" || it.state === "unavailable");
   const settle = open ? `${it!.id} isn't settled yet: if answering was all, superagent.decide it as ignore (reason: answered for the user); if there's work in it, accept / attach as usual.` : "";
-  const send = it ? input.delivery === "send" : input.delivery !== "review";
   const policy = policyFor(ctx);
   const kept = confirmFor(policy, to as any);
-  if (send && !kept && !policy.review) {
+  const mode = messageMode(policy);
+  const send = sends(mode, input.delivery);
+  if (send && !kept) {
     const d = deliverTo(ctx, msg, text, { session: ctx.caller.session, role: "router" });
     if (d.state === "failed") throw new Error(notDelivered(to.where, d));
     logDone(ctx, { kind: "sent", text: L("{w}：{text}", "{w}: {text}", { w: to.where, text }) });
@@ -766,7 +760,7 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   const others = secDrafts(ctx).filter((x) => x.state === "pending" && x.id !== o.id && x.to.source === msg.source && (x.to.key ?? "") === (msg.key ?? ""));
   return {
     note:
-      (!send ? "" : kept ? `The user still looks first at "${kept}", so this wasn't sent directly. ` : "The user has every message wait for their click, so this wasn't sent directly. ") +
+      (kept ? `The user still looks first at "${kept}", so this wasn't sent directly. ` : mode === "review" ? "Every message of yours waits for the user's click, so this wasn't sent directly. " : "") +
       "Handed to the user to look at: they edit it on the card and decide whether it goes; your next message tells you the outcome. Don't wait, don't ask; no need to write these words again in your reply. " +
       settle +
       (others.length ? `\nYou have other unsent drafts in the same conversation:\n${draftLines(others)}\nAny replaced by this one or out of date, take back now with drop_reply.` : ""),

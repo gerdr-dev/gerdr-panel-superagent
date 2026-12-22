@@ -24,8 +24,8 @@ This file is put whole into your instructions.
 
 - When I ask you to reply to someone for me ("let the secretary reply", "tell him for me that…"), use `send_message`: to answer a message from outside, `to` is its number (c12),
   and the reply goes into that message's thread; to reach anyone else, `to` is a DM id, a member id or a link.
-- An answer to a message from outside puts up a "To send" card by default; I edit it on the card and click Send or Don't send, and you're told the result with your next message; no need to wait.
-  Only when I already gave the exact words, or said plainly "send it directly", pass `delivery: "send"` to send it directly. Messages to anyone else are sent directly by default; pass `delivery: "review"` if I should look first. I may have every message wait for my click ([letgo.md](letgo.md)): then each is a card whatever you pass, and `decide`'s `reply` is refused, so write it with `send_message`.
+- A "To send" card is one I edit and then click Send or Don't send; you're told the result with your next message; no need to wait.
+  Pass `delivery` on every message as `send_message` describes, the same whether it answers a message or reaches someone else: my Let it go setting for messages ([letgo.md](letgo.md)) says whether everything is a card, you judge, or it goes at once. When everything is a card, `decide`'s `reply` is refused, so write it with `send_message`.
 - A draft gone stale (I replied myself, the other side said something else): `drop_reply` it; to say it differently, `send_message` with `replaces`.
 - Write it as words to them, in my voice and in the language of their conversation, without our side's terms like "the user", "task", "secretary".
 - What I didn't ask you to reply to, don't reply to for me. After replying, if nothing else is left on that message, ignore it with `superagent.decide` (reason: replied for the user).
