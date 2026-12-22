@@ -1055,6 +1055,26 @@ export async function switchAgent(input: { id: string; session: string; agent: s
 }
 
 /**
+ * Closes the conversations a task was switched away from (switchAgent), on every device: { id }. Its own step, called
+ * by the page once the new conversation has taken the old one's pane: closing takes the pane away, and done inside
+ * switchAgent it would be gone before the page could put the new one there. Without it only the device that switched
+ * let the old one go, and only when it found its pane: the old agent's tab stayed under the same title, open to be
+ * typed into, a second worker on the task (t706, 2026-12-22). The conversations are kept, 链路 still opens them.
+ */
+export async function closeReplaced(input: { id: string }, ctx: Ctx) {
+  const t = find(load(ctx).store, input.id);
+  const closed: string[] = [];
+  for (const id of t.sessions ?? []) {
+    if (id === t.session) continue;
+    const s = ctx.sessions.get(id);
+    // Someone went on in it after all: not cut off
+    if (!s || (s.status !== "idle" && s.status !== "error")) continue;
+    await ctx.sessions.close(id).then(() => closed.push(id), (e: any) => ctx.log(`closing ${id}, replaced on ${t.id}: ${e?.message ?? e}`));
+  }
+  return { closed };
+}
+
+/**
  * Which agent / model / effort a worker runs on. The defaults (设置 → worker) go with their agent: a model named there is
  * that agent's (a claude model means nothing to codex), so a task on another agent only gets a model it names itself.
  */

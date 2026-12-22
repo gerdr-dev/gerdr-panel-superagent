@@ -457,7 +457,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const taskMenu = (t: Task, session: string) => {
     const menu = agentMenu(session, byId[session]?.agent, async (id) => {
       const next = (await act("switchAgent", { id: t.id, session, agent: id })) as Task;
-      if (next.session) showInCode(next.session, session);
+      if (!next.session) return;
+      showInCode(next.session, session);
+      // The old one had no pane here (its tab closed, switched from the list): nothing was replaced, so shown as usual
+      showInCode(next.session);
+      await act("closeReplaced", { id: t.id });
     });
     // 忽略所有等你 in the row's right-click menu and the pane's ⋯ too: from the list, without opening the task first
     const ignore = openAsks(t).length || heldOut(t).length ? [{ ...ignoreItem(() => void ignoreAll([t])), label: L("忽略所有等你", "Ignore all that needs you") }] : [];
