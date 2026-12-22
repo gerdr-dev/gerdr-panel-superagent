@@ -22,7 +22,7 @@ const KICKER: Record<EventKind, () => string> = {
   join: () => L("加了一部分", "Part added"),
   tell: () => L("告诉另一部分", "Told another part"),
   handBack: () => L("交回 Superagent", "Handed back to Superagent"),
-  remember: () => L("记住了", "Remembered"),
+  remember: () => L("记忆", "Memory"),
   message: () => L("发给你", "Needs you"),
   reply: () => L("发出去了", "Sent"),
   decided: () => L("按策略替你定了", "Decided for you by policy"),

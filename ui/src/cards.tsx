@@ -362,16 +362,27 @@ export function TaskSteps({ card, session, corner }: CardProps & { /** On the fi
 }
 registerCard("task-steps", TaskSteps);
 
+/**
+ * A one-line record in the chat. It sits between the chat's own folded tool rows ("ran 2 commands"), so it takes their
+ * measures (@gerdr/chat GroupHeader: 14px icon, 13px text, no indent): smaller and indented, its icon stood out of
+ * their column (the user, 2026-12-22).
+ */
+function QuietLine({ icon: Icon, children }: { icon: typeof Activity; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 py-[3px] text-[13px] text-muted-foreground">
+      <Icon className="mt-[3px] size-3.5 shrink-0" />
+      <span className="min-w-0 line-clamp-2">{children}</span>
+    </div>
+  );
+}
+
 /** A step / question the worker took back (cancel_human): a quiet line in its chat, with why. */
 function TaskTakenBack({ card }: CardProps) {
   return (
-    <div className="my-1 flex items-baseline gap-1.5 px-1 text-[12px] text-muted-foreground">
-      <Undo2 className="size-3 shrink-0 translate-y-0.5" />
-      <span className="min-w-0">
-        {card.title}
-        {card.body ? `${L("：", ": ")}${card.body}` : ""}
-      </span>
-    </div>
+    <QuietLine icon={Undo2}>
+      {card.title}
+      {card.body ? `${L("：", ": ")}${card.body}` : ""}
+    </QuietLine>
   );
 }
 
@@ -504,14 +515,12 @@ function TaskEvent({ card }: CardProps) {
   const Icon = EVENT_ICON[kind] ?? Activity;
   if (e.level === "line")
     return (
-      <div className="my-1 flex items-baseline gap-1.5 px-1 text-[12px] text-muted-foreground">
-        <Icon className="size-3 shrink-0 translate-y-0.5" />
-        <span className="min-w-0 line-clamp-2">
-          <span className="text-foreground/80">{e.kicker}</span>
-          {e.title ? L("：{t}", ": {t}", { t: e.title }) : ""}
-          {e.body ? L("（{b}）", " ({b})", { b: e.body }) : ""}
-        </span>
-      </div>
+      <QuietLine icon={Icon}>
+        {/* Memory cards made before 2026-12-22 say 记住了 in their heading, odd over a line that deleted one */}
+        <span className="text-foreground/80">{kind === "remember" ? e.kicker?.replace(/^(记住了|Remembered)/, L("记忆", "Memory")) : e.kicker}</span>
+        {e.title ? L("：{t}", ": {t}", { t: e.title }) : ""}
+        {e.body ? L("（{b}）", " ({b})", { b: e.body }) : ""}
+      </QuietLine>
     );
   return (
     <div className={`my-1.5 rounded-lg border border-l-2 bg-card px-3 py-2 ${EDGE[kind] ?? "border-l-brand"}`}>
