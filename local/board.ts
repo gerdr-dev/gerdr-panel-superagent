@@ -120,7 +120,7 @@ export const tools = {
         },
         why: {
           type: "string",
-          description: "With delivery review: why the user should look before it goes, one short sentence in their language, shown on the card. Required where their setting is Send directly",
+          description: "One short sentence in the user's language, shown on the card where the message departs from their setting. On Send directly with delivery review (required): why they should look before it goes. On Auto with delivery send: why it can go without them looking (just a nudge). The reason, not what the message says",
         },
         replaces: { type: "string", description: "A draft of yours still waiting for the user (o1) that this one replaces: it is taken back" },
       },
@@ -653,14 +653,25 @@ function needsWhy(mode: MessageMode, delivery?: "send" | "review", why?: string)
   );
 }
 
-/** What the card says about why it waits for the user's click, so a held one never reads as Let it go not working. */
-function heldWhy(mode: MessageMode, kept?: string, why?: string, task?: Task) {
-  if (kept) return L("「{c}」在仍要你过目的名单里", "\"{c}\" is on the list you still review", { c: kept });
+/**
+ * The line on a draft card, only where waiting is the exception: with messages sent directly, so a held one never reads
+ * as Let it go not working. On Review and Auto a card is the usual thing, and a line on every one of them said nothing
+ * (the user, 2026-12-22). `usual`: the mode without what held this one back.
+ */
+function heldWhy(usual: MessageMode, kept?: string, why?: string, task?: Task) {
+  if (usual !== "send") return undefined;
+  if (kept) return L("这条消息需要你审核：「{c}」在仍要你过目的名单里", "This message needs your review: \"{c}\" is on the list you still review", { c: kept });
   if (task?.letgo === false)
-    return task.holdReason ? L("这个任务没有放行：{r}", "This task is held back from Let it go: {r}", { r: task.holdReason }) : L("这个任务关了 Let it go", "Let it go is off for this task");
-  if (mode === "review") return L("发消息设的是「审核」", "Messages are on Review");
-  if (why) return L("这条消息需要你审核：{why}", "This message needs your review: {why}", { why });
-  return L("这条消息需要你审核", "This message needs your review");
+    return task.holdReason
+      ? L("这条消息需要你审核：这个任务没有放行，{r}", "This message needs your review: the task is held back from Let it go, {r}", { r: task.holdReason })
+      : L("这条消息需要你审核：这个任务关了 Let it go", "This message needs your review: Let it go is off for this task");
+  return L("这条消息需要你审核：{why}", "This message needs your review: {why}", { why: why ?? "" });
+}
+
+/** The other way round, on a sent card: on Auto going without the user's click is the exception; sent directly, it isn't. */
+function sentWhy(usual: MessageMode, why?: string) {
+  if (usual !== "auto") return undefined;
+  return why ? L("这条消息自动发送，没经你审核：{why}", "Sent automatically, without your review: {why}", { why }) : L("这条消息自动发送，没经你审核", "Sent automatically, without your review");
 }
 
 /**
@@ -726,10 +737,10 @@ export async function send_message(
         "No need to paste it again in your reply: the card shows it. " +
         (!own && !to.followed ? `To wait for their answer, wait_for with a message item, conversation ${to.conversation}.` : ""),
       // Whom it was for heads the card, the words below it, then Sent (已发送) and the time (the user, 2026-12-02), as a draft card the user sent
-      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: sentKicker(where, d) }),
+      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: sentKicker(where, d), body: sentWhy(mode, why) }),
     };
   }
-  const held = heldWhy(mode, kept, why, t);
+  const held = heldWhy(t.letgo ? "send" : messageMode(policy), kept, why, t);
   const o = hold(ctx, t.id, text, msg, where, held);
   // Earlier drafts to the same conversation still waiting: the user would see two answers to one question (t202)
   const others = pendingFor(find(load(ctx).store, t.id), msg).filter((x) => x.id !== o.id);
@@ -780,7 +791,7 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
     logDone(ctx, { kind: "sent", text: L("{w}：{text}", "{w}: {text}", { w: to.where, text }) });
     return {
       note: sentNote(to.where, d) + "No need to paste it again in your reply: the card shows it. " + settle,
-      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: sentKicker(to.where, d) }),
+      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: sentKicker(to.where, d), body: sentWhy(mode, why) }),
     };
   }
   const held = heldWhy(mode, kept, why);

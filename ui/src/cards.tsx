@@ -537,6 +537,8 @@ function TaskEvent({ card }: CardProps) {
             <div className="mt-1.5 rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed text-muted-foreground">
               <Md chat>{replyMd(e.title, /slack/i.test(e.kicker ?? ""))}</Md>
             </div>
+            {/* Why it went without the user's click (board.ts sentWhy), where a draft card says why it waited */}
+            {e.body && <p className="mt-1.5 text-[12px] text-muted-foreground">{e.body}</p>}
             <div className="mt-1.5 flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
               <span className="text-ok">{[L("已发送", "Sent"), e.at ? new Date(e.at).toTimeString().slice(0, 5) : ""].filter(Boolean).join(" · ")}</span>
             </div>
@@ -544,7 +546,7 @@ function TaskEvent({ card }: CardProps) {
         ) : (
           <p className="mt-1 whitespace-pre-wrap text-[13px]">{e.title}</p>
         ))}
-      {e.body && <p className="mt-1 whitespace-pre-wrap text-[12px] text-muted-foreground">{e.body}</p>}
+      {e.body && kind !== "reply" && <p className="mt-1 whitespace-pre-wrap text-[12px] text-muted-foreground">{e.body}</p>}
       {e.links && (
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
           {e.links.map((l) => (

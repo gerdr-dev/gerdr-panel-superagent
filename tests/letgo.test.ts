@@ -69,8 +69,19 @@ test("send directly: a card needs the agent's reason, shown on it", async () => 
   expect(p.sent.length).toBe(0);
 });
 
-test("a card held by the setting says so without the agent's reason", async () => {
-  expect(why(await panel({ default: { review: true } }).send("review"))).toBeTruthy();
+test("only what departs from the setting gets a line on its card", async () => {
+  // A card is the usual thing on review and auto, whatever else would have held it
+  for (const d of [{ review: true }, {}, { confirm: ["dm"] }]) expect(why(await panel({ default: d }).send("review", "a reason"))).toBeUndefined();
+  expect(why(await panel({}, { letgo: false }).send("review"))).toBeUndefined();
+  // Sent without a click: the exception on auto, the usual thing where messages are sent directly
+  const body = (r: any) => r.gerdrCard.body as string | undefined;
+  expect(body(await panel({}).send("send", "just a nudge"))).toContain("just a nudge");
+  expect(body(await panel({}).send("send"))).toBeTruthy();
+  expect(body(await panel({ default: { gates: ["message"] } }).send("send", "x"))).toBeUndefined();
+  expect(body(await panel({}, { letgo: true }).send("send", "x"))).toBeUndefined();
+});
+
+test("sent directly, a card held by the setting says so without the agent's reason", async () => {
   expect(why(await panel({ default: { gates: ["message"], confirm: ["dm"] } }).send("review"))).toContain("dm");
   expect(why(await panel({ default: { gates: ["message"] } }, { letgo: false }).send("review"))).toContain("Let it go");
 });

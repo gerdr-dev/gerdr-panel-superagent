@@ -119,7 +119,7 @@ export type Outgoing = {
   state: "pending" | "sent" | "skipped" | "withdrawn";
   /** When the user sent it or let it go, or the worker took it back. */
   doneAt?: number;
-  /** Why it waits for the user instead of going at once (board.ts heldWhy): the card says so. */
+  /** Why it waits for the user where messages usually go at once (board.ts heldWhy): the card says so. Unset where waiting is usual. */
   why?: string;
   /** Why the worker took it back (withdrawn): the card says so. */
   reason?: Text;
