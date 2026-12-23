@@ -80,14 +80,18 @@ const STATUS_ICON: Record<Status, React.ReactNode> = {
  * the name, small, in every group alike (其他, which had no icon, got one: with its arrow in the icon column it folded
  * from the other side than the rest). Before, arrow + icon pushed the name right of the titles under it. Sizes follow
  * Code's rows on a phone (max-md: the drawer's roomier rows).
+ * The name is in the full text colour (GROUP_NAME): small and muted like the rows' second lines, it read as one more
+ * line of the row above it. Not bold, and only `count` and the arrow stay muted (the person, 2026-12-23).
  */
-function FoldTitle({ open, onClick, icon, label, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: React.ReactNode; children?: React.ReactNode }) {
+const GROUP_NAME = "text-[12px] text-foreground max-md:text-[13px]";
+function FoldTitle({ open, onClick, icon, label, count, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number; children?: React.ReactNode }) {
   const arrow = <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />;
   return (
     <button className="flex h-7 w-full items-center gap-2 rounded-md pr-1 pl-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground max-md:h-9" onClick={onClick}>
       <span className="flex size-3.5 shrink-0 items-center justify-center max-md:size-4">{icon}</span>
       <span className="flex min-w-0 items-center gap-1">
-        {label}
+        <span className={clsx("min-w-0 truncate", GROUP_NAME)}>{label}</span>
+        {count !== undefined && <span className="shrink-0 tabular-nums">{count}</span>}
         {arrow}
       </span>
       <span className="flex-1" />
@@ -985,7 +989,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       {BotGroup && (
         <BotGroup
           bot={secKey}
-          name={L("秘书", "Secretary")}
+          name={<span className={GROUP_NAME}>{L("秘书", "Secretary")}</span>}
           lead={
             mainNth ? (
               <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{mainNth}</span>
@@ -1003,6 +1007,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         />
       )}
 
+      {chatsOpen && chats.length > 0 && <div className="h-3" />}
+
       {/* This panel's other bots (Settings → Bots, placed in this panel), each a group as in every panel: core BotGroups,
           the secretary left out (its row is above). Made in Settings, it showed nowhere (2026-12-11) */}
       {BotGroups && <BotGroups panel={project} exclude={[secKey]} />}
@@ -1015,6 +1021,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           name={g.name}
           menu={() => groupMenu(g, i)}
           onDrop={(row) => dropIn(g.id, row)}
+          gap={ownOpen(g.id) && g.tasks.length > 0}
           open={ownOpen(g.id)}
           onFold={() => foldOwn(g.id)}
           hint={
@@ -1039,8 +1046,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       ))}
 
       {/* 待办 first (the person, 2026-11-25): what hasn't been started is what to look at before what runs by itself */}
-      <Drop onDrop={(row) => onMove("todo", row)}>
-        <FoldTitle open={todoOpen} onClick={foldTodo} icon={STATUS_ICON.todo} label={L("待办 {n}", "To do {n}", { n: todo.length })}>
+      <Drop gap={todoOpen && todo.length > 0} onDrop={(row) => onMove("todo", row)}>
+        <FoldTitle open={todoOpen} onClick={foldTodo} icon={STATUS_ICON.todo} label={LABEL.todo} count={todo.length}>
           <span
             role="button"
             className="flex size-5 items-center justify-center rounded-sm hover:bg-muted hover:text-foreground"
@@ -1057,11 +1064,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           )}
       </Drop>
 
-      <Drop onDrop={(row) => onMove("running", row)}>
+      <Drop gap={activeOpen || youTasks.length + youOwn.length > 0} onDrop={(row) => onMove("running", row)}>
         {/* The two +s differ by place (the person, 2026-11-27): 进行中's starts a conversation now, the same page as ⌘T
             (a worker spoken to directly), 待办's writes a task down for later or for the secretary. Both opened the task
             dialog for a while, and ⌘T, the only way to pick the worker yourself, had nothing in the list to click */}
-        <FoldTitle open={activeOpen} onClick={foldActive} icon={STATUS_ICON.running} label={L("进行中 {n}", "In progress {n}", { n: running.length + youOwn.length + activeOwn.length })}>
+        <FoldTitle open={activeOpen} onClick={foldActive} icon={STATUS_ICON.running} label={LABEL.running} count={running.length + youOwn.length + activeOwn.length}>
           {/* What waits on the person is in 进行中, first and in amber, not a group of its own: DESIGN.md, 2026-11-13
               (「不需要 等你 和 进行中。否则就是会跳来跳去…等我的直接提前，黄色」). It was a group here for a day, right under
               the secretary, and read as something of the secretary's rather than work in progress. In 按时间 order they
@@ -1114,15 +1121,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
 
       {/* Always listed, empty ones too: each is where a row is dragged to */}
       <>
-        <Drop onDrop={(row) => onMove("review", row)}>
-          <FoldTitle open={reviewOpen} onClick={foldReview} icon={STATUS_ICON.review} label={L("待验收 {n}", "To review {n}", { n: review.length + reviewOwn.length })}>
+        <Drop gap={reviewOpen && review.length + reviewOwn.length > 0} onDrop={(row) => onMove("review", row)}>
+          <FoldTitle open={reviewOpen} onClick={foldReview} icon={STATUS_ICON.review} label={LABEL.review} count={review.length + reviewOwn.length}>
             {youHint(reviewOpen, review)}
             {busyHint(reviewOpen, review, reviewOwn)}
           </FoldTitle>
           {reviewOpen && taskWindow(sorted(review, reviewOwn), currentRow)}
         </Drop>
-        <Drop onDrop={(row) => onMove("done", row)}>
-          <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={L("已完成 {n}", "Done {n}", { n: (!doneLoaded && doneCount !== undefined ? Math.min(doneCount, 30) : done.length) + doneOwn.length })}>
+        <Drop gap={doneOpen && done.length + doneOwn.length > 0} onDrop={(row) => onMove("done", row)}>
+          <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={LABEL.done} count={(!doneLoaded && doneCount !== undefined ? Math.min(doneCount, 30) : done.length) + doneOwn.length}>
             {/* No 等你 here (the person, 2026-12-07): a finished task's question left open is moot, not something to
                 go and answer — it lit the folded group for a task nobody needs to look at again */}
             {busyHint(doneOpen, done, doneOwn)}
@@ -1132,7 +1139,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       </>
       {other.length > 0 && (
         <>
-          <FoldTitle open={otherOpen} onClick={foldOther} icon={<LayoutGrid className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={L("其他 {n}", "Other {n}", { n: other.length })}>
+          <FoldTitle open={otherOpen} onClick={foldOther} icon={<LayoutGrid className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={L("其他", "Other")} count={other.length}>
             {busyHint(otherOpen, [], other)}
           </FoldTitle>
           {otherOpen && other.map((r) => (listed(r.session), ownRow(r)))}
@@ -1180,7 +1187,8 @@ function GiveOverview({ ids }: { ids: string[] }) {
   return null;
 }
 
-function Drop({ onDrop, children }: { onDrop: (row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
+/** `gap`: a group showing rows, with room under it so where the next one starts is seen; folded ones stay together. */
+function Drop({ gap, onDrop, children }: { gap?: boolean; onDrop: (row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
   // A row with no pane comes with what it carries (CodeRow `drag`: a task's id) from a Gerdr since 2026-12-04, which
   // drags it as Code drags a pane's row; the HTML drop below is for a Gerdr before that
   const ref = useCodeRowDrop((r) => onDrop({ session: r.session, task: r.drag?.type === TASK_MIME ? r.drag.data : undefined }));
@@ -1188,7 +1196,7 @@ function Drop({ onDrop, children }: { onDrop: (row: { session?: string; task?: s
   return (
     <div
       ref={ref}
-      className={clsx("rounded-md", over && "bg-brand/10 ring-2 ring-brand")}
+      className={clsx("rounded-md", gap && "mb-3", over && "bg-brand/10 ring-2 ring-brand")}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(TASK_MIME)) return;
         e.preventDefault();
@@ -1229,12 +1237,12 @@ function useOwnFolds(): [(id: string) => boolean, (id: string) => void] {
 }
 
 /** A group of the person's own: its title (right click or a long press: rename, move, delete) and its rows. */
-function OwnGroupBlock({ name, open, onFold, menu, onDrop, hint, onNew, children }: { name: string; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
+function OwnGroupBlock({ name, gap, open, onFold, menu, onDrop, hint, onNew, children }: { name: string; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
   return (
-    <Drop onDrop={onDrop}>
+    <Drop gap={gap} onDrop={onDrop}>
       <RowMenu items={menu}>
         <div className="rounded-md data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset">
-          <FoldTitle open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={<span className="min-w-0 truncate">{name}</span>}>
+          <FoldTitle open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name}>
             {hint}
             {onNew && (
               <span
