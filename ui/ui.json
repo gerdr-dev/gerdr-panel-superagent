@@ -4,8 +4,8 @@
   "assistant": "/part/secretary",
   "start": {
     "title": {
-      "zh": "交代一件事",
-      "en": "Hand over a job"
+      "zh": "有什么要做的？",
+      "en": "What needs doing?"
     },
     "text": {
       "zh": "一件事一个任务，交给一个 Agent 去做。要你拍板时，它会排到列表最前面。",
