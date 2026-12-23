@@ -341,7 +341,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Open by default (the person, 2026-11-25): a message the secretary just put in 待办 is what to look at next, and a
   // folded group hid it. Folding it still sticks (localStorage)
   const [todoOpen, foldTodo] = useFold("todo", true);
-  const [otherOpen, foldOther] = useFold("other", true);
+  // Folded by default (the person, 2026-12-23). A key of its own: "other" was open by default, and one opened by hand
+  // back then would have stayed open
+  const [otherOpen, foldOther] = useFold("others");
   const [chatsOpen, foldChats] = useFold("chats", true);
   const [ownOpen, foldOwn] = useOwnFolds();
 
