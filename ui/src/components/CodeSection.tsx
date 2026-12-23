@@ -997,7 +997,25 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
             )
           }
-          badge={headAsks > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: headAsks })}</span> : undefined}
+          // Gerdr draws the main conversation's status dot only when there is no badge, so it is drawn here too
+          badge={
+            <>
+              {headAsks > 0 ? (
+                <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: headAsks })}</span>
+              ) : (
+                status && status !== "idle" && <span className={clsx("size-2 shrink-0 rounded-full", status === "running" ? "bg-ok" : status === "error" ? "bg-bad" : "bg-warn")} />
+              )}
+              {/* A new group of the person's own: they are listed right under this row. It was only in the tasks' right-click
+                  menu, where the person looked for it and didn't find it (2026-12-23) */}
+              <button
+                className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                title={L("新建分组：放长期的对话", "New group, for conversations that go on for good")}
+                onClick={(e) => (e.stopPropagation(), closeCodeDrawer(), setNaming({}))}
+              >
+                <FolderPlus className="size-3.5" />
+              </button>
+            </>
+          }
           title={L("和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里", "Talk to the secretary: what you give it, how it judges messages from outside and whom it handed them to are all in this conversation")}
           show={(id: string) => showInCode(id)}
           onSettings={() => openSettings("settings")}

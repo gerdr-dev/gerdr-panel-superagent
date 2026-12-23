@@ -52,7 +52,8 @@
   goes, and the stuck check doesn't report it for being quiet (approvals, errors and open questions it still does).
   - It stays a task, 进行中 in its data, so messages, waits, cards and memory need nothing new. Which group and the order
     are in `user/data/groups.json`, not on the task: moving a row must not touch the task's `updatedAt`.
-  - Nobody who makes no group sees more than one menu item. The sorting room's branches are statuses only: a grouped one
+  - Nobody who makes no group sees more than a button on the secretary's row and one menu item (the button since
+    2026-12-23: with the menu item alone the person couldn't find how to make one). The sorting room's branches are statuses only: a grouped one
     counts under 进行中 there.
   - **Not done**: the whole list switched to groups by repository (it hides where each task stands, and a long-running
     conversation isn't a repository's); putting them under the secretary's chats (those speak as the secretary, not as
