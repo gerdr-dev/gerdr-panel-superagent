@@ -6,11 +6,11 @@
  */
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Plus } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Folder, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { lineOf, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
 import { NewTaskDialog, TaskDetail } from "../../components/TaskDetail";
-import { useListGroups } from "../../lib/groups";
+import { useListGroups, useOwnGroups } from "../../lib/groups";
 import { L } from "../../lib/i18n";
 import { type Task, useTasks } from "../../lib/tasks";
 import { showInCode, useCodeSession } from "../../lib/view";
@@ -34,7 +34,7 @@ const ICON: Record<Group, React.ReactNode> = {
 };
 
 /** A group folded or not, per device; its own key so folding here doesn't fold the panel's own list. */
-function useFold(name: Group): [boolean, () => void] {
+function useFold(name: string): [boolean, () => void] {
   const key = `gerdr-panel-superagent.part-tasks.open.${name}`;
   const [open, setOpen] = useState(() => {
     try {
@@ -59,7 +59,8 @@ function useFold(name: Group): [boolean, () => void] {
 export default function TasksPart() {
   const [doneOpen, foldDone] = useFold("done");
   const { tasks, act, doneCount } = useTasks({ needDone: doneOpen });
-  const groups = useListGroups(tasks);
+  const { own } = useOwnGroups();
+  const groups = useListGroups(tasks, own);
   const cur = useCodeSession();
   const [detail, setDetail] = useState("");
   const [creating, setCreating] = useState(false);
@@ -82,6 +83,7 @@ export default function TasksPart() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1.5 py-1.5">
         {!tasks && <div className="p-3 text-[12px] text-muted-foreground">{L("加载中…", "Loading…")}</div>}
+        {tasks && groups.mine.map((g) => <OwnGroupRows key={g.id} id={g.id} name={g.name} tasks={g.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />)}
         {tasks &&
           ORDER.map((g) => {
             const [isOpen, toggle] = folds[g];
@@ -106,6 +108,25 @@ export default function TasksPart() {
       </div>
       {detailTask && <TaskDetail t={detailTask} byId={byId} act={act} onClose={() => setDetail("")} onGo={setDetail} onSession={(id) => (setDetail(""), showInCode(id))} />}
       {creating && <NewTaskDialog act={act} onClose={() => setCreating(false)} />}
+    </div>
+  );
+}
+
+/** A group of the person's own (lib/groups.ts), above the statuses as in the panel's list. */
+function OwnGroupRows({ id, name, tasks, row }: { id: string; name: string; tasks: Task[]; row: (t: Task) => React.ReactNode }) {
+  const [open, toggle] = useFold(`own-${id}`);
+  const you = tasks.filter(waitsOn).length;
+  return (
+    <div className="pb-1">
+      <button className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground" onClick={toggle}>
+        <Folder className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">{name}</span>
+        <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />
+        <span className="flex-1" />
+        {you > 0 && <span className="rounded-full bg-warn/15 px-1.5 text-[10.5px] text-warn">{L("等你 {n}", "Needs you {n}", { n: you })}</span>}
+        <span className="tabular-nums">{tasks.length}</span>
+      </button>
+      {open && tasks.map(row)}
     </div>
   );
 }

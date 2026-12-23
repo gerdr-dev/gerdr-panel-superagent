@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
+import { project, run } from "./gerdr";
 import type { Task } from "./tasks";
 import { useCodeRows } from "./view";
-import { useSessions } from "./visible";
+import { usePanelChange, useRefresh, useSessions } from "./visible";
 
 type Sess = { lastSeq?: number; title?: string };
 
@@ -15,6 +16,62 @@ export function unspoken(t: Task, s: Sess | undefined) {
   return blank(t) && !!s && silent(s);
 }
 
+/** A group of the person's own (local/groups.ts), for conversations that go on for good: its tasks' ids, in order. */
+export type OwnGroup = { id: string; name: string; tasks: string[] };
+const OWN_KEY = `gerdr-panel-superagent.groups.v1.${project}`;
+// What was last known, kept across reloads: without it the grouped rows showed under 进行中 for a moment first
+let lastOwn: OwnGroup[] = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(OWN_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+})();
+
+/**
+ * The person's own groups, and `change`: shows `next` at once and runs groups.<fn>, whose answer (or, failed, the
+ * file as it is) replaces it.
+ */
+export function useOwnGroups() {
+  const [own, set0] = useState(lastOwn);
+  const set = (g: OwnGroup[]) => {
+    set0((lastOwn = g));
+    try {
+      localStorage.setItem(OWN_KEY, JSON.stringify(g));
+    } catch {}
+  };
+  // Changes under way: a read begun before one ends would put the row back where it was
+  const pending = useRef(0);
+  const read = () =>
+    run<{ groups: OwnGroup[] }>("groups.get").then(
+      (r) => void (pending.current || set(r.groups)),
+      () => {},
+    );
+  useRefresh(read, [usePanelChange("user/data/groups.json")], { fallback: 300_000, poll: 30_000 });
+  const change = async (fn: string, input: unknown, next?: OwnGroup[]) => {
+    pending.current++;
+    if (next) set(next);
+    try {
+      const r = await run<{ groups: OwnGroup[] }>(`groups.${fn}`, input);
+      if (--pending.current === 0) set(r.groups);
+    } catch (e) {
+      pending.current--;
+      void read();
+      throw e;
+    }
+  };
+  return { own, change };
+}
+
+/** `own` with a task put in `group` (null: in none) at place `at`, as local/groups.ts put does. */
+export function placed(own: OwnGroup[], task: string, group: string | null, at?: number): OwnGroup[] {
+  return own.map((g) => {
+    const tasks = g.tasks.filter((x) => x !== task);
+    if (g.id === group) tasks.splice(at ?? tasks.length, 0, task);
+    return { ...g, tasks };
+  });
+}
+
 /** How many done tasks the list shows: the newest, the rest are archived or soon will be (local/_archive.ts). */
 const DONE_SHOWN = 30;
 
@@ -23,12 +80,22 @@ const DONE_SHOWN = 30;
  * in their titles. The sorting room's branches say the same numbers (flow.tsx): they counted only what they drew, and
  * 进行中 said 2 beside the list's 15 while 待验收 agreed at 19 (the person, 2026-12-11: "是什么过滤逻辑").
  * `hidden`: left out of 进行中 — an unspoken task while it has no pane.
+ * `own`: the person's own groups. A 待办 / 进行中 task in one is listed there (`mine`, in the person's order) and
+ * not by its status; one to review or done stays under its status.
  */
-export function listGroups(all: Task[], hidden: (t: Task) => boolean) {
+export function listGroups(all: Task[], hidden: (t: Task) => boolean, own: OwnGroup[] = []) {
   const byRecent = (a: Task, b: Task) => b.updatedAt - a.updatedAt;
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const mine = own.map((g) => ({
+    id: g.id,
+    name: g.name,
+    tasks: g.tasks.map((id) => byId.get(id)).filter((t): t is Task => !!t && (t.status === "todo" || (t.status === "running" && !hidden(t)))),
+  }));
+  const grouped = new Set(mine.flatMap((g) => g.tasks));
   return {
-    todo: all.filter((t) => t.status === "todo").sort(byRecent),
-    running: all.filter((t) => t.status === "running" && !hidden(t)).sort(byRecent),
+    mine,
+    todo: all.filter((t) => t.status === "todo" && !grouped.has(t)).sort(byRecent),
+    running: all.filter((t) => t.status === "running" && !hidden(t) && !grouped.has(t)).sort(byRecent),
     review: all.filter((t) => t.status === "review").sort(byRecent),
     done: all
       .filter((t) => t.status === "done")
@@ -41,7 +108,7 @@ const NO_ROWS: ReturnType<typeof useCodeRows> = [];
 const useRows: typeof useCodeRows = useCodeRows ?? (() => NO_ROWS);
 
 /** listGroups away from the list (the sorting room), with the tasks' conversations and the panes on screen it needs. */
-export function useListGroups(tasks: Task[] | null | undefined) {
+export function useListGroups(tasks: Task[] | null | undefined, own?: OwnGroup[]) {
   const rows = useRows();
   const sess = useSessions((s) => !!s.tags?.task);
   // As strings: the lists themselves come anew with every streamed chunk
@@ -58,6 +125,6 @@ export function useListGroups(tasks: Task[] | null | undefined) {
   return useMemo(() => {
     const quiet = new Set(quietKey.split(" "));
     const panes = new Set(paneKey.split(" "));
-    return listGroups(tasks ?? [], (t) => blank(t) && !!t.session && quiet.has(t.session) && !panes.has(t.session));
-  }, [tasks, quietKey, paneKey]);
+    return listGroups(tasks ?? [], (t) => blank(t) && !!t.session && quiet.has(t.session) && !panes.has(t.session), own);
+  }, [tasks, quietKey, paneKey, own]);
 }

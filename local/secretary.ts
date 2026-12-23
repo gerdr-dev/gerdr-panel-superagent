@@ -2,6 +2,7 @@
 // (status, briefing, checkStuck, compact), and say for the panel's assistant. The page is the secretary's own chat;
 // the session behind it is _main.ts.
 
+import { groupNames } from "./groups";
 import { archived, list } from "./tasks";
 import { midLines } from "./memory";
 import { askText, compactMain, ensureMain, state, toMain, updateState } from "./_main";
@@ -103,6 +104,8 @@ export async function status(input: { since?: number }, ctx: Ctx) {
   const { tasks } = await list({}, ctx);
   // Members of a requirement are listed under it in the board; here every task stands on its own, flat
   const flat = tasks as any[];
+  const groups = groupNames(ctx);
+  const long: string[] = [];
   const you: string[] = [];
   const review: string[] = [];
   const active: string[] = [];
@@ -110,7 +113,7 @@ export async function status(input: { since?: number }, ctx: Ctx) {
   const done: string[] = [];
   for (const t of flat) {
     // Followed for the user (tasks.follow): the secretary is asked "which are you following" and says so from here, not from memory
-    const head = `${t.id} "${t.title}"${t.follow ? " (you follow its progress)" : ""}`;
+    const head = `${t.id} "${t.title}"${groups[t.id] ? ` (long-running, in the user's group "${groups[t.id]}")` : ""}${t.follow ? " (you follow its progress)" : ""}`;
     if (t.status === "dropped") continue;
     if (t.status === "done") {
       if ((t.doneAt ?? t.updatedAt) >= since) done.push(`- ${head} ${when(t.doneAt ?? t.updatedAt)}${t.summary ? `: ${cut(t.summary, 200)}` : ""}`);
@@ -125,6 +128,7 @@ export async function status(input: { since?: number }, ctx: Ctx) {
       const why = t.live?.status === "waiting" ? `the worker waits for approval: ${t.live.waiting ?? ""}` : t.live?.status === "error" ? "the worker hit an error" : t.stopped ? `${t.stopWhy ?? "stopped"}${t.said ? `, it last said: ${cut(t.said, 200)}` : ""}` : "waits for the user";
       you.push(`- ${head} ${why}`);
     } else if (t.column === "review") review.push(`- ${head} ${cut(t.summary ?? "", 300)}`);
+    else if (groups[t.id] && t.session) long.push(`- ${head} updated ${when(t.updatedAt)}${t.summary ? `: ${cut(t.summary, 160)}` : ""}`);
     else if (t.session || t.status === "running" || t.status === "delivering") active.push(`- ${head} updated ${when(t.updatedAt)}${t.summary ? `: ${cut(t.summary, 160)}` : ""}`);
     else todo.push(`- ${head}${t.blockedBy?.length ? ` (waits for ${t.blockedBy.join(", ")})` : t.routing ? " (being handed out)" : ""}`);
   }
@@ -137,6 +141,8 @@ export async function status(input: { since?: number }, ctx: Ctx) {
     sec("Waiting on the user", you),
     sec("Waiting for the user's sign-off", review),
     sec("In progress", active),
+    // Only when there are any: most people have no groups of their own
+    ...(long.length ? [sec("Long-running conversations (never finished; nothing to chase)", long)] : []),
     sec("Not handed out yet", todo),
     sec(`Done (${when(since)} until now)`, done),
   ].join("\n\n");
@@ -194,6 +200,7 @@ export async function checkStuck(input: { hours?: number; dry?: boolean } | null
   const since = Date.now() - hours * 3600_000;
   const { tasks } = await list({}, ctx);
   const stuck: { id: string; line: string }[] = [];
+  const groups = groupNames(ctx);
   for (const t of tasks as any[]) {
     if (t.status === "done" || t.status === "dropped" || t.remote) continue;
     const head = `${t.id} "${t.title}"`;
@@ -212,7 +219,8 @@ export async function checkStuck(input: { hours?: number; dry?: boolean } | null
     else if (t.live?.status === "running" && (t.live.turnStartedAt ?? Date.now()) < since) stuck.push({ id: t.id, line: `${head}: this turn started ${ago(t.live.turnStartedAt)} and hasn't stopped yet` });
     else if (t.column === "review" && last < since) stuck.push({ id: t.id, line: `${head} handed in a result and has waited for your sign-off since ${ago(last)}: ${cut(t.summary ?? "", 160)}` });
     else if (t.column === "you" && last < since) stuck.push({ id: t.id, line: `${head} has waited for you since ${ago(last)}: ${t.stopped ? `${t.stopWhy ?? "stopped"}${t.said ? `, it last said: ${cut(t.said, 160)}` : ""}` : "see its conversation"}` });
-    else if (t.column === "active" && t.live?.status !== "running" && last < since) {
+    // Quiet is how a long-running conversation (a group of the person's own) mostly is, not stuck
+    else if (t.column === "active" && !groups[t.id] && t.live?.status !== "running" && last < since) {
       const w = (t.waits ?? []).find((x: any) => !x.user);
       stuck.push({ id: t.id, line: `${head}: no progress since ${ago(last)}${w ? `, waiting on: ${w.what}` : ""}` });
     }

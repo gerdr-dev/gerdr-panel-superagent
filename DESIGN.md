@@ -44,6 +44,19 @@
   一行一个任务，行下面是它 worker 最新的一段话；「其他」放不是对话的窗格（终端、文件、网页）；最底下「从 Code 导入」。
   The row shows no task number (the person, 2026-12-23); its right-click menu has 复制任务 id（txxx）, and ⌘K finds by it.
   待办排在最前（2026-11-25 用户要的）。⌘1–9、⇧⌘] / ⇧⌘[ 按这份列表的顺序走（`useCodeOrder`），不按 Code 的 Tab。
+- **自建分组** (`local/groups.ts`, `useOwnGroups`; the person, 2026-12-23: some conversations are 长期 and want 自己的分组):
+  groups the person names, above 待办, for conversations that go on for good. They had no place but 进行中, among the
+  short tasks, moving with every turn. In by dragging a row there or 移到分组 in its menu; a group's + starts one in it;
+  out by dragging it to a status or 移到进行中 / 待验收 / 已完成. In a group: not counted under a status, kept where the
+  person put it, still amber when it needs them (a folded group's title counts it), ⌘W closes it without asking where it
+  goes, and the stuck check doesn't report it for being quiet (approvals, errors and open questions it still does).
+  - It stays a task, 进行中 in its data, so messages, waits, cards and memory need nothing new. Which group and the order
+    are in `user/data/groups.json`, not on the task: moving a row must not touch the task's `updatedAt`.
+  - Nobody who makes no group sees more than one menu item. The sorting room's branches are statuses only: a grouped one
+    counts under 进行中 there.
+  - **Not done**: the whole list switched to groups by repository (it hides where each task stands, and a long-running
+    conversation isn't a repository's); putting them under the secretary's chats (those speak as the secretary, not as
+    a worker in a repository); listing Code's own conversations (the secretary knows nothing of them, see 导入).
 - **「进行中」的排序可选**（2026-12-05 用户要的，设置 → 任务列表 → `runningOrder`）：默认「等你的排最前」（等你的标黄、
   折叠时也显示），另有「按时间，最新的在前」——只按最后有动静的时间排，等你的和在干活的都不再提前。
   两种方式下等你的行都照样标黄，分组标题上照样有「等你 N」。⌘K 的顺序跟着走（`rank`），手机总览也按列表顺序。
@@ -1403,6 +1416,7 @@ a step marked done, a draft in their name edited and sent or not (`outbox.send` 
 | `local/_user.ts` | `user/`：个人副本优先的读法、旧 `data/` 的一次性迁移 |
 | `local/_apply.ts` | worker 汇报怎么落到任务上（工具和旧文字块共用） |
 | `local/tasks.ts` | 页面和秘书调用的函数：list / add / start / accept / complete / deliver / redo / drop… |
+| `local/groups.ts` | 用户自建的分组（长期对话）：组、成员、顺序，`user/data/groups.json` |
 | `local/blank.ts` | 用户在 Code 里开的对话（⌘T、⌘D、分支）变成任务 |
 | `local/import.ts` | 「从 Code 导入」：工作区进仓库列表、对话变成任务 |
 | `local/_main.ts` | Superagent 的核心：秘书的会话（换会话、取回复、动态）、订阅、交回、没判断成、事件的去向记录（`user/data/superagent.json`） |

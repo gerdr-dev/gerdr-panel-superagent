@@ -6,10 +6,11 @@
 // waits for the person's first message.
 
 import { add, drop, start, blankTitle } from "./tasks";
+import { put } from "./groups";
 import { L, setLang } from "./_i18n";
 
-/** { cwd, agent?, mode?, continueFrom?, fork?, forkText?, forkBefore? } → { task, session }: the worker Code shows. */
-export async function run(input: { cwd: string; agentPlugins?: string; agent?: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }, ctx: Ctx) {
+/** { cwd, group? (one of the person's own, whose + started it: local/groups.ts), agent?, mode?, continueFrom?, fork?, forkText?, forkBefore? } → { task, session }: the worker Code shows. */
+export async function run(input: { cwd: string; group?: string; agentPlugins?: string; agent?: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }, ctx: Ctx) {
   setLang(ctx);
   const cwd = String(input?.cwd ?? "").trim();
   if (!cwd) throw new Error(L("要给目录（cwd）", "A folder (cwd) is needed"));
@@ -25,6 +26,8 @@ export async function run(input: { cwd: string; agentPlugins?: string; agent?: s
     ctx,
   );
   try {
+    // Before it starts, so its row comes up in the group and not in 进行中 first
+    if (input.group) await put({ task: t.id, group: input.group }, ctx);
     const out: any = await start(
       { id: t.id, repo: cwd, ...(input.agentPlugins ? { agentPlugins: input.agentPlugins } : {}), ...(agent ? { agent } : {}), ...(input?.mode ? { mode: input.mode } : {}), ...(from ? { continueFrom: from.id, fork: !!input.fork, forkText: !!input.forkText, ...(input.forkBefore ? { forkBefore: input.forkBefore } : {}) } : { quiet: true }) },
       ctx,

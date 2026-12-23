@@ -592,6 +592,7 @@ function talkText(ctx: Ctx, chat = false) {
       `- Answering a worker for the user: a question \`tasks.answerQuestion ${ex({ id: "a5", q: "1", value: "the option or their own words" })}\` (id is the worker's item, written in the task list below); ` +
       `sign-off \`tasks.accept ${ex({ id: "t5" })}\` / send back \`tasks.reject ${ex({ id: "t5", feedback: "…" })}\`; ` +
       `they want a task moved to a group: \`tasks.setStatus ${ex({ id: "t5", status: "review" })}\` (todo / running / review / done; a task's status only changes when they ask you to move it); ` +
+      `their own groups in the list, for long-running conversations that are never finished: \`groups.get\`, \`groups.create ${ex({ name: "Ops", task: "t5" })}\`, \`groups.put ${ex({ task: "t5", group: "g1" })}\` (group null takes it out), also \`groups.rename\` / \`groups.shift\` / \`groups.remove\`, only when they ask; ` +
       `they did the step a worker asked of them, or you decided a worker's question for them: \`tasks.complete ${ex({ id: "a5", value: "the value to hand back (leave out if none)" })}\`; ` +
       `pass something on to a worker: \`tasks.say ${ex({ id: "t5", text: "…" })}\`; not wanted any more: \`tasks.drop ${ex({ id: "t5", reason: "…" })}\`.\n` +
       `- Don't use your built-in question tool (AskUserQuestion); ask the user with ask_human (see above). The user doesn't necessarily read your replies: "still waiting for you" or "do you want to…" in a reply will most likely go unseen; ` +

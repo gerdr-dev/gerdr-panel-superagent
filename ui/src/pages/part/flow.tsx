@@ -222,7 +222,8 @@ export default function FlowPart() {
   const cur = useCodeSession();
   const openTask = useMemo(() => (cur ? (tasks ?? []).find((t) => t.session === cur || t.sessions?.includes(cur)) : undefined), [cur, tasks]);
   const open = openTask?.id ?? (cur && cur === log?.main ? "sec" : null);
-  // What the task list has in each group, for the branches' numbers and their "+N"
+  // What the task list has in each group, for the branches' numbers and their "+N". The branches are statuses only, so
+  // a conversation in a group of the person's own counts under 进行中 here, where the list has it apart
   const groups = useListGroups(tasks);
   const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), review: groups.review.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
   // The tasks in the picture, each on its status's branch, by one rule whatever the status: the ones something goes on
