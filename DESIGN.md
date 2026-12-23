@@ -60,6 +60,11 @@
   就进入到 worker 界面，无缝进入」 — before, a drawer over the window closed and a tab opened elsewhere. Other tasks with no
   conversation (finished, given up) still open the old card over the window (`TaskDetail`).
   待办的 + 是新任务（写下来，放进待办或交给秘书），进行中的 + 和 ⌘T 一样打开 Code 的新建页，直接开始一个任务（自己选目录和 agent，不经过秘书）。面板里一律叫「新任务」，不说新对话 / 新会话（`useCodeNoun`，2026-11-27）。
+  With Gerdr's new start page on (Settings → Labs), that page says what this panel is for (`start` in `ui/ui.json`) and
+  offers what isn't set up yet, connecting Slack or Feishu and adding repositories (`local/start.ts`): each a message
+  sent to a new task as it reads, or skipped. Not links into the settings: they were at first, and the person,
+  2026-12-23: 「这个都不应该是人使用的入口，而都应该是一条发送给 AI 的消息，并且可以直接跳过」. Tried with a real agent, one sentence was
+  enough for the repositories (found by the folders of earlier conversations); for Slack it asks which messages to take in.
 - **面板有自己的一份窗格布局**（2026-11-26 起，Gerdr 的 `lib/hostView.ts`、`Workspace.host`）：面板里的 Tab、分屏、终端、
   在前面的是哪个，和 Code 模式各管各的；面板开的对话（`tags.panel`）只在面板里打开，Code 的对话只在 Code 里。
   之前是同一份布局、两边只是列表各自过滤，Code 里最后看的对话会跟到面板里（标着「不是任务」），worker 的 Tab 也塞在 Code 的工作区里。
