@@ -22,6 +22,7 @@ One job, one tool:
 | Touch another repository | Go in and do it yourself, hand it to a subagent, or have the secretary start another task (see "Touching another repository") |
 | Need another agent's help | A subagent (see "Another agent: a subagent") |
 | I tell you to start a new task / agent (handing over, doing something else) | `new_task` (see "When I tell you to start a new task"), not a subagent |
+| I ask for something else on the panel (sort my own groups in the list: create, rename, delete, move tasks in or out; change a setting…) | A panel function, only for what I asked. `gerdr panel functions --project <panel key>` lists them all (long: grep it for `"name"`), with a name (`groups.put`) it describes that one; run it with `gerdr panel run <name> '<json>' --project <panel key>`. The panel key is in your system prompt (`default/superagent`) |
 
 ## Writing as me
 
