@@ -1,14 +1,14 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
-import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
+import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Copy, CornerDownRight, LayoutGrid, MessageSquare, MessagesSquare, Play, Plus, Settings, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
 import { L } from "../lib/i18n";
 import { WholeWindow } from "../lib/portal";
 import { useSearchItems } from "../lib/search";
-import { AskDialog, NewTaskDialog, TaskDetail } from "./TaskDetail";
+import { AskDialog, NewTaskDialog, runTaskAction, TaskDetail } from "./TaskDetail";
 import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
@@ -453,6 +453,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       .filter((to) => to !== t.status && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => onMove(to, { task: t.id }) })),
     ...(settings ? modeItems(t, (m, on) => flipMode(t, m, on)) : []),
+    // Its number, which the row no longer shows (TaskLine): read here, a click copies it
+    ...(settings ? [{ id: "copy-id", label: L("复制任务 id（{id}）", "Copy task id ({id})", { id: t.id }), icon: <Copy />, onSelect: () => void runTaskAction(act, t, "copy") }] : []),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
@@ -1267,22 +1269,18 @@ function rawLineOf(t: Task): string {
   return (t.latest || t.summary || (t.status === "todo" ? t.prompt : "") || (t.status === "running" ? t.stopWhy : "") || "").split("\n")[0];
 }
 
-/** A task row's second line: its number, then what it waits on the person for or its worker's newest line. */
 /**
  * The row's second line on a phone (Code's row draws `where` there, with the time it last moved): its folder, then
- * the task's number and its switches (放手 / 暂停). They sat on the third line, before the status sentence, and cut it
+ * the task's switches (放手 / 暂停). They sat on the third line, before the status sentence, and cut it
  * short while the second line held only the folder (the person, 2026-12-19). On a desktop `where` ends the title's
- * line, where there's no room: the number and the marks stay on the line under it (TaskLine).
+ * line, where there's no room: the marks stay on the line under it (TaskLine).
  */
 function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
-  // Folder · number on the left, the marks at the right end, just before the time Code's row puts after `where`
+  // Folder on the left, the marks at the right end, just before the time Code's row puts after `where`
   // (the person, 2026-12-19: 「两个状态居右……放在时间的左边」)
   return (
     <span className="flex w-full min-w-0 items-center gap-1.5" title={t.createdAt ? createdFull(t.createdAt) : undefined}>
-      <span className="min-w-0 truncate">
-        {repo}
-        <span className="ml-1.5 font-mono text-[10.5px] md:hidden">{t.id}</span>
-      </span>
+      <span className="min-w-0 truncate">{repo}</span>
       {modesOf(t).length > 0 && (
         <span className="ml-auto flex shrink-0 items-center gap-1.5 md:hidden">
           <ModeBadge t={t} />
@@ -1292,22 +1290,21 @@ function TaskWhere({ t, repo }: { t: Task; repo: React.ReactNode }) {
   );
 }
 
-/** `split`: a phone shows the number and the marks on the line above (TaskWhere), this one only the status sentence. */
+/**
+ * A task row's second line: what it waits on the person for, or its worker's newest line.
+ * `split`: a phone shows the marks on the line above (TaskWhere), this one only the status sentence.
+ */
 export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line: string; you: boolean; busy: boolean; waiting?: boolean; split?: boolean }) {
-  // The task's number leads its line: the secretary, the workers, 去向 and the cards all name tasks by it (t202), and
-  // with the board gone nothing showed which row that was (the person, 2026-11-25: 「很多地方还在说编号…还是显示出来吧」)
+  // No task number here: it led the line from 2026-11-25, and the person had it taken off (2026-12-23), into the row's
+  // right-click menu (复制任务 id, taskItems). ⌘K still finds a task by it, for the places that name tasks by number
   // While its worker runs the line shimmers like 思考中 (as it did on the board's cards); one waiting on the person
   // stays amber. The line keeps the idle rows' muted colour and a copy of it in the foreground colour lies on top,
   // masked to the moving band only: dimming a foreground line with the mask (as .gerdr-shimmer does) left it brighter
   // than the idle rows beside it (the person, 2026-11-25). The band is Gerdr's .gerdr-shimmer (@gerdr/chat) with its
   // mask swapped for one that hides everything off the band; not our .shimmer: this line is drawn in Code's list,
   // outside the panel's area, and the panel's index.css is scoped to that area (uisite scopeCSS), so it never reached it
-  const words = (
-    <>
-      <span className={clsx("mr-1.5 font-mono text-[10.5px]", split && "max-md:hidden")}>{t.id}</span>
-      {line}
-    </>
-  );
+  // Never empty, so a task with nothing to say yet keeps its row's height
+  const words = line || "\u00a0";
   const sweep = busy && !you;
   // When it was created, at the line's end (the person, 2026-12-04: tasks had no creation time anywhere). Here rather
   // than on the title row, whose end is Code's (the folder, the status dot); kept whole while the line truncates
@@ -1316,15 +1313,7 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
   return (
     <span className="flex min-w-0 items-center gap-1.5" title={t.createdAt ? createdFull(t.createdAt) : undefined}>
       <span className={clsx("block min-w-0 flex-1 truncate text-[11px]", you ? "text-warn" : waiting ? "text-brand" : "text-muted-foreground", sweep && "relative")}>
-        {/* the id stays muted on an amber line too */}
-        {you || waiting ? (
-          <>
-            <span className={clsx("mr-1.5 font-mono text-[10.5px] text-muted-foreground", split && "max-md:hidden")}>{t.id}</span>
-            {line}
-          </>
-        ) : (
-          words
-        )}
+        {words}
         {sweep && (
           <span
             aria-hidden
@@ -1348,7 +1337,7 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
 
 /**
  * A task in ⌘K, drawn as its row in the list (TaskRow: Code's row when it has a pane, ours when not): the agent's
- * icon, title, repository and status dot, its number and line under it. The person: the palette's rows should be the
+ * icon, title, repository and status dot, its line under it. The person: the palette's rows should be the
  * list's rows (2026-11-26); a plain title with a status word didn't read as the same task. Its group in the list
  * (待验收…) at the line's end, since here they're all in one list.
  */

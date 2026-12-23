@@ -100,7 +100,7 @@ async function copyText(text: string) {
 }
 
 /** Does a row of taskMenu (or the chat's 通过); true when it went through. */
-function runTaskAction(act: Act, t: Task, id: string): Promise<boolean> {
+export function runTaskAction(act: Act, t: Task, id: string): Promise<boolean> {
   if (id === "copy")
     return copyText(t.id).then(
       () => (toastOk?.(L("已复制 {id}", "Copied {id}", { id: t.id })), true),
