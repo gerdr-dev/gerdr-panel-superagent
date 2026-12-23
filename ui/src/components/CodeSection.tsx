@@ -80,10 +80,10 @@ const STATUS_ICON: Record<Status, React.ReactNode> = {
  * the name, small, in every group alike (其他, which had no icon, got one: with its arrow in the icon column it folded
  * from the other side than the rest). Before, arrow + icon pushed the name right of the titles under it. Sizes follow
  * Code's rows on a phone (max-md: the drawer's roomier rows).
- * The name is in the full text colour (GROUP_NAME): small and muted like the rows' second lines, it read as one more
- * line of the row above it. Not bold, and only `count` and the arrow stay muted (the person, 2026-12-23).
+ * The name is in the full text colour (GROUP_NAME): muted like the rows' second lines, it read as one more line of the
+ * row above it. Not bigger or bolder; `count` and the arrow stay muted (the person, 2026-12-23).
  */
-const GROUP_NAME = "text-[12px] text-foreground max-md:text-[13px]";
+const GROUP_NAME = "text-foreground";
 function FoldTitle({ open, onClick, icon, label, count, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number; children?: React.ReactNode }) {
   const arrow = <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />;
   return (
