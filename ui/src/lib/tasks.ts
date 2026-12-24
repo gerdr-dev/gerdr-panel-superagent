@@ -79,6 +79,8 @@ export type Task = {
   router?: string;
   routerClosed?: boolean;
   prompt?: string;
+  /** Opened by the person as an empty chat: `prompt` is a stand-in, not their words (local/blank.ts) */
+  blank?: boolean;
   repo?: string;
   agent?: string;
   model?: string;

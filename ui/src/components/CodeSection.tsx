@@ -1399,10 +1399,13 @@ export function lineOf(t: Task): string {
  * far left the line blank, which read as a bug (the person, 2026-12-24). At work: that it is; else what was asked.
  */
 export function statusLine(t: Task, busy: boolean): string {
+  // Before lineOf: the board's copy lags the session, and would still say why it stood still (还没开始，等你说第一句)
+  if (busy && !waitsOn(t) && !t.latest?.trim() && !t.summary?.trim()) return L("正在处理…", "Working on it…");
   const line = lineOf(t);
   if (line) return line;
-  if (busy) return L("正在处理…", "Working on it…");
   if (t.status === "todo") return L("还没派出去", "Not handed out yet");
+  // A chat the person opened themselves has a stand-in for a prompt (local/blank.ts), written for its agent
+  if (t.blank) return "";
   for (const l of (t.prompt ?? "").split("\n")) {
     const asked = plainLine(l);
     if (asked) return asked;
