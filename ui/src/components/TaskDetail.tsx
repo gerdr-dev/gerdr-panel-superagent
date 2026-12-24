@@ -1227,9 +1227,13 @@ function splitFollowUps(text: string): string[] {
     .filter(Boolean);
 }
 
-/** A bubble's words, cut at a height with 展开全部 when longer; measured, not guessed from its lines. */
-function Folded({ text, light }: { text: string; light: boolean }) {
-  const [open, setOpen] = useState(false);
+/**
+ * A bubble's words, cut at a height with 展开全部 when longer; measured, not guessed from its lines. Sent: all of them,
+ * as the worker's chat draws them, or the bubble jumps to its full height when that chat takes the pane.
+ */
+function Folded({ text, sent }: { text: string; sent: boolean }) {
+  const [unfolded, setOpen] = useState(false);
+  const open = unfolded || sent;
   const quote = useRef<HTMLDivElement>(null);
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
@@ -1248,8 +1252,8 @@ function Folded({ text, light }: { text: string; light: boolean }) {
           {text}
         </Md>
       </div>
-      {(cut || open) && (
-        <button className={clsx("mt-1 text-[12px] underline-offset-2 hover:underline", light ? "text-white/80" : "text-muted-foreground")} onClick={() => setOpen(!open)}>
+      {!sent && (cut || open) && (
+        <button className="mt-1 text-[12px] text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
           {open ? L("收起", "Show less") : L("展开全部", "Show all")}
         </button>
       )}
@@ -1559,9 +1563,10 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       <div className="min-h-0 flex-1 overflow-y-auto" onClick={clickToType}>
         <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
           {bubbleText && (
-            <div className={clsx("flex flex-col items-end gap-1 transition-opacity duration-500", sent !== null && "opacity-60")}>
+            <div className="flex flex-col items-end gap-1">
               {/* Grey while it hasn't gone out, told apart from the person's sent messages (the person, 2026-12-12); the
-                  chat's own colour once sent, as the worker's conversation will draw it */}
+                  chat's own colour once sent, as the worker's conversation will draw it. Not half transparent meanwhile:
+                  dimming, then the chat's full one in its place, read as a flash (the person, 2026-12-24) */}
               <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, "transition-colors duration-300", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
                 {edit !== null ? (
                   <textarea
@@ -1575,13 +1580,13 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
                     className={`block w-full resize-none bg-transparent ${bubbleSize} leading-[1.7] text-foreground outline-none`}
                   />
                 ) : (
-                  <Folded text={parts[0]} light={sent !== null} />
+                  <Folded text={parts[0]} sent={sent !== null} />
                 )}
               </div>
               {edit === null &&
                 parts.slice(1).map((x, i) => (
                   <div key={i} className={clsx("mt-1 min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", "w-fit max-w-[max(80%,280px)]")}>
-                    <Folded text={x} light={sent !== null} />
+                    <Folded text={x} sent={sent !== null} />
                   </div>
                 ))}
               {canEdit && sent === null && (
