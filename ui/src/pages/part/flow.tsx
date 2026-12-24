@@ -42,7 +42,7 @@ type LogItem = {
 };
 /** A draft the secretary holds for the person (local/_secout.ts): ref "sec~o1" is its card's. */
 type SecDraft = { ref: string; where: string; text: string; session?: string };
-type SecOpen = { id: string; title: string; session?: string; kind?: "choice" | "value" | "none"; steps?: string; options?: string[]; multi?: boolean; label?: string };
+type SecOpen = { id: string; title: string; session?: string; kind?: "choice" | "value" | "none"; steps?: string; options?: string[]; multi?: boolean; label?: string; placeholder?: string };
 type Draft = { t: Task; o: NonNullable<Task["outbox"]>[number] };
 
 const DECIDED_TO_TASK = new Set(["delivered", "attached", "accepted"]);
@@ -609,7 +609,7 @@ function questionsCard(a: Ask, board: string, kicker: string): Card {
     title: q.title,
     body: [q.steps, q.kind === "value" && q.label ? L("要交回：", "To hand back: ") + q.label : ""].filter(Boolean).join("\n\n") || undefined,
     tone: "info",
-    choose: { project: board, fn: "tasks.answerQuestion", input: { id: a.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true },
+    choose: { project: board, fn: "tasks.answerQuestion", input: { id: a.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true, placeholder: q.placeholder },
   }));
   return { type: "task-steps", ref: a.id, project: board, title: steps.map((c) => c.title).join(" / "), steps } as unknown as Card;
 }
@@ -618,9 +618,9 @@ function secCard(a: SecOpen, board: string, steps?: string): Card {
   const k = a.kind ?? (a.options?.length ? "choice" : "value");
   const choose =
     k === "choice"
-      ? { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: a.options, multi: a.multi, other: true }
+      ? { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: a.options, multi: a.multi, other: true, placeholder: a.placeholder }
       : k === "value"
-        ? { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [], other: true }
+        ? { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [], other: true, placeholder: a.placeholder }
         : { project: board, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [L("做完了", "Done")], other: false };
   return { type: "task-step", ref: a.id, project: board, kicker: L("秘书", "Secretary"), title: a.title, body: steps || undefined, tone: k === "none" ? "warn" : "info", choose } as Card;
 }

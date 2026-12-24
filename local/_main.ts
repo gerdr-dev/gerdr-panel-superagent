@@ -169,6 +169,8 @@ export type SecAsk = {
   options?: string[];
   multi?: boolean;
   label?: string;
+  /** What the box for a written answer says (ask_human placeholder). */
+  placeholder?: string;
   status: "open" | "done" | "dropped";
   answer?: string;
   /** Why it was dropped: the secretary's reason (cancel_human, replaces) or the user closing it. */

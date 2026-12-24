@@ -905,7 +905,7 @@ function Questions({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: 
                   </button>
                 </div>
               ) : q.kind === "choice" && q.multi ? (
-                <MultiPick options={q.options ?? []} answer={q.answer} busy={busy === `q${q.id}`} disabled={!!busy} onSubmit={(v) => answer(q, v)}>
+                <MultiPick options={q.options ?? []} placeholder={q.placeholder} answer={q.answer} busy={busy === `q${q.id}`} disabled={!!busy} onSubmit={(v) => answer(q, v)}>
                   {q.answer && (
                     <Button variant="ghost" onClick={() => setEditing((e) => ({ ...e, [q.id]: false }))}>
                       {L("不改", "Keep")}
@@ -932,7 +932,7 @@ function Questions({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: 
                       rows={1}
                       value={draft[q.id] ?? ""}
                       onChange={(e) => setDraft((d) => ({ ...d, [q.id]: e.target.value }))}
-                      placeholder={q.kind === "choice" ? L("其他，自己写…（Shift+Enter 换行）", "Other, write your own… (Shift+Enter for a new line)") : L("交回：{what}（不要填密码）", "Hand back: {what} (no passwords)", { what: q.label || L("一个值", "a value") })}
+                      placeholder={q.placeholder ? q.placeholder : q.kind === "choice" ? L("其他，自己写…（Shift+Enter 换行）", "Other, write your own… (Shift+Enter for a new line)") : L("交回：{what}（不要填密码）", "Hand back: {what} (no passwords)", { what: q.label || L("一个值", "a value") })}
                       className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-1 resize-none rounded-md border bg-background px-2 py-1.5 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]"
                       onKeyDown={(e) => {
                         if (!isSubmitEnter(e)) return;
@@ -1020,7 +1020,7 @@ function Decision({ a: t, by, busy, err, onPick, onDrop, onGo }: { a: Ask; by: T
  * (in the options' order) and anything written, one per line — the same shape the chat card sends. A click that
  * answered at once is what made the user lose a multiple choice to its first pick (t32, 2026-11-05).
  */
-function MultiPick({ options, answer, busy, disabled, onSubmit, children }: { options: string[]; answer?: string; busy: boolean; disabled: boolean; onSubmit: (v: string) => void; children?: React.ReactNode }) {
+function MultiPick({ options, placeholder, answer, busy, disabled, onSubmit, children }: { options: string[]; placeholder?: string; answer?: string; busy: boolean; disabled: boolean; onSubmit: (v: string) => void; children?: React.ReactNode }) {
   const was = answer ? answer.split("\n") : [];
   const [on, setOn] = useState(() => options.filter((o) => was.includes(o)));
   const [own, setOwn] = useState(() => was.filter((x) => !options.includes(x)).join(L("；", "; ")));
@@ -1044,7 +1044,7 @@ function MultiPick({ options, answer, busy, disabled, onSubmit, children }: { op
         );
       })}
       <div className="flex gap-2">
-        <input value={own} onChange={(e) => setOwn(e.target.value)} placeholder={L("其他，自己写…（可以和上面的一起交）", "Other, write your own… (can go with the ones above)")} onKeyDown={(e) => isSubmitEnter(e) && submit()} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
+        <input value={own} onChange={(e) => setOwn(e.target.value)} placeholder={placeholder || L("其他，自己写…（可以和上面的一起交）", "Other, write your own… (can go with the ones above)")} onKeyDown={(e) => isSubmitEnter(e) && submit()} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
         <Button disabled={!picked.length || disabled} onClick={submit}>
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
           {picked.length ? L("交这 {n} 项", "Submit {n}", { n: picked.length }) : L("先勾选", "Pick some first")}

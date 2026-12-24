@@ -65,7 +65,7 @@ export function askInput(input: any, allowed: string[]): any {
     const r = q as Record<string, unknown>;
     const title = [r.title, r.question, r.header].find((x) => typeof x === "string" && x.trim());
     if (!title) return undefined;
-    return { title: String(title).trim(), options: parse(r.options), multi: r.multi ?? r.multiSelect, steps: typeof r.steps === "string" ? r.steps : undefined, label: typeof r.label === "string" ? r.label : undefined };
+    return { title: String(title).trim(), options: parse(r.options), multi: r.multi ?? r.multiSelect, steps: typeof r.steps === "string" ? r.steps : undefined, label: typeof r.label === "string" ? r.label : undefined, placeholder: typeof r.placeholder === "string" ? r.placeholder : undefined };
   };
   const list = Array.isArray(qs) ? qs.map(read) : [];
   if (!list.length || list.some((q) => !q)) {
@@ -80,6 +80,7 @@ export function askInput(input: any, allowed: string[]): any {
   if (!optionTexts(input.options).length && q.options != null) input.options = q.options;
   if (input.multi == null && q.multi != null) input.multi = q.multi;
   if (!input.steps && q.steps) input.steps = q.steps;
+  if (!input.placeholder && q.placeholder) input.placeholder = q.placeholder;
   return input;
 }
 
@@ -96,7 +97,7 @@ export type HandBack = { kind: "none" | "value" | "secret" | "choice" | "questio
  * (options) or a value. They're one ask because the worker can't go on until all are answered; it hears every answer
  * at once (tasks.answerQuestion).
  */
-export type Question = { id: string; title: string; kind: "choice" | "value"; options?: string[]; multi?: boolean; label?: string; steps?: string; answer?: string; dropped?: Text; at?: number; skipped?: boolean; sent?: boolean };
+export type Question = { id: string; title: string; kind: "choice" | "value"; options?: string[]; multi?: boolean; label?: string; placeholder?: string; steps?: string; answer?: string; dropped?: Text; at?: number; skipped?: boolean; sent?: boolean };
 
 /**
  * One line in a requirement's activity feed (活动): what the user follows instead of its workers' chats. Milestones

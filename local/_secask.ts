@@ -80,6 +80,7 @@ export function secAsk(input: any, ctx: Ctx) {
       options: options.length ? options : undefined,
       multi: options.length && input?.multi === true ? true : undefined,
       label: input?.handBack?.label,
+      placeholder: (typeof input?.placeholder === "string" && input.placeholder.trim()) || undefined,
       ...(forRefs.length ? { for: forRefs } : {}),
       status: "open",
       at: Date.now(),
@@ -93,9 +94,9 @@ export function secAsk(input: any, ctx: Ctx) {
   const project = ctx.workspace.project;
   const choose =
     kind === "choice"
-      ? { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: a.options, multi: a.multi, other: true }
+      ? { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: a.options, multi: a.multi, other: true, placeholder: a.placeholder }
       : kind === "value"
-        ? { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [], other: true }
+        ? { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [], other: true, placeholder: a.placeholder }
         : { project, fn: "secretary.answer", input: { id: a.id }, field: "value", options: [L("做完了", "Done")], other: false };
   return {
     id: a.id,
@@ -148,7 +149,7 @@ export function secAsks(ctx: Ctx) {
   }
   // Its drafts to people (_secout.ts): the card reads their states through outbox.status, the 秘书 row counts them
   const drafts = (state(ctx).outbox ?? []).filter((o) => o.state === "pending").map((o) => ({ ref: `sec~${o.id}`, where: o.where, text: o.text, at: o.at, session: o.session }));
-  return { project: ctx.workspace.project, open: all.filter((a) => a.status === "open").map((a) => ({ id: a.id, title: a.title, kind: a.kind, at: a.at, session: a.session, steps: a.steps, options: a.options, multi: a.multi, label: a.label })), drafts, cards };
+  return { project: ctx.workspace.project, open: all.filter((a) => a.status === "open").map((a) => ({ id: a.id, title: a.title, kind: a.kind, at: a.at, session: a.session, steps: a.steps, options: a.options, multi: a.multi, label: a.label, placeholder: a.placeholder })), drafts, cards };
 }
 
 /** The user answered on the card: { id, value }. Goes to the secretary as a message of its own, shown whole. */

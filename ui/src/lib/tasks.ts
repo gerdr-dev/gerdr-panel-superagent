@@ -14,7 +14,7 @@ export type Live = { status: string; waiting?: string; waitingSince?: number; tu
 /** A line in a requirement's activity feed (local/_store.ts). */
 export type Activity = { at: number; by?: string; to?: string; kind: "progress" | "tell" | "join" | "done" | "review" | "user" | "stuck" | "wait" | "got" | "message" | "brief"; text: string; files?: { path: string; name?: string }[]; /** The ask (or one of its questions) whose answer this line records (local/_store.ts) */ of?: string };
 /** One of several questions in an ask (handBack "questions"), each answered on its own (local/_store.ts). */
-export type Question = { id: string; title: string; kind: "choice" | "value"; options?: string[]; multi?: boolean; label?: string; steps?: string; answer?: string; dropped?: string; at?: number; skipped?: boolean; sent?: boolean };
+export type Question = { id: string; title: string; kind: "choice" | "value"; options?: string[]; multi?: boolean; label?: string; placeholder?: string; steps?: string; answer?: string; dropped?: string; at?: number; skipped?: boolean; sent?: boolean };
 
 /**
  * Something a task's worker needs from the user (ask_human): a step only they can do, a decision, a value, several

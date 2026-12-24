@@ -27,7 +27,11 @@ const STEP = {
     options: {
       type: "array",
       items: { type: "string" },
-      description: "Makes it a decision: the choices, each a short line with its trade-off. The user picks one (or writes their own) on the board, maybe days later; you get their answer as a message.",
+      description: "Makes it a decision: the choices, each a short line with its trade-off. The user picks one (or writes their own) on the board, maybe days later; you get their answer as a message. A click sends the option as it is, with nowhere to add to it: each must be a complete answer, never one that asks for words (\"Needs changes (say where)\"). What they'd write goes in the box under the options: say what to write there with placeholder.",
+    },
+    placeholder: {
+      type: "string",
+      description: "With options or a written answer: the hint in the box where the user writes, fitted to this question (Something to change? Say what…). Left out: a generic \"Other, write your own…\".",
     },
     multi: {
       type: "boolean",
@@ -47,7 +51,7 @@ const STEP = {
       type: "array",
       items: { type: "object" },
       description:
-        "For a worker that needs several answers together: [{ title (or question), options, multiSelect }]. Omit options for a written answer. The questions appear together in one card. Ask for independent decisions in separate calls with title + options.",
+        "For a worker that needs several answers together: [{ title (or question), options, multiSelect, placeholder }]. Omit options for a written answer. The questions appear together in one card. Ask for independent decisions in separate calls with title + options.",
     },
     replaces: {
       type: "array",
@@ -246,6 +250,9 @@ export async function closeSessions(ctx: Ctx, ids: string[]) {
   for (const id of ids) if ((ctx.sessions as any).close) await (ctx.sessions as any).close(id).catch(() => {});
 }
 
+/** What the box for a written answer says, as the agent gave it; undefined: the generic words. */
+const hint = (v: unknown) => (typeof v === "string" && v.trim()) || undefined;
+
 /** Each call creates its own ask. Questions share an ask only when passed together in that call. */
 function addAsk(s: Store, t: Task, h: any): Ask {
   if (h.handBack?.kind === "choice" || h.handBack?.kind === "value") {
@@ -256,6 +263,7 @@ function addAsk(s: Store, t: Task, h: any): Ask {
       multi: h.handBack.kind === "choice" ? h.handBack.multi : undefined,
       label: h.handBack.kind === "value" ? h.handBack.label : undefined,
       steps: h.steps ? String(h.steps) : undefined,
+      placeholder: hint(h.placeholder),
     }]);
   }
   return newAsk(s, t, {
@@ -567,15 +575,15 @@ export async function hand_back(input: { event: string; reason: string }, ctx: C
  * Several questions in one ask_human (a `questions` array, askInput) form a new group. The chat renders them
  * together in one tool result (task-steps, ui/src/cards.tsx).
  */
-function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string }[], ctx: Ctx, input0RedLine?: boolean) {
+function askSeveral(s: Store, t: Task, list: { title: string; options?: unknown; multi?: unknown; steps?: string; label?: string; placeholder?: string }[], ctx: Ctx, input0RedLine?: boolean) {
   const decide = taskOpens(ctx, "decide", t);
   if (decide && input0RedLine !== true && list.some((q) => optionTexts(q.options).length))
     throw new Error("ask_human not taken: the policy in effect has you decide these yourself, one at a time: call ask_human once per question (title + options) and add pick and why as its result says; for questions past a red line, ask them together with redLine: true. Nothing was put before the user this time.");
   const h = newQuestionAsk(s, t, list.map((q) => {
     const options = optionTexts(q.options);
     return options.length
-      ? { title: q.title, steps: q.steps, kind: "choice", options, multi: q.multi === true || undefined, label: L("你的决定", "Your decision") }
-      : { title: q.title, steps: q.steps, kind: "value", label: q.label };
+      ? { title: q.title, steps: q.steps, kind: "choice", options, multi: q.multi === true || undefined, label: L("你的决定", "Your decision"), placeholder: hint(q.placeholder) }
+      : { title: q.title, steps: q.steps, kind: "value", label: q.label, placeholder: hint(q.placeholder) };
   }));
   Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
   const cards = h.questions!.map((q) => questionCard(h, ctx, q));
@@ -596,7 +604,7 @@ function questionCard(h: Ask, ctx: Ctx, q: Question) {
     title: q.title,
     body: [q.steps, q.kind === "value" && q.label ? L("要交回：", "To hand back: ") + q.label : ""].filter(Boolean).join("\n\n") || undefined,
     tone: "info",
-    choose: { project: ctx.workspace.project, fn: "tasks.answerQuestion", input: { id: h.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true },
+    choose: { project: ctx.workspace.project, fn: "tasks.answerQuestion", input: { id: h.id, q: q.id }, field: "value", options: q.options ?? [], multi: q.multi, other: true, placeholder: q.placeholder },
   };
 }
 

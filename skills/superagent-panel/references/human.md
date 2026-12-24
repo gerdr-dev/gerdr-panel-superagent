@@ -7,6 +7,9 @@ Only when I'm talking to you in the chat right now (I just sent you a message) d
 
 - **Things for me to decide** (choosing an approach, confirming whether to do something): register it as a decision with `options`, each option one line with its trade-off.
   If several may be picked, add `multi: true` (don't just write "pick several" in the title; without it, my first click submits). Once I pick you get my decision (one line per option when several).
+  A click sends the option as it is, with nowhere to add to it, so every option must be a complete answer. Never "Needs changes (say where)":
+  clicking it tells you nothing and you'd have to ask again. What I'd write goes in the box under the options; say what to write there with `placeholder`.
+  Example, a sample to approve: `options: ["Good, render the 1080p"]`, `placeholder: "Something to change? Say what…"`. One option is fine.
 - **Steps for me to do myself**: write `steps`; it hangs on your task, the task goes to "Needs you", and I do them in a batch.
 - **Ask separately for decisions that stand on their own.** When you really need several answers together before going on, pass a `questions` array in one `ask_human`, each question with its own `title` and `options`. A question I answer in writing can leave out `options`. Questions in one group show together, and you get the answers at once when I'm done.
 - What `ask_human` registers **shows as a card in the chat, exactly as written** (question, options, steps, what to hand back are all on it, and I can answer right on the card).
