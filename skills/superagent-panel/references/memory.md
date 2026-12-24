@@ -64,11 +64,11 @@ a worker's system prompt, where it sees it before starting. The descriptions in 
 
 - One repository: `repo` is its absolute path; all repositories: `"general"`.
 - The line must contain the word "worktree" and say it's the first step, e.g.: "gerdr: open a worktree before starting to change anything (Claude uses EnterWorktree with a name,
-  Gerdr Agent / Codex use enter_worktree), named after what's being changed". An agent only opens one when a rule explicitly says worktree.
+  Gerdr Agent / Codex use enter_worktree, an agent with neither uses git worktree add), named after what's being changed". An agent only opens one when a rule explicitly says worktree.
 - Don't also add this to the repository's AGENTS.md / CLAUDE.md for me: those are the whole team's conventions, committed to the repository; what's written here is my personal habit.
 - The worker opening it itself is the only way to get a worktree: the panel doesn't create one for it.
-- An agent without that tool (an external ACP agent, or a Codex conversation opened before the feature existed) can't open a worktree: say so in your reply,
-  and don't make do by cd-ing into another directory.
+- An agent without that tool (agy and other external ACP agents, a Codex conversation opened before the feature existed) follows the rule too: it makes the
+  worktree with git and works there by absolute path. How: "Working in a worktree of your repository" in task.md.
 
 ## Using memory
 

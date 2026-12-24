@@ -168,7 +168,7 @@ and follow its rules; when handing to a subagent, put what matters into the brie
 
 ## Working in a worktree of your repository
 
-When you work in a worktree, make it with your own tool, never with `git worktree add`: Claude calls `EnterWorktree` with `name` (it goes in the
+**If you have a tool that moves you into a worktree**, make the worktree with it, not with `git worktree add`: Claude calls `EnterWorktree` with `name` (it goes in the
 repository's `.claude/worktrees/`), Gerdr Agent / Codex call `enter_worktree`. A worktree you put anywhere else makes Claude Code stop and ask me for
 approval when you move into it, even in Auto mode.
 
@@ -177,9 +177,19 @@ The new branch starts from the remote's default branch, so commits I haven't pus
 
 Only for a worktree that already exists (one I pointed you to) does Claude use `EnterWorktree` with `path` (it must show in `git worktree list`).
 
-Don't run every command as `cd <worktree> && …` instead. Gerdr only learns where you work from that tool: the pane's title bar then shows the worktree and its
+Don't run every command as `cd <worktree> && …` instead when you have the tool. Gerdr only learns where you work from that tool: the pane's title bar then shows the worktree and its
 branch; with `cd` it keeps showing the repository and `main`, and I read that as the work happening there. This is not "changing working directory" in the
 sense of the section above: that one is about other repositories.
+
+**If you have no such tool** (agy and other external ACP agents, a Codex conversation from before the tool existed), you still work in a worktree; only the
+session stays where it is:
+
+1. Make it inside the repository, from the local default branch (it has my unpushed commits):
+   `git worktree add -b <name> <repo>/.gerdr/worktrees/<name> <local default branch>`. Keep it out of `git status`: add the line `/.gerdr/worktrees/` to the
+   file `git rev-parse --git-path info/exclude` names, if it isn't there.
+2. Do everything there: absolute paths under the worktree for every file you read or edit, and `cd <worktree> && …` (or the command's working directory) for
+   every command. A relative path lands in the main checkout, so before you commit, check `git status` in both: your changes only in the worktree.
+3. Say in your reply which worktree and branch the work is in: the pane's title bar keeps showing the repository's own branch.
 
 ## Another agent: a subagent
 
