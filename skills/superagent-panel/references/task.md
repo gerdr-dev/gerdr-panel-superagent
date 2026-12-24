@@ -168,9 +168,16 @@ and follow its rules; when handing to a subagent, put what matters into the brie
 
 ## Working in a worktree of your repository
 
-Once you work in a separate worktree of your task's repository (one you made with `git worktree add`, or one I pointed you to), move the session into it
-instead of running every command as `cd <worktree> && …`: Claude uses `EnterWorktree` with `path` (the worktree must show in `git worktree list`),
-Gerdr Agent / Codex create theirs with `enter_worktree`. Gerdr only learns where you work from that tool: the pane's title bar then shows the worktree and its
+When you work in a worktree, make it with your own tool, never with `git worktree add`: Claude calls `EnterWorktree` with `name` (it goes in the
+repository's `.claude/worktrees/`), Gerdr Agent / Codex call `enter_worktree`. A worktree you put anywhere else makes Claude Code stop and ask me for
+approval when you move into it, even in Auto mode.
+
+The new branch starts from the remote's default branch, so commits I haven't pushed are missing. If the work needs them, run
+`git merge --ff-only <local default branch>` in the new worktree before changing anything; that is no reason to make the worktree by hand.
+
+Only for a worktree that already exists (one I pointed you to) does Claude use `EnterWorktree` with `path` (it must show in `git worktree list`).
+
+Don't run every command as `cd <worktree> && …` instead. Gerdr only learns where you work from that tool: the pane's title bar then shows the worktree and its
 branch; with `cd` it keeps showing the repository and `main`, and I read that as the work happening there. This is not "changing working directory" in the
 sense of the section above: that one is about other repositories.
 

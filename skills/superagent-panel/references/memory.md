@@ -63,7 +63,7 @@ When I say "always open a worktree for xx from now on" or "do every task in a wo
 a worker's system prompt, where it sees it before starting. The descriptions in the repository list are seen only by the secretary, and the Workflow is only read if a worker thinks of it — neither works.
 
 - One repository: `repo` is its absolute path; all repositories: `"general"`.
-- The line must contain the word "worktree" and say it's the first step, e.g.: "gerdr: open a worktree before starting to change anything (Claude uses EnterWorktree,
+- The line must contain the word "worktree" and say it's the first step, e.g.: "gerdr: open a worktree before starting to change anything (Claude uses EnterWorktree with a name,
   Gerdr Agent / Codex use enter_worktree), named after what's being changed". An agent only opens one when a rule explicitly says worktree.
 - Don't also add this to the repository's AGENTS.md / CLAUDE.md for me: those are the whole team's conventions, committed to the repository; what's written here is my personal habit.
 - The worker opening it itself is the only way to get a worktree: the panel doesn't create one for it.
