@@ -338,20 +338,28 @@ export function wakeKey(w: Wait): KeyText {
  * channel by its id and its threads as <channel>/<thread ts>; a big channel by thread, its top level by its id only for a
  * while after the user spoke there — so a bare C… id rarely matches, and a link or event id names the thread itself
  * (2026-11-23). Used by wait_for (waits.ts resolve) and send_message (board.ts), which take the same names.
+ *
+ * A link to a channel's message is its thread and never the channel around it, even when nothing came in from the
+ * thread yet (one the worker just started). It used to fall back to the channel: a follow-up meant for the thread was
+ * posted as a new message in the channel, and the wait listened to whatever anyone said there instead of the answers,
+ * under the name of whoever spoke last (2026-12-24, t904). Only a DM's or group DM's message (group DMs have C… ids
+ * too, told by channelType) stands for the whole conversation.
  */
 export function conversationKeys(ctx: Ctx, c: string, since: number): string[] {
-  const keys: string[] = [c];
   const link = /\/archives\/([A-Z0-9]+)\/p(\d{10})(\d{6})/.exec(c);
   const evId = /^[\w-]+:([A-Z0-9]+):(\d+\.\d+)$/.exec(c);
-  if (link) {
-    const thread = /[?&]thread_ts=(\d+\.\d+)/.exec(c)?.[1];
-    const ts = `${link[2]}.${link[3]}`;
-    if (thread) keys.push(`${link[1]}/${thread}`);
-    keys.push(`${link[1]}/${ts}`, link[1]);
-  } else if (evId) {
-    const hit = ctx.events.list({ key: `${evId[1]}*`, since, limit: 1000 }).find((e) => e.id === c);
-    if (hit?.key) keys.push(hit.key);
-    keys.push(`${evId[1]}/${evId[2]}`, evId[1]);
-  } else if (/\/archives\/([A-Z0-9]+)/.test(c)) keys.push(/\/archives\/([A-Z0-9]+)/.exec(c)![1]);
-  return keys;
+  if (!link && !evId) return /\/archives\/([A-Z0-9]+)/.test(c) ? [c, /\/archives\/([A-Z0-9]+)/.exec(c)![1]] : [c];
+  const chan = (link ?? evId)![1];
+  const ts = link ? `${link[2]}.${link[3]}` : evId![2];
+  const near = ctx.events.list({ key: `${chan}*`, since, limit: 1000 });
+  const hit = near.find((e) => (evId ? e.id === c : e.id.endsWith(`:${chan}:${ts}`)));
+  const whole = /^[DG]/.test(chan) || near.some((e) => e.data?.channelType === "im" || e.data?.channelType === "mpim");
+  const keys = [c];
+  // The link of a reply may not say which thread it is in; the message, when it came in, does
+  const thread = link && /[?&]thread_ts=(\d+\.\d+)/.exec(c)?.[1];
+  if (thread) keys.push(`${chan}/${thread}`);
+  else if (hit?.key && (evId || hit.key.includes("/"))) keys.push(hit.key);
+  if (whole || keys.length === 1) keys.push(`${chan}/${ts}`);
+  if (whole) keys.push(chan);
+  return [...new Set(keys)];
 }

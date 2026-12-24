@@ -843,10 +843,13 @@ function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, 
     if (e) return found(e, came);
   }
   const recent = ctx.events.list({ since, limit: 1000 }).filter((x) => x.reply?.kind && (!via || x.source === via));
+  // A channel's thread nothing came in from yet: sent by its key, which the add-on reads. Not through the message the
+  // link shows, whose own reply address may be the channel's top level (2026-12-24, t904)
+  const thread = keys.find((k) => /^[CG][A-Z0-9]+\/\d+\.\d+$/.test(k));
   // A page link the worker has (a Meegle work item's): the newest message that came with that link answers there
   // (a Meegle reply is a comment on the work item), whatever source it is
   const web = /^https?:\/\//.test(c) ? c.replace(/[?#].*$/, "").replace(/\/$/, "") : "";
-  if (web) {
+  if (web && !thread) {
     const hit = recent.filter((x) => x.url && x.url.replace(/[?#].*$/, "").replace(/\/$/, "") === web).pop();
     if (hit) return found(hit);
   }
@@ -861,7 +864,7 @@ function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, 
   // is written. An id like D09…/U0… (capitals and digits) is a chat's; a tracker keys space/123. Told by the shape,
   // so the panel still names no source; via settles what this can't
   const like = (k?: string) => /^[A-Z0-9]+$/.test((k ?? "").split("/")[0]);
-  const shaped = web ? [] : [...kinds.keys()].filter((src) => recent.some((x) => x.source === src && x.key && like(x.key) === like(c)));
+  const shaped = web ? [] : [...kinds.keys()].filter((src) => recent.some((x) => x.source === src && x.key && like(x.key) === like(thread ?? c)));
   const sources = via ? [via] : shaped.length ? shaped : [...kinds.keys()];
   if (!sources.length)
     throw new Error(
@@ -875,7 +878,7 @@ function outsideTarget(ctx: Ctx, t: Task | undefined, c: string, name?: string, 
   // sent message sits with the replies that come back there
   const key = keys.find((k) => /^[CDG][A-Z0-9]+(\/\d+\.\d+)?$/.test(k) && k !== c) ?? (/^[CDG][A-Z0-9]+$/.test(c) ? c : undefined);
   const where = [source, name || c].join(" · ");
-  return { id: "", source, kind: "send", key, actor: undefined as string | undefined, title: undefined as string | undefined, url: undefined as string | undefined, reply: { kind: kinds.get(source)!, data: { to: c } }, who: name, where, followed: false, conversation: c, at: 0 };
+  return { id: "", source, kind: "send", key, actor: undefined as string | undefined, title: undefined as string | undefined, url: undefined as string | undefined, reply: { kind: kinds.get(source)!, data: { to: thread ?? c } }, who: name, where, followed: false, conversation: c, at: 0 };
 }
 
 /** The worker takes back a draft of its own still waiting for the user (_outbox.ts withdraw). */

@@ -116,11 +116,26 @@ function resolve(ctx: Ctx, conv: string): { source: string; key: string; where: 
     const came = all.filter((x) => x.reply);
     const seen = came.length ? came : all;
     if (seen.length) {
-      // For the chat's card: where, in words — "Slack 有人私聊我 · 石石 (Yang Lei)", not D09DJBLRF4K
-      const e = seen[seen.length - 1];
+      // For the chat's card: where, in words — "Slack 有人私聊我 · 石石 (Yang Lei)", not D09DJBLRF4K. Named after the
+      // people on the other side, never the user, and nobody for a channel's top level: whoever spoke there last is a
+      // bystander, not whom the worker waits for (2026-12-24, t904)
+      const others = seen.filter((x) => x.data?.me !== true);
+      const e = others[others.length - 1] ?? seen[seen.length - 1];
       const kind = ctx.events.catalog().find((x) => x.on === `${e.source}/${e.kind}`)?.title || e.source;
-      const { who, place } = compact(e);
+      const { place } = compact(e);
+      const names = e.data?.channelType === "channel" && !key.includes("/") ? [] : [...new Set(others.map((x) => compact(x).who).filter(Boolean))];
+      const who = names.length <= 3 ? names.join(L("、", ", ")) : "";
       return { source: e.source, key, where: [kind, place, who || (place ? "" : key)].filter(Boolean).join(" · ") };
+    }
+  }
+  // A thread nothing came in from yet (the worker just started it): known by the channel around it
+  const thread = keys.find((k) => /^[CG][A-Z0-9]+\/\d+\.\d+$/.test(k));
+  if (thread) {
+    const near = ctx.events.list({ key: `${thread.split("/")[0]}*`, since, limit: 50 }).filter((x) => x.reply);
+    const e = near.filter((x) => x.key === thread.split("/")[0]).pop() ?? near[near.length - 1];
+    if (e) {
+      const place = compact(e).place;
+      return { source: e.source, key: thread, where: !place ? thread : e.key!.includes("/") ? place : L("{p} 的消息列", "{p} thread", { p: place }), url: /^https?:/.test(c) ? c : undefined };
     }
   }
   const chan = /^[CG][A-Z0-9]+$/.test(c) ? c : "";

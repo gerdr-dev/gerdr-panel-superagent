@@ -337,7 +337,8 @@ function who(e: Ev) {
 
 /** Where an answer to it goes, for people: "slack-me · #dev 的消息列 · 张三 (Zhang San)". */
 export function placeOf(e: Pick<Ev, "source" | "place" | "who" | "title">) {
-  return [e.source, e.place, e.who || (e.place ? "" : e.title)].filter(Boolean).join(" · ");
+  // A post to a channel may be named after the channel itself: once is enough
+  return [...new Set([e.source, e.place, e.who || (e.place ? "" : e.title)])].filter(Boolean).join(" · ");
 }
 
 /**
