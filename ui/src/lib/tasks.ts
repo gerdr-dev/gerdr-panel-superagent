@@ -534,12 +534,12 @@ export function since(ms?: number) {
 /**
  * When something happened, for a list: Gerdr's one way (core.when: 3 分钟前, 16:53, 昨天, 12/11), so the panel's lists
  * read like every other (the person, 2026-12-19: 「所有列表的时间都应该一样」). An older Gerdr without it: "3 天前".
- * `short`: "3m", for a narrow column.
+ * `short`: "3m", for a narrow column. `clock`: the hour and minute after a date too (12/11 16:53), for ⌘K.
  */
-export function ago(ms?: number, short = false) {
+export function ago(ms?: number, short = false, clock = false) {
   if (!ms) return "";
-  const when = (core as any).when as ((at: number, o?: { short?: boolean }) => string) | undefined;
-  if (when) return when(ms, { short });
+  const when = (core as any).when as ((at: number, o?: { short?: boolean; clock?: boolean }) => string) | undefined;
+  if (when) return when(ms, { short, clock });
   const s = since(ms);
   return s === JUST_NOW || !s ? s : L("{s}前", "{s} ago", { s });
 }

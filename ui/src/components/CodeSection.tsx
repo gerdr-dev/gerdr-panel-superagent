@@ -1564,7 +1564,7 @@ function PaletteTask({ t, agent, session, where, group: own, at }: { t: Task; ag
         {group && <span className={clsx("max-w-[40%] shrink-0 truncate text-[11px]", own ? "text-muted-foreground" : t.status === "running" ? "text-brand" : t.status === "review" ? "text-ok" : "text-muted-foreground")}>{group}</span>}
         {/* When it last moved, not when it was created: found by a word, tasks months apart looked alike (the person,
             2026-12-24). At this line's end in every row, so the title line keeps its repository and dot at the edge */}
-        {!!at && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(at)}</span>}
+        {!!at && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(at, false, true)}</span>}
       </span>
     </span>
   );
