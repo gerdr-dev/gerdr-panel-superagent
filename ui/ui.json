@@ -1,5 +1,5 @@
 {
-  "icon": "lanes",
+  "icon": "icon.svg",
   "title": "Superagent",
   "assistant": "/part/secretary",
   "start": {
