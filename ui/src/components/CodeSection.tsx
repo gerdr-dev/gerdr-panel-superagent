@@ -15,7 +15,7 @@ import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/comman
 import { taskWindow } from "./TaskWindow";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { letgoChoices, ModeBadge, ModeIcon, modeItems, modeText, modesOf, type Mode } from "./RunMode";
-import { createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
+import { ago, createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { useLetgoNow } from "../lib/letgoNow";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
@@ -902,6 +902,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       keywords: "聊天 秘书 chat secretary",
       icon: c.agent && AgentIcon ? <AgentIcon agent={c.agent} className="size-4 shrink-0" /> : <MessagesSquare className="size-4 shrink-0 text-muted-foreground" />,
       ...(chatAsks(c.id) ? askPill(chatAsks(c.id)) : { detail: L("聊天", "Chat") }),
+      at: at(c.id) || undefined,
       onSelect: () => showInCode(c.id),
     })),
   ];
@@ -925,7 +926,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           ...(you ? { tone: "warn" as const, pill: true } : t.status === "running" ? { tone: "brand" as const } : t.status === "review" ? { tone: "ok" as const } : {}),
           keywords: [t.id, t.repo, t.origin?.title, t.prompt?.slice(0, 300)].filter(Boolean).join(" "),
           icon: agent && AgentIcon ? <AgentIcon agent={agent} className="size-4 shrink-0" /> : undefined,
-          content: <PaletteTask t={t} agent={agent} session={t.session ? byId[t.session] : undefined} where={repoLabel(t.repo)} group={groupOf.get(t.id)?.name} />,
+          content: <PaletteTask t={t} agent={agent} session={t.session ? byId[t.session] : undefined} where={repoLabel(t.repo)} group={groupOf.get(t.id)?.name} at={moved(t)} />,
           onSelect: () => (t.session && t.status !== "todo" ? showInCode(t.session) : openDetail(t.id)),
         };
       }),
@@ -1528,7 +1529,7 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
  * list's rows (2026-11-26); a plain title with a status word didn't read as the same task. Its group in the list
  * (待验收…) at the line's end, since here they're all in one list.
  */
-function PaletteTask({ t, agent, session, where, group: own }: { t: Task; agent?: string; session?: Sess; where: React.ReactNode; /** The person's own group it is in */ group?: string }) {
+function PaletteTask({ t, agent, session, where, group: own, at }: { t: Task; agent?: string; session?: Sess; where: React.ReactNode; /** The person's own group it is in */ group?: string; /** When it last moved: what ⌘K sorts by */ at?: number }) {
   const you = waitsOn(t);
   const busy = session ? session.status === "running" : t.live?.status === "running";
   const line = statusLine(t, busy);
@@ -1561,6 +1562,9 @@ function PaletteTask({ t, agent, session, where, group: own }: { t: Task; agent?
           <TaskLine t={t} line={line} you={you} busy={busy && !you} />
         </span>
         {group && <span className={clsx("max-w-[40%] shrink-0 truncate text-[11px]", own ? "text-muted-foreground" : t.status === "running" ? "text-brand" : t.status === "review" ? "text-ok" : "text-muted-foreground")}>{group}</span>}
+        {/* When it last moved, not when it was created: found by a word, tasks months apart looked alike (the person,
+            2026-12-24). At this line's end in every row, so the title line keeps its repository and dot at the edge */}
+        {!!at && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(at)}</span>}
       </span>
     </span>
   );
