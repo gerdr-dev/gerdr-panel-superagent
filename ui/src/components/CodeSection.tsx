@@ -1394,6 +1394,22 @@ export function lineOf(t: Task): string {
   return plainLine(rawLineOf(t));
 }
 
+/**
+ * The row's status line with something for when there is nothing to quote yet: a worker that has only run commands so
+ * far left the line blank, which read as a bug (the person, 2026-12-24). At work: that it is; else what was asked.
+ */
+export function statusLine(t: Task, busy: boolean): string {
+  const line = lineOf(t);
+  if (line) return line;
+  if (busy) return L("正在处理…", "Working on it…");
+  if (t.status === "todo") return L("还没派出去", "Not handed out yet");
+  for (const l of (t.prompt ?? "").split("\n")) {
+    const asked = plainLine(l);
+    if (asked) return asked;
+  }
+  return "";
+}
+
 /** One line of Markdown without its markup: emphasis and code markers, link targets, a heading / list / quote lead. */
 function plainLine(s: string): string {
   return s
@@ -1512,7 +1528,7 @@ export function TaskLine({ t, line, you, busy, waiting, split }: { t: Task; line
 function PaletteTask({ t, agent, session, where, group: own }: { t: Task; agent?: string; session?: Sess; where: React.ReactNode; /** The person's own group it is in */ group?: string }) {
   const you = waitsOn(t);
   const busy = session ? session.status === "running" : t.live?.status === "running";
-  const line = lineOf(t) || (t.status === "todo" ? L("还没派出去", "Not handed out yet") : "");
+  const line = statusLine(t, busy);
   const group = you ? "" : (own ?? LABEL[t.status as Status]);
   // Gerdr's StatusDot draws an idle session as a transparent 8px dot: only put it in when it shows something, or it
   // left a blank gap at the row's end (the person, 2026-12-21)
@@ -1578,7 +1594,7 @@ function TaskRow({
   const busy = running;
   // Its turn over and waiting on something outside: that, rather than what it said last (等你 and a running turn first)
   const wait = you || busy ? "" : waitLine(t);
-  const line = wait || lineOf(t) || (t.status === "todo" ? L("还没派出去", "Not handed out yet") : "");
+  const line = wait || statusLine(t, busy);
   // ⌘N's number while ⌘ is held, in the icon's place (as Code's rows; CodeRow numbers itself)
   const nth = useCodeNumber(t.session);
   // 待办 not handed out: the icon is the agent it would go to, not one that has it, so it's drawn faint (the person, 2026-12-07)

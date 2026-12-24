@@ -8,7 +8,7 @@ import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Folder, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { lineOf, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
+import { statusLine, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
 import { NewTaskDialog, TaskDetail } from "../../components/TaskDetail";
 import { useListGroups, useOwnGroups } from "../../lib/groups";
 import { L } from "../../lib/i18n";
@@ -135,7 +135,7 @@ function Row({ t, current, onOpen }: { t: Task; current: boolean; onOpen: () => 
   const you = waitsOn(t);
   const busy = t.live?.status === "running" || t.live?.status === "starting";
   const wait = you || busy ? "" : waitLine(t);
-  const line = wait || lineOf(t) || (t.status === "todo" ? L("还没派出去", "Not handed out yet") : "");
+  const line = wait || statusLine(t, busy);
   const agent = t.agent;
   return (
     <div
