@@ -4,7 +4,9 @@ import { Fragment, type ReactNode, useState } from "react";
 
 export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; onSelect?: () => void; children?: RowMenuItem[] };
 
-const item = "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none select-none data-[highlighted]:bg-accent data-[disabled]:opacity-50 max-md:py-2.5 max-md:text-[15px] [&_svg]:size-4 [&_svg]:shrink-0";
+// The size of Gerdr's own menus (its components/ui/dropdown-menu.tsx), on a phone too: they aren't enlarged there, and
+// ours were once, which showed as soon as the two were seen side by side. Any other menu here takes this, not its own.
+export const MENU_ITEM = "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
 
 /**
  * A right-click (a phone: long-press) menu for a row of ours, in the look of Gerdr's own row menus. For a task whose
@@ -36,14 +38,14 @@ function Items({ items }: { items: () => RowMenuItem[] }) {
       {list.map((it) =>
         it.children?.length ? (
           <Fragment key={it.id}>
-            <ContextMenu.Item disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setOpen((v) => (v === it.id ? "" : it.id)))} className={`${item} [&_svg]:text-muted-foreground`}>
+            <ContextMenu.Item disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setOpen((v) => (v === it.id ? "" : it.id)))} className={`${MENU_ITEM} [&_svg]:text-muted-foreground`}>
               {it.icon} {it.label}
               <ChevronRight className={`ml-auto transition-transform ${open === it.id ? "rotate-90" : ""}`} />
             </ContextMenu.Item>
             {open === it.id && (
               <div className="ml-3 border-l pl-1">
                 {it.children.map((c) => (
-                  <ContextMenu.Item key={c.id} disabled={c.disabled} onSelect={c.onSelect} className={`${item} [&_svg]:text-muted-foreground`}>
+                  <ContextMenu.Item key={c.id} disabled={c.disabled} onSelect={c.onSelect} className={`${MENU_ITEM} [&_svg]:text-muted-foreground`}>
                     {c.icon} {c.label}
                   </ContextMenu.Item>
                 ))}
@@ -51,7 +53,7 @@ function Items({ items }: { items: () => RowMenuItem[] }) {
             )}
           </Fragment>
         ) : (
-          <ContextMenu.Item key={it.id} disabled={it.disabled} onSelect={it.onSelect} className={`${item} ${it.danger ? "text-bad [&_svg]:text-bad" : "[&_svg]:text-muted-foreground"}`}>
+          <ContextMenu.Item key={it.id} disabled={it.disabled} onSelect={it.onSelect} className={`${MENU_ITEM} ${it.danger ? "text-bad [&_svg]:text-bad" : "[&_svg]:text-muted-foreground"}`}>
             {it.icon} {it.label}
           </ContextMenu.Item>
         ),

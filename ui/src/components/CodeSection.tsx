@@ -13,7 +13,7 @@ import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { taskWindow } from "./TaskWindow";
-import { RowMenu, type RowMenuItem } from "./RowMenu";
+import { MENU_ITEM, RowMenu, type RowMenuItem } from "./RowMenu";
 import { letgoChoices, ModeBadge, ModeIcon, modeItems, modeText, modesOf, type Mode } from "./RunMode";
 import { ago, createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { useLetgoNow } from "../lib/letgoNow";
@@ -1101,7 +1101,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               <DropdownMenu.Portal>
                 <DropdownMenu.Content align="end" sideOffset={4} className="pointer-events-auto visible z-50 min-w-40 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu.Item
-                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-bad outline-none select-none data-[highlighted]:bg-accent max-md:py-2.5 max-md:text-[15px] [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-bad"
+                    className={`${MENU_ITEM} text-bad [&_svg]:text-bad`}
                     onSelect={() => void ignoreAll(running.filter(needsPerson))}
                   >
                     <X /> {L("忽略所有", "Ignore all")}
