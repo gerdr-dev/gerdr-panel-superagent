@@ -1372,9 +1372,9 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   };
   useLayoutEffect(() => grow(box.current, 0.3), [text]);
   const editBox = useRef<HTMLTextAreaElement>(null);
-  // The composer acts like the chat's (Gerdr's ChatView): focused when this pane gets the keyboard, a key typed with
-  // no box focused lands in it, a click on the page's empty space puts the caret there (the person, 2026-12-14).
-  // Not on a touch screen, where focusing pops the keyboard up. A Gerdr from before usePaneFocused: none of it
+  // The composer acts like the chat's (Gerdr's ChatView): focused when this pane gets the keyboard, a click on the
+  // page's empty space puts the caret there (the person, 2026-12-14). A key typed with no box focused doesn't go to it:
+  // that stole Space from the page and its players, and the person had it removed from both (2026-12-25). Not on a touch screen, where focusing pops the keyboard up. A Gerdr from before usePaneFocused: none of it
   const focused = (core as unknown as { usePaneFocused?: () => boolean }).usePaneFocused?.() ?? false;
   const typing = () => {
     const a = document.activeElement as HTMLElement | null;
@@ -1392,14 +1392,8 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     if (!focused || touch) return;
     if (!typing()) toComposer();
     const refocus = () => !typing() && toComposer();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
-      if (typing()) return;
-      toComposer(); // in keydown: the key's character lands in the box now focused
-    };
     window.addEventListener("gerdr:refocus", refocus);
-    window.addEventListener("keydown", onKey);
-    return () => (window.removeEventListener("gerdr:refocus", refocus), window.removeEventListener("keydown", onKey));
+    return () => window.removeEventListener("gerdr:refocus", refocus);
   }, [focused]);
   const clickToType = (e: React.MouseEvent) => {
     if (e.button !== 0 || touch) return;
