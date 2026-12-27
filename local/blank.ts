@@ -19,10 +19,12 @@ export async function run(input: { cwd: string; group?: string; agentPlugins?: s
   if (input?.continueFrom && !from) throw new Error(L("要分出来的那个对话不在了", "The conversation to branch from is gone"));
   const was = String(from?.title ?? "").trim();
   // A fresh one is named by Gerdr's auto title of the first message (autoTitle); a fork after the one it came from
+  // running from the start: as a 待办 first, it showed there for as long as its worker took to start (up to a second),
+  // then jumped to 进行中 (the person, 2026-12-27)
   const t = await add(
     (from
-      ? { title: L("{t}（分支）", "{t} (branch)", { t: was || L("对话", "Conversation") }), prompt: L("从对话「{w}」分出来的：之前的内容都在上面，接下来做什么看你的下一条消息。", "Branched from the conversation \"{w}\": everything before is above; what to do next is in your next message.", { w: was || input.continueFrom || "" }) }
-      : { title: blankTitle(), autoTitle: true, blank: true, prompt: L("你自己新开的对话：要做什么看你的第一条消息。", "A conversation you opened yourself: what to do is in your first message.") }) as any,
+      ? { status: "running", title: L("{t}（分支）", "{t} (branch)", { t: was || L("对话", "Conversation") }), prompt: L("从对话「{w}」分出来的：之前的内容都在上面，接下来做什么看你的下一条消息。", "Branched from the conversation \"{w}\": everything before is above; what to do next is in your next message.", { w: was || input.continueFrom || "" }) }
+      : { status: "running", title: blankTitle(), autoTitle: true, blank: true, prompt: L("你自己新开的对话：要做什么看你的第一条消息。", "A conversation you opened yourself: what to do is in your first message.") }) as any,
     ctx,
   );
   try {
