@@ -13,7 +13,7 @@ import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { taskWindow } from "./TaskWindow";
-import { MENU_ITEM, RowMenu, type RowMenuItem } from "./RowMenu";
+import { ConfirmItem, RowMenu, type RowMenuItem } from "./RowMenu";
 import { letgoChoices, ModeBadge, ModeIcon, modeItems, modeText, modesOf, type Mode } from "./RunMode";
 import { ago, createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { useLetgoNow } from "../lib/letgoNow";
@@ -460,8 +460,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       toast?.error?.(String(e?.message ?? e));
     }
   };
-  // In the warning red, like 放弃任务: it sets aside everything waiting on the person at once (the person, 2026-12-14)
-  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, danger: true, onSelect: fn });
+  // In the warning red, like 放弃任务: it sets aside everything waiting on the person at once (the person, 2026-12-14).
+  // Two clicks: it sits right under the items one opens the menu for, and can't be undone (the person, 2026-12-28)
+  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, danger: true, confirm: L("再点一次确认忽略", "Click again to ignore all"), onSelect: fn });
   // A row dragged onto a group (Code's row: by its conversation; ours: by the task's id), or 移到… in a menu: it takes
   // that status. Only the person moves things (DESIGN.md), and this is them doing it. A task and a conversation of
   // their own move alike; only where it's written differs
@@ -1100,12 +1101,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content align="end" sideOffset={4} className="pointer-events-auto visible z-50 min-w-40 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md" onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu.Item
-                    className={`${MENU_ITEM} text-bad [&_svg]:text-bad`}
-                    onSelect={() => void ignoreAll(running.filter(needsPerson))}
-                  >
-                    <X /> {L("忽略所有", "Ignore all")}
-                  </DropdownMenu.Item>
+                  <ConfirmItem as={DropdownMenu.Item} item={ignoreItem(() => void ignoreAll(running.filter(needsPerson)))} />
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>

@@ -1,12 +1,35 @@
 import { ContextMenu } from "radix-ui";
 import { ChevronRight } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from "react";
 
-export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; onSelect?: () => void; children?: RowMenuItem[] };
+export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; confirm?: string; onSelect?: () => void; children?: RowMenuItem[] };
 
 // The size of Gerdr's own menus (its components/ui/dropdown-menu.tsx), on a phone too: they aren't enlarged there, and
 // ours were once, which showed as soon as the two were seen side by side. Any other menu here takes this, not its own.
 export const MENU_ITEM = "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+
+/**
+ * An item that asks first when it has `confirm`: the first pick keeps the menu open and shows that text in red, the
+ * second runs it; 3 seconds without one and it goes back. Same as Gerdr's own menus do with a panel's `confirm`.
+ * `as`: the menu's item (ContextMenu.Item, DropdownMenu.Item).
+ */
+export function ConfirmItem({ as: Item, item: it }: { as: ComponentType<{ disabled?: boolean; className?: string; onSelect?: (e: Event) => void; children?: ReactNode }>; item: RowMenuItem }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(id);
+  }, [armed]);
+  return (
+    <Item
+      disabled={it.disabled}
+      onSelect={(e) => (it.confirm && !armed ? (e.preventDefault(), setArmed(true)) : it.onSelect?.())}
+      className={`${MENU_ITEM} ${it.danger || armed ? "text-bad [&_svg]:text-bad" : "[&_svg]:text-muted-foreground"}`}
+    >
+      {it.icon} {armed ? it.confirm : it.label}
+    </Item>
+  );
+}
 
 /**
  * A right-click (a phone: long-press) menu for a row of ours, in the look of Gerdr's own row menus. For a task whose
@@ -53,9 +76,7 @@ function Items({ items }: { items: () => RowMenuItem[] }) {
             )}
           </Fragment>
         ) : (
-          <ContextMenu.Item key={it.id} disabled={it.disabled} onSelect={it.onSelect} className={`${MENU_ITEM} ${it.danger ? "text-bad [&_svg]:text-bad" : "[&_svg]:text-muted-foreground"}`}>
-            {it.icon} {it.label}
-          </ContextMenu.Item>
+          <ConfirmItem key={it.id} as={ContextMenu.Item} item={it} />
         ),
       )}
     </ContextMenu.Content>

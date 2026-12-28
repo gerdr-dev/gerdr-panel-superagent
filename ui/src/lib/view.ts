@@ -74,7 +74,8 @@ export const rowLoose = !!c.codeRowLoose;
 export const useCodeRows: (of?: "here" | "code") => CodeRowInfo[] = c.useCodeRows!;
 /** A place Code's rows can be dropped on (a group of ours). Without it (an older Gerdr): nothing lands, the buttons still move. */
 export const useCodeRowDrop: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => (el: HTMLElement | null) => void = c.useCodeRowDrop ?? (() => () => {});
-export type CodeMenuItem = { id: string; label: string; icon?: ReactNode; disabled?: boolean; onSelect?: () => void; children?: CodeMenuItem[] };
+/** `confirm`: the first pick shows this text, the second runs it. An older Gerdr ignores it and runs on the first. */
+export type CodeMenuItem = { id: string; label: string; icon?: ReactNode; disabled?: boolean; confirm?: string; onSelect?: () => void; children?: CodeMenuItem[] };
 /** Our items in a pane's ⋯ menu and its row's right-click menu (移到…). Without it (an older Gerdr): none there. */
 export const useCodeRowMenu: (fn: (row: { pane: string; session?: string }) => CodeMenuItem[]) => void = c.useCodeRowMenu ?? (() => {});
 /** Gerdr's own items for one of our conversations without a pane (标为已读, 在右侧分屏打开, 重命名会话): what Code's row has besides ours. Without it (an older Gerdr): none. */
