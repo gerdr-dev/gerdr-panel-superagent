@@ -2,7 +2,7 @@
 
 [Gerdr](https://github.com/gerdr-dev/gerdr) 的一个面板：帮你接外面的活。
 
-<p align="center"><img src="docs/images/superagent.gif" alt="Slack 上来活，秘书接进待办，派出去，几个小时后点发送" width="100%" /></p>
+<p align="center"><a href="https://gerdr.dev/zh/superagent"><img src="https://raw.githubusercontent.com/gerdr-dev/gerdr/main/docs/images/superagent.webp" alt="群里、私聊来的话自动处理成一件待办，它去找人、等人、催人，最后你点发送" width="100%" /></a></p>
 
 飞书 / Slack 上有人找你，秘书把活接进待办；你补一句备注、点「派出去」，接着做自己的事。要找运维开权限、找负责人合代码，
 worker 自己发消息、自己等；几个小时后做完了才叫你：看一眼它的汇报，点「发送」。
