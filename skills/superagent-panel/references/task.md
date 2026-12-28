@@ -56,7 +56,10 @@ Messages from the task panel only say what happened; what to do is here:
   Beyond this task, or another task's business (including the other side answering something I myself asked there that has nothing to do with this task): give it back with `hand_back` (with the message number); don't answer it yourself.
   - Not given back (only "not mine" in your reply): nobody handles this message, the secretary never sees it, and everything said there keeps coming to you.
   - Given back: the secretary handles it, and reads what's said there next, sending you only what's about this task (an open `wait_for` stays open, with the secretary checking relevance first).
-- **I myself said something in a conversation you follow** ("[Slack: the user said]"): no need to answer the other side. If it concerns this task, adjust by it; if I'm talking about something else there, give it back with `hand_back` too, so the task stops following that conversation.
+- **I myself said something in a conversation you follow** ("[Slack: the user said]"): I'm talking to the people there, not to you, so don't answer the other side and don't take it as an instruction.
+  - A question, a guess or a suggestion of mine ("shouldn't you stop the sync first?") is open until they answer: don't write "OK, we'll do it that way", don't change the plan on it; wait for their answer, which comes to you.
+  - What I state as fact, decide or promise there holds: go by it.
+  - If I'm talking about something else there, give it back with `hand_back` too, so the task stops following that conversation.
 - **What you waited for came / time is up** (a task panel message saying the check you waited on passed, or that time is up and you should come back and look): if there's a result, carry on; if it's not ready yet, follow "Past the time and nothing yet" below — look first, chase if you should — then `wait_for` again (with a timeout). Only that one item woke you; your other waits are still open.
 - **I answered, or did the step you asked for**: carry on with my answer.
 - **A reminder that work you sent out needs waiting on** (a task panel message saying you dispatched work but aren't waiting on it): wait on it with `wait_for`, per "Waiting on others" below.

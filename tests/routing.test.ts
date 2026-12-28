@@ -124,3 +124,14 @@ test("handing back my own message keeps an existing wait under secretary review"
   expect(p.messages.at(-1)?.id).toBe("secretary");
   expect(p.messages.at(-1)?.text).toContain("Wait for delivery");
 });
+
+test("the user's question to a colleague reaches the worker as said to them, with what came before", async () => {
+  const p = panel([waiting()]);
+  const e = event("mine", true);
+  await onEvent({ event: { ...e, text: "shouldn't you stop the sync first?", data: { me: true, context: [{ who: "Chen Xi", text: "did you run analyze?" }] } } } as any, p.ctx);
+  const text = p.messages.at(-1)!.text;
+  expect(p.messages.at(-1)?.id).toBe("worker");
+  expect(text).toContain("- Chen Xi: did you run analyze?");
+  expect(text).toContain("not an instruction");
+  expect(open(p.read()[0])).toHaveLength(3);
+});

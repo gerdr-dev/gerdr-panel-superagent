@@ -378,7 +378,7 @@ export async function followUp(ctx: Ctx, id: string, e: Ev) {
       // anyway: a worker that hadn't read task.md since its last compaction judged two such messages "not mine" and
       // only said so in its reply (t210, 2026-12-09, replies to questions the user had asked there about other things),
       // so the conversation stayed on its task and the secretary never saw them
-      `[${head}] (task ${id}, message ${e.id})\n\n${mine ? `The user themselves spoke there first:\n${mine}\n\n${by || "The other side "}went on:\n` : ""}${text}${stale}` +
+      `[${head}] (task ${id}, message ${e.id})\n\n${mine ? `The user themselves spoke there first (to the people there, not to you; a question of theirs is not a decision):\n${mine}\n\n${by || "The other side "}went on:\n` : ""}${text}${stale}` +
       `\n\n(Not this task's business, including other things the user themselves talks about there: give this message back with hand_back; don't just say in your reply that it isn't yours.)`,
     files: files.map((f) => f.path),
     // The wait_for that waited on this conversation came (all its items end, _wake.ts); any other it waits on stays
@@ -419,17 +419,30 @@ export async function routeMessage(ctx: Ctx, ev: Ev, tasks: Task[]) {
   return record(ctx, ev, { state: "delivered", tasks: owners.map((t) => t.id), via });
 }
 
+/**
+ * What the user says in a conversation is said to the people there. Told only to "adjust to it from here on", t229's
+ * worker took the user's question to a colleague ("应该是你先停同步，停了之后再 analyze 吧？") for a decision and
+ * answered "收到，顺序按你说的来" before the colleague had said anything (2026-12-28).
+ */
+const SAID_TO_THEM =
+  `The user said this to the people in that conversation, not to you: it is not an instruction. ` +
+  `A question, a guess or a suggestion ("shouldn't you stop it first?") is still open until the other side answers: don't treat it as decided, don't change the plan on it, and don't confirm it back to the user; their answer comes to you. ` +
+  `Only what the user states as fact, decides or promises there is settled.`;
+
 async function tellMine(ctx: Ctx, t: Task, ev: Ev) {
   const text = (ev.text ?? "").trim() || ev.title || "";
   const drafts = ev.reply ? pendingFor(t, ev) : [];
+  // Whom they were answering: without it a line said to a colleague reads as said to the worker
+  const before = contextLines({ ...ev, context: ev.context?.slice(-6) }, undefined, sentBy(ctx, loadTasks(ctx).store.tasks, ev));
   return wake(ctx, t.id, {
     outside: true,
     how: T("superagent.wake.youSpoke"),
     fold: T("superagent.fold.userSaid", { src: ev.source, text: cutLine(text, 50) }),
     text:
-      `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n${text}\n\n` +
-      `The user said this themselves in this conversation; it is not a new message from the other side: don't answer the other side. If it is about this task: they may have answered the other side already, or put it differently; adjust to it from here on, ` +
-      `and don't send what they said again. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
+      `[${ev.source}: the user said] (task ${t.id}, message ${ev.id}${ev.place ? `, ${ev.place}` : ""})\n\n` +
+      `${before ? `Said there just before:\n${before}\n\nThe user then said:\n` : ""}${text}\n\n` +
+      `${SAID_TO_THEM}\n\n` +
+      `Don't answer the other side, and don't send what the user said again. If it is about this task, keep it in mind; when nothing is settled by it, one short line saying what is still open is enough. If it has nothing to do with this task (they are talking about something else there): give this message back with hand_back, so this task stops following the conversation ` +
       `and what is said there next goes to the secretary first; only saying "not mine" in your reply doesn't count.` +
       (drafts.length ? `\n\nDrafts you wrote to this conversation, still waiting for the user to send:\n${draftLines(drafts)}\nOut of date → take them back with drop_reply; to say it differently → send_message with replaces.` : ""),
     on: ev.key ? { source: ev.source, key: ev.key } : undefined,
@@ -892,7 +905,7 @@ function eventBlock(ctx: Ctx, it: Item, tasks: Task[], hint?: string) {
     e.me
       ? `This is **the user themselves** speaking in this conversation, not a new message from the other side: no new task, no answer to the other side. Attach to a running task only if these words concern it. For cards still in To do: ` +
         `the user's words already answered / settled it → stop (reason says how they answered, e.g. "the user answered directly in the DM: ask Jiacheng and Nifeng"); ` +
-        `still to do, and these words give a new direction → attach (prompt works them into the description); nothing to do with the card → ignore (no reply). Unsure: leave it (ignore); don't close it for the user`
+        `still to do, and these words decide a new direction → attach (prompt works them into the description; a question or suggestion put to the other side is not a decision: write it as still open); nothing to do with the card → ignore (no reply). Unsure: leave it (ignore); don't close it for the user`
       : "",
     e.context?.length
       ? `Said earlier in this conversation ("the user themselves" is the user speaking; "sent by tN's worker" is that task's worker writing as the user: the task is still under way and it is the one talking to the other side; judge what this message answers):\n${contextLines(e, undefined, sentBy(ctx, tasks, e))}\n\nThis message:`
