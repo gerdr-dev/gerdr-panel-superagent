@@ -1216,6 +1216,11 @@ function NewTask({ onClose, act }: { onClose: () => void; act: Act }) {
 // took the column's text-sm while the edit box had this (the person, 2026-12-14). Its line height is .gerdr-md's 1.7
 const bubbleSize = "text-[length:var(--gerdr-font,14px)] max-md:supports-[-webkit-touch-callout:none]:text-[16px]";
 
+// A sent bubble, as the worker's chat draws the person's message. `is-user` is the class Gerdr's chat styles hang the
+// Markdown in it on (quotes, list marks, code, tables in the bubble's own colour): without it a quote stayed the grey
+// of a page, unreadable on the blue until the chat took the pane (the person, 2026-12-28)
+const sentBubble = "is-user bg-brand text-white dark:bg-brand/70 [&_a]:underline";
+
 /**
  * A brief cut where each follow-up starts: a paragraph opening "补充…" / "Addendum…" or "<who> 接着说：" / "<who> went
  * on:" (local/_main.ts followUp; the same as superagent.ts FOLLOW_UP).
@@ -1561,7 +1566,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               {/* Grey while it hasn't gone out, told apart from the person's sent messages (the person, 2026-12-12); the
                   chat's own colour once sent, as the worker's conversation will draw it. Not half transparent meanwhile:
                   dimming, then the chat's full one in its place, read as a flash (the person, 2026-12-24) */}
-              <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, "transition-colors duration-300", sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
+              <div className={clsx("min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, "transition-colors duration-300", sent !== null ? sentBubble : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", edit !== null ? "w-[max(80%,280px)] max-w-full" : "w-fit max-w-[max(80%,280px)]")}>
                 {edit !== null ? (
                   <textarea
                     ref={editRef}
@@ -1579,7 +1584,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
               </div>
               {edit === null &&
                 parts.slice(1).map((x, i) => (
-                  <div key={i} className={clsx("mt-1 min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, sent !== null ? "bg-brand text-white dark:bg-brand/70 [&_a]:text-white [&_a]:underline [&_a]:decoration-white/50" : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", "w-fit max-w-[max(80%,280px)]")}>
+                  <div key={i} className={clsx("mt-1 min-w-0 rounded-[22px] px-4 py-2.5 leading-[1.5] [overflow-wrap:anywhere]", bubbleSize, sent !== null ? sentBubble : "bg-muted text-foreground [&_a]:text-brand [&_a]:underline", "w-fit max-w-[max(80%,280px)]")}>
                     <Folded text={x} sent={sent !== null} />
                   </div>
                 ))}
