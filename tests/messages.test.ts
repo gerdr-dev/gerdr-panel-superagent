@@ -181,6 +181,7 @@ for (const as of ["worker", "secretary"] as const) {
     const now = panel(SEND, { as, takesFiles: true });
     expect((await now.say("send", undefined, { files })).files).toEqual(files);
     expect(now.sentData[0].files).toEqual(files);
+    for (const f of [JSON.stringify(files), files[0]]) expect((await now.say("send", undefined, { files: f })).files).toEqual(files);
     const held = panel(REVIEW, { as, takesFiles: true });
     const card = await held.say("review", undefined, { files });
     expect(card.files).toEqual(files);

@@ -81,6 +81,15 @@ export function sayTo(ctx: Ctx, to: unknown, text: string, wait = 0, who?: Foote
  */
 export function checkFiles(ctx: Ctx, to: { source: string; reply?: { data?: unknown } }, files?: unknown): string[] | undefined {
   if (files === undefined || files === null) return undefined;
+  // A conversation opened before send_message had files doesn't know its type, and its list arrives as a string
+  if (typeof files === "string") {
+    const one = files.trim();
+    try {
+      files = one.startsWith("[") ? JSON.parse(one) : one ? [one] : [];
+    } catch {
+      throw new Error("files: a list of absolute paths");
+    }
+  }
   if (!Array.isArray(files) || files.some((f) => typeof f !== "string" || !f.trim())) throw new Error("files: a list of absolute paths");
   if (!files.length) return undefined;
   const paths = files.map((f: string) => {
