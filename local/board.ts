@@ -2,7 +2,7 @@
 // take an ask back, or talk to the people its task came from. Gerdr serves them to the worker over MCP;
 // ctx.caller.session says which conversation called, so the task is looked up, never taken from the input.
 
-import { deliverTo, SEND_WAIT, type Delivery } from "./_say";
+import { checkFiles, deliverTo, SEND_WAIT, type Delivery } from "./_say";
 import { activity, find, findAsk, load, newAsk, note, openAsks as open_, askInput, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
 import { compact, follows, handBack, isMain, placeOf, state as mainState, threadsOf, type Ev } from "./_main";
 import { workflow } from "./_config";
@@ -109,6 +109,11 @@ export const tools = {
       type: "object",
       properties: {
         text: { type: "string", description: "What they read, as you'd write it in that chat (they don't see your conversation)" },
+        files: {
+          type: "array",
+          items: { type: "string" },
+          description: "Images or other files to send with the words, as one message: absolute paths on this computer (a screenshot in the task folder). The user sees them on the card. Refused when the chat's add-on doesn't take files",
+        },
         to: {
           type: "string",
           description:
@@ -687,7 +692,7 @@ function sentWhy(usual: MessageMode, why?: string) {
  * explicitly authorized by the user, or leave a draft.
  */
 export async function send_message(
-  input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review"; why?: string },
+  input: { text: string; to: string; files?: string[]; name?: string; via?: string; replaces?: string; delivery?: "send" | "review"; why?: string },
   ctx: Ctx,
 ) {
   setLang(ctx);
@@ -718,6 +723,7 @@ export async function send_message(
   const own = (!!t.origin && to.id === t.origin.id) || threadsOf(t).some((x) => x.source === to.source && !!to.key && x.key === to.key);
   if (own && t.assigned) throw new Error(`${t.id} is a task someone asked of the user through another panel: answer them with reply_requester`);
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
+  const files = checkFiles(ctx, msg, input.files);
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
   // The task let go by hand sends (the policy's people still reviewed stay reviewed: `kept`); held back (letgo false),
@@ -731,7 +737,7 @@ export async function send_message(
   if (replaced) withdraw(ctx, t.id, replaced, T("superagent.reason.replacedByNewer"));
   if (!kept && send) {
     // Waits until it's in the chat: a failure is this tool's error, so the worker never believes it went (2026-12-18)
-    const d = deliverTo(ctx, msg, text, { agent: t.agent, session: t.session });
+    const d = deliverTo(ctx, msg, text, { agent: t.agent, session: t.session }, files);
     if (d.state === "failed") throw new Error(notDelivered(where, d));
     logDone(ctx, { kind: "sent", task: t.id, text: L("{w}：{text}", "{w}: {text}", { w: where, text }) });
     update(ctx, (s) => {
@@ -745,11 +751,11 @@ export async function send_message(
         "No need to paste it again in your reply: the card shows it. " +
         (!own && !to.followed ? `To wait for their answer, wait_for with a message item, conversation ${to.conversation}.` : ""),
       // Whom it was for heads the card, the words below it, then Sent (已发送) and the time (the user, 2026-12-02), as a draft card the user sent
-      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: sentKicker(where, d), body: sentWhy(mode, why) }),
+      gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: sentKicker(where, d), body: sentWhy(mode, why), files }),
     };
   }
   const held = heldWhy(t.letgo ? "send" : messageMode(policy), kept, why, t);
-  const o = hold(ctx, t.id, text, msg, where, held);
+  const o = hold(ctx, t.id, text, msg, where, held, files);
   // Earlier drafts to the same conversation still waiting: the user would see two answers to one question (t202)
   const others = pendingFor(find(load(ctx).store, t.id), msg).filter((x) => x.id !== o.id);
   return {
@@ -757,7 +763,7 @@ export async function send_message(
       (kept ? `The policy in effect still has the user look first at "${kept}", so this wasn't sent directly. ` : mode === "review" ? "Every message of yours waits for the user's click here, so this wasn't sent directly. " : "") +
       "Handed to the user to look at: they decide whether it goes, and you won't hear the outcome. Don't wait, don't ask, carry on with your work; no need to write these words again in your reply." +
       (others.length ? `\nYou have other unsent drafts in the same conversation:\n${draftLines(others)}\nAny replaced by this one or out of date, take back now with drop_reply.` : ""),
-    gerdrCard: { type: "task-outgoing", ref: `${t.id}~${o.id}`, project: ctx.workspace.project, task: t.id, where, text, why: held },
+    gerdrCard: { type: "task-outgoing", ref: `${t.id}~${o.id}`, project: ctx.workspace.project, task: t.id, where, text, why: held, files },
   };
 }
 
@@ -768,7 +774,7 @@ export async function send_message(
  * words); anyone else is sent at once with a 已发送 card, unless delivery review. Either way only when the user told it
  * to write, or a Let it go policy let it decide for them.
  */
-function secSend(input: { text: string; to: string; name?: string; via?: string; replaces?: string; delivery?: "send" | "review"; why?: string }, ctx: Ctx) {
+function secSend(input: { text: string; to: string; files?: string[]; name?: string; via?: string; replaces?: string; delivery?: "send" | "review"; why?: string }, ctx: Ctx) {
   const text = input?.text?.trim();
   if (!text) throw new Error("text can't be empty");
   const want = input?.to?.trim();
@@ -783,6 +789,7 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
     ? { ...it.event, where: placeOf({ ...it.event, who: input.name?.trim() || it.event.who } as any) }
     : outsideTarget(ctx, undefined, want, input.name?.trim(), input.via?.trim());
   const msg = { id: to.id, source: to.source, kind: to.kind, key: to.key, actor: to.actor, title: to.title, url: to.url, reply: to.reply };
+  const files = checkFiles(ctx, msg, input.files);
   const policy = policyFor(ctx);
   const kept = confirmFor(policy, to as any);
   const mode = messageMode(policy);
@@ -794,16 +801,16 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
   const settle = open ? `${it!.id} isn't settled yet: if answering was all, superagent.decide it as ignore (reason: answered for the user); if there's work in it, accept / attach as usual.` : "";
   const send = sends(mode, input.delivery);
   if (send && !kept) {
-    const d = deliverTo(ctx, msg, text, { session: ctx.caller.session, role: "router" });
+    const d = deliverTo(ctx, msg, text, { session: ctx.caller.session, role: "router" }, files);
     if (d.state === "failed") throw new Error(notDelivered(to.where, d));
     logDone(ctx, { kind: "sent", text: L("{w}：{text}", "{w}: {text}", { w: to.where, text }) });
     return {
       note: sentNote(to.where, d) + "No need to paste it again in your reply: the card shows it. " + settle,
-      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: sentKicker(to.where, d), body: sentWhy(mode, why) }),
+      gerdrCard: eventCard(ctx, undefined, "reply", text, { kicker: sentKicker(to.where, d), body: sentWhy(mode, why), files }),
     };
   }
   const held = heldWhy(mode, kept, why);
-  const o = secHold(ctx, text, msg, to.where, ctx.caller.session, held);
+  const o = secHold(ctx, text, msg, to.where, ctx.caller.session, held, files);
   const others = secDrafts(ctx).filter((x) => x.state === "pending" && x.id !== o.id && x.to.source === msg.source && (x.to.key ?? "") === (msg.key ?? ""));
   return {
     note:
@@ -811,7 +818,7 @@ function secSend(input: { text: string; to: string; name?: string; via?: string;
       "Handed to the user to look at: they edit it on the card and decide whether it goes; your next message tells you the outcome. Don't wait, don't ask; no need to write these words again in your reply. " +
       settle +
       (others.length ? `\nYou have other unsent drafts in the same conversation:\n${draftLines(others)}\nAny replaced by this one or out of date, take back now with drop_reply.` : ""),
-    gerdrCard: { type: "task-outgoing", ref: `${SEC}~${o.id}`, project: ctx.workspace.project, where: to.where, text, why: held },
+    gerdrCard: { type: "task-outgoing", ref: `${SEC}~${o.id}`, project: ctx.workspace.project, where: to.where, text, why: held, files },
   };
 }
 

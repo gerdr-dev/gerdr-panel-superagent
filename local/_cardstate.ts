@@ -13,6 +13,7 @@ export function outgoingState(o: Outgoing | undefined, footer = "") {
   return {
     state: o.state,
     text: o.text,
+    ...(o.files?.length ? { files: o.files } : {}),
     where: o.where,
     doneAt: o.doneAt,
     edited: o.edited,

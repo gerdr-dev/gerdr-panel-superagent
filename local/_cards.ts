@@ -42,7 +42,7 @@ const LOUD: Record<EventKind, "card" | "line"> = {
   decided: "card",
 };
 
-export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, title: string, more?: { body?: string; links?: { label?: string; url: string }[]; /** In place of the kind's own heading */ kicker?: string; /** decided: Task.decided[].at, for changing it from the card */ decision?: number }) {
+export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, title: string, more?: { body?: string; links?: { label?: string; url: string }[]; /** In place of the kind's own heading */ kicker?: string; /** reply: the files sent with the words */ files?: string[]; /** decided: Task.decided[].at, for changing it from the card */ decision?: number }) {
   return {
     type: "task-event",
     ref: `${task ?? "-"}:${kind}:${Date.now()}`,
@@ -55,6 +55,7 @@ export function eventCard(ctx: Ctx, task: string | undefined, kind: EventKind, t
     title,
     body: more?.body,
     links: more?.links?.length ? more.links : undefined,
+    ...(more?.files?.length ? { files: more.files } : {}),
     tone: kind === "done" || kind === "reply" ? "ok" : kind === "review" ? "warn" : "info",
     ...(more?.decision ? { decision: more.decision } : {}),
   };

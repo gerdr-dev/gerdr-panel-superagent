@@ -9,8 +9,8 @@ import { secDrafts } from "../local/_secout";
 type Receipt = { state: string; error?: string; data?: object };
 
 /** `as`: who calls send_message. receipt: how the add-on says a send went. */
-function panel(letgo: object, o: { task?: object; as?: "worker" | "secretary"; locale?: string; receipt?: Receipt } = {}) {
-  const event = { id: "e1", at: Date.now(), source: "chat", key: "dm", kind: "message", text: "hi", reply: { kind: "chat.send" } };
+function panel(letgo: object, o: { task?: object; as?: "worker" | "secretary"; locale?: string; receipt?: Receipt; takesFiles?: boolean } = {}) {
+  const event = { id: "e1", at: Date.now(), source: "chat", key: "dm", kind: "message", text: "hi", reply: { kind: "chat.send", data: { takesFiles: o.takesFiles } } };
   const t = { id: "t1", session: "worker", status: "running", title: "Delivery", repo: "/repo", origin: event, ...o.task };
   const files = new Map([
     ["user/settings.json", JSON.stringify({ generalSeeded: true, letgo })],
@@ -18,11 +18,12 @@ function panel(letgo: object, o: { task?: object; as?: "worker" | "secretary"; l
     ["user/data/superagent.json", JSON.stringify({ items: [{ id: "c1", at: Date.now(), state: "ignored", event }], mains: ["secretary"] })],
   ]);
   const sent: string[] = [];
+  const sentData: any[] = [];
   const receipt = { now: o.receipt ?? { state: "done" } };
   const ctx = {
     caller: { session: o.as ?? "worker" },
     locale: o.locale,
-    dirs: { recent: () => [] },
+    dirs: { recent: () => [], stat: (p: string) => (p.startsWith("/pics/") ? { path: p, dir: false, git: false } : null) },
     workspace: { dir: "/panel", project: "test" },
     log: () => {},
     fs: {
@@ -36,13 +37,13 @@ function panel(letgo: object, o: { task?: object; as?: "worker" | "secretary"; l
       list: () => [event],
       get: (id: string) => (id === "e1" ? event : undefined),
       // Without the footer line the panel puts under every message (_say.ts)
-      reply: (_e: unknown, text: string) => (sent.push(text.split("\n\n")[0]), { event: { id: "r1" }, receipt: receipt.now }),
+      reply: (_e: unknown, text: string, data: any) => (sentData.push(data), sent.push(text.split("\n\n")[0]), { event: { id: "r1" }, receipt: receipt.now }),
       receipt: () => receipt.now,
     },
   } as unknown as Ctx;
   const say = async (delivery?: "send" | "review", why?: string, more: object = {}) =>
     ((await send_message({ text: "done", to: o.as === "secretary" ? "c1" : "e1", delivery, why, ...more }, ctx)) as any).gerdrCard;
-  return { ctx, sent, receipt, say, task: () => load(ctx).store.tasks[0] };
+  return { ctx, sent, sentData, receipt, say, task: () => load(ctx).store.tasks[0] };
 }
 
 const AUTO = {};
@@ -173,3 +174,27 @@ test("a draft the user sent that bounced later waits again, its line kept", asyn
   p.receipt.now = { state: "failed", error: "gone" };
   expect(status({ ref }, p.ctx)).toMatchObject({ state: "pending", failed: "gone", why: "这条消息需要你审核：R" });
 });
+
+for (const as of ["worker", "secretary"] as const) {
+  test(`${as}: files go with the words, sent at once or by the user`, async () => {
+    const files = ["/pics/a.png"];
+    const now = panel(SEND, { as, takesFiles: true });
+    expect((await now.say("send", undefined, { files })).files).toEqual(files);
+    expect(now.sentData[0].files).toEqual(files);
+    const held = panel(REVIEW, { as, takesFiles: true });
+    const card = await held.say("review", undefined, { files });
+    expect(card.files).toEqual(files);
+    expect((status({ ref: card.ref }, held.ctx) as any).files).toEqual(files);
+    await send({ ref: card.ref }, held.ctx);
+    expect(held.sentData[0].files).toEqual(files);
+  });
+
+  test(`${as}: files that can't go leave nothing sent or drafted`, async () => {
+    const no = panel(SEND, { as });
+    await expect(no.say("send", undefined, { files: ["/pics/a.png"] })).rejects.toThrow("takes files");
+    const gone = panel(SEND, { as, takesFiles: true });
+    await expect(gone.say("send", undefined, { files: ["/nope.png"] })).rejects.toThrow("nothing at");
+    await expect(gone.say("send", undefined, { files: ["a.png"] })).rejects.toThrow("absolute");
+    expect([...no.sent, ...gone.sent]).toEqual([]);
+  });
+}

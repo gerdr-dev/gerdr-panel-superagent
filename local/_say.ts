@@ -67,11 +67,35 @@ export function possibleFooters(ctx: Ctx): string[] {
  * ctx.events.reply plus the footer. The footer is the text's last paragraph, which every source can send, and is named
  * in data.footer as well: a source that can draw it smaller (slack-me: Slack's grey context line) takes it off the text.
  */
-export function sayTo(ctx: Ctx, to: unknown, text: string, wait = 0, who?: FooterWho) {
+export function sayTo(ctx: Ctx, to: unknown, text: string, wait = 0, who?: FooterWho, files?: string[]) {
   const footer = footerOf(ctx, who);
   const ev = (ctx as any).events;
   const opts = wait > 0 ? { wait } : undefined;
-  return footer ? ev.reply(to, `${text}\n\n${footer}`, { footer }, opts) : ev.reply(to, text, {}, opts);
+  const more = files?.length ? { files } : {};
+  return footer ? ev.reply(to, `${text}\n\n${footer}`, { ...more, footer }, opts) : ev.reply(to, text, more, opts);
+}
+
+/**
+ * send_message's files, as absolute paths of files that are there. Refused when the source they go to doesn't say it
+ * takes files (`takesFiles` in the reply address of its events): it would post the words and drop the files silently.
+ */
+export function checkFiles(ctx: Ctx, to: { source: string; reply?: { data?: unknown } }, files?: unknown): string[] | undefined {
+  if (files === undefined || files === null) return undefined;
+  if (!Array.isArray(files) || files.some((f) => typeof f !== "string" || !f.trim())) throw new Error("files: a list of absolute paths");
+  if (!files.length) return undefined;
+  const paths = files.map((f: string) => {
+    const p = f.trim();
+    if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(p)) throw new Error(`files: "${p}" isn't an absolute path`);
+    const st = ctx.dirs.stat(p);
+    if (!st) throw new Error(`files: nothing at ${p}`);
+    if (st.dir) throw new Error(`files: ${p} is a folder`);
+    return st.path || p;
+  });
+  const takes = (r?: { data?: unknown }) => (r?.data as { takesFiles?: boolean } | undefined)?.takesFiles === true;
+  // An event kept from before its add-on took files doesn't say so: what came from that source lately does
+  if (!takes(to.reply) && !ctx.events.list({ since: Date.now() - 30 * 86_400_000, limit: 1000 }).some((e) => e.source === to.source && takes(e.reply)))
+    throw new Error(`Nothing was sent or drafted: ${to.source} hasn't said it takes files (its add-on can't, or no message came in since it could). Send the words without files, and tell the user which files to send there themselves.`);
+  return paths;
 }
 
 /**
@@ -93,8 +117,8 @@ export type Delivery = { state: "none" | "pending" | "done" | "failed" | "timeou
  * it was emitted; on 2026-12-18 one to a Slack channel had failed and one went out three minutes late, both shown as
  * sent, and the worker posted the late one again by hand.
  */
-export function deliverTo(ctx: Ctx, to: unknown, text: string, who?: FooterWho): Delivery {
-  const r = sayTo(ctx, to, text, SEND_WAIT, who);
+export function deliverTo(ctx: Ctx, to: unknown, text: string, who?: FooterWho, files?: string[]): Delivery {
+  const r = sayTo(ctx, to, text, SEND_WAIT, who, files);
   return toDelivery(r?.receipt, r?.event?.id);
 }
 

@@ -111,6 +111,8 @@ export type Outgoing = {
   /** "o1", "o2"…: unique within the task; the chat card's ref is "<task>~<id>". */
   id: string;
   text: string;
+  /** Files sent with the words (absolute paths of this computer: a screenshot), as one message. */
+  files?: string[];
   /** The message it answers (its reply address goes to that conversation / thread), as the event had it. */
   to: { id: string; source: string; kind: string; key?: string; actor?: string; title?: string; url?: string; reply?: { kind: string; data?: unknown } };
   /** Where it goes, in a few words, for the card: "slack-me · 千一". */

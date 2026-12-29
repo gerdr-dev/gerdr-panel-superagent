@@ -9,11 +9,11 @@ export function pending(t: Task): Outgoing[] {
 }
 
 /** Puts a message in the task's outbox; returns it (its card ref is `<task>~<id>`). */
-export function hold(ctx: Ctx, taskId: string, text: string, to: Outgoing["to"], where: string, why?: string): Outgoing {
+export function hold(ctx: Ctx, taskId: string, text: string, to: Outgoing["to"], where: string, why?: string, files?: string[]): Outgoing {
   return update(ctx, (s) => {
     const t = find(s, taskId);
     const n = (t.outbox ?? []).reduce((m, o) => Math.max(m, Number(o.id.slice(1)) || 0), 0) + 1;
-    const o: Outgoing = { id: `o${n}`, text, to, where, at: Date.now(), state: "pending", why };
+    const o: Outgoing = { id: `o${n}`, text, to, where, at: Date.now(), state: "pending", why, files };
     t.outbox = [...(t.outbox ?? []), o];
     note(t, T("superagent.note.drafted", { where }));
     t.updatedAt = Date.now();
@@ -28,7 +28,7 @@ export function pendingFor(t: Task, e: { source: string; key?: string }): Outgoi
 
 /** How pending drafts read in a message to the worker: one line each, with the id its tools take. */
 export function draftLines(l: Outgoing[]): string {
-  return l.map((o) => `- ${o.id} (to ${o.where}): ${o.text.replace(/\s*\n\s*/g, " ")}`).join("\n");
+  return l.map((o) => `- ${o.id} (to ${o.where}): ${o.text.replace(/\s*\n\s*/g, " ")}${o.files?.length ? ` [files: ${o.files.join(", ")}]` : ""}`).join("\n");
 }
 
 /**

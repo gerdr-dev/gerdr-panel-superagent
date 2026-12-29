@@ -95,7 +95,7 @@ export async function send(input: { ref: string; text?: string }, ctx: Ctx) {
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
   // Waits until it's in the chat: the button says 发送中… meanwhile, and a failure leaves it here to send again
-  const how = outcome(deliverTo(ctx, o.to, text, { agent: t.agent, session: t.session }));
+  const how = outcome(deliverTo(ctx, o.to, text, { agent: t.agent, session: t.session }, o.files));
   if (how.failed) {
     update(ctx, (s) => {
       const y = find(s, task).outbox!.find((z) => z.id === id)!;
@@ -124,7 +124,7 @@ function sendSec(id: string, input: { ref: string; text?: string }, ctx: Ctx) {
   if (!text) throw new Error(L("内容是空的", "It's empty"));
   const ev = (ctx as any).events;
   if (!ev?.reply) throw new Error(L("这个 Gerdr 还没有事件功能：升级 Gerdr 后再用", "This Gerdr has no events yet: update Gerdr first"));
-  const how = outcome(deliverTo(ctx, o.to, text, { session: o.session, role: "router" }));
+  const how = outcome(deliverTo(ctx, o.to, text, { session: o.session, role: "router" }, o.files));
   if (how.failed) {
     secPatch(ctx, id, { failed: how.failed, ...(text !== o.text ? { text, edited: true } : {}) });
     throw new Error(failedText(how.failed));

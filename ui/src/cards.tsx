@@ -389,7 +389,7 @@ function TaskTakenBack({ card }: CardProps) {
 registerCard("task-taken-back", TaskTakenBack);
 
 /** What a worker's tool changed on the board (local/_cards.ts eventCard). */
-type Event = { kind?: string; level?: "card" | "line"; kicker?: string; title?: string; body?: string; links?: { label?: string; url: string }[]; /** unix ms, when it happened */ at?: number; project?: string; task?: string; /** decided: which decision on the task (Task.decided[].at) */ decision?: number };
+type Event = { kind?: string; level?: "card" | "line"; kicker?: string; title?: string; body?: string; /** reply: sent with the words */ files?: string[]; links?: { label?: string; url: string }[]; /** unix ms, when it happened */ at?: number; project?: string; task?: string; /** decided: which decision on the task (Task.decided[].at) */ decision?: number };
 
 type Decided = { state: "ok" | "missing"; at?: number; title?: string; why?: string; options?: string[]; pick?: string; overturned?: string };
 
@@ -537,6 +537,7 @@ function TaskEvent({ card }: CardProps) {
             <div className="mt-1.5 rounded-md border bg-background px-2 py-1.5 text-[length:var(--gerdr-font,14px)] leading-relaxed text-muted-foreground">
               <Md chat>{replyMd(e.title, /slack/i.test(e.kicker ?? ""))}</Md>
             </div>
+            <MsgFiles files={e.files} />
             {/* Why it went without the user's click (board.ts sentWhy), where a draft card says why it waited */}
             {e.body && <p className="mt-1.5 text-[12px] text-muted-foreground">{e.body}</p>}
             <div className="mt-1.5 flex items-center gap-2 border border-transparent py-1 text-[12px] text-muted-foreground">
@@ -713,9 +714,23 @@ function replyMd(text: string, slack: boolean): string {
   return lines.map((l, i) => (code[i] || !l.trim() || !lines[i + 1]?.trim() || code[i + 1] ? l : `${l}  `)).join("\n");
 }
 
+/** The files a message goes with: images, videos and PDFs shown as the chat shows them, any other a path to open. */
+function MsgFiles({ files }: { files?: string[] }) {
+  if (!files?.length) return null;
+  const media = files.filter((f) => /\.(png|jpe?g|gif|webp|svg|avif|bmp|mp4|webm|mov|mp3|wav|m4a|pdf)$/i.test(f));
+  const rest = files.filter((f) => !media.includes(f));
+  const name = (f: string) => f.split(/[\\/]/).pop()!.replace(/[[\]\\]/g, "\\$&");
+  return (
+    <div className="mt-1.5">
+      <Md>{[media.map((f) => `![${name(f)}](<${f}>)`).join("\n"), rest.map((f) => `- [${name(f)}](<${f}>)`).join("\n")].filter(Boolean).join("\n\n")}</Md>
+    </div>
+  );
+}
+
 type Out = {
   state: "pending" | "sent" | "skipped" | "withdrawn" | "missing";
   text?: string;
+  files?: string[];
   where?: string;
   doneAt?: number;
   edited?: boolean;
@@ -738,7 +753,7 @@ type Out = {
  * can answer it too.
  */
 export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the list it is shown in (↗), at its heading's end */ corner?: ReactNode }) {
-  const c = card as { ref?: string; project?: string; task?: string; where?: string; text?: string; why?: string };
+  const c = card as { ref?: string; project?: string; task?: string; where?: string; text?: string; files?: string[]; why?: string };
   const [st, get] = useCardStatus<Out>(
     c.project,
     c.ref ? `out:${c.ref}` : null,
@@ -836,6 +851,7 @@ export function TaskOutgoing({ card, corner }: CardProps & { /** Buttons of the 
           <Md chat>{replyMd(value, /slack/i.test(where))}</Md>
         </div>
       )}
+      <MsgFiles files={st?.files ?? c.files} />
       {/* Kept once it ended too: the card stays as tall as before the click */}
       {why && <p className="text-[12px] text-muted-foreground">{why}</p>}
       {over ? (

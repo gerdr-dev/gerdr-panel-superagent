@@ -45,6 +45,8 @@ Use your own messaging tools only to look things up: finding people, finding DM 
   - One that goes at once (`delivery: "send"`, unless my setting holds everything) leaves a card in your conversation: the recipient, the whole message, "Sent" and the time; no click from me needed.
     People on the policy's "People you still review" list always get a card for me.
   - To wait for their reply: `wait_for` with a `message` item, `conversation` set to the same DM id or link (a member id won't do; look up the DM id first).
+- **Images and files** (a screenshot they should see): pass `files`, absolute paths on this computer; they go out with the words as one message, and I see them on the card. Not with another tool.
+  If it says the chat doesn't take files, send the words alone and tell me which file to send there.
 - If my memory still says "send messages with tool xx, post the result back to the original conversation", that's an old rule from before `send_message`; follow this instead.
 - A task with no tied conversation (one I created by hand, the second half split out, one handed over) that needs to answer the person who came to me: `to` is their DM id or the message link.
 
