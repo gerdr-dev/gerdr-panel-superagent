@@ -644,7 +644,7 @@ export async function reply_requester(input: { text: string; deliver?: boolean }
 
 /** send_message's error when the add-on delivering it said it didn't go out. */
 function notDelivered(where: string, d: Delivery) {
-  return `It didn't go out to ${where}: ${d.error || "no reason given"}. Nothing was posted. Try send_message again in a while, or tell the user; don't post it with another tool.`;
+  return `It didn't go out to ${where}: ${d.error || "no reason given"}. Unless that says part of it went out, nothing was posted: try send_message again in a while, or tell the user; don't post it with another tool. If part went out, don't send that part again.`;
 }
 
 /** What send_message tells the agent once it went (or isn't confirmed yet: not to be sent twice). */
