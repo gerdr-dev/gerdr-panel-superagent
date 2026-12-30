@@ -70,7 +70,12 @@ test("groups are renamed, reordered and deleted, their tasks kept; ids aren't re
   await create({ name: "A", task: "t1" }, ctx);
   await create({ name: "B" }, ctx);
   shift({ id: "g2", by: -1 }, ctx);
+  rename({ id: "g2", name: "C", icon: "rocket" }, ctx);
   rename({ id: "g2", name: "C" }, ctx);
+  expect(get({}, ctx).groups[0].icon).toBe("rocket");
+  rename({ id: "g2", icon: "folder" }, ctx);
+  expect(get({}, ctx).groups[0]).toEqual({ id: "g2", name: "C", tasks: [] });
+  expect(() => rename({ id: "g2", icon: "unicorn" }, ctx)).toThrow();
   expect(get({}, ctx).groups.map((g) => g.name)).toEqual(["C", "A"]);
   remove({ id: "g1" }, ctx);
   expect(task(ctx, "t1").status).toBe("running");

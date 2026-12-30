@@ -17,7 +17,7 @@ export function unspoken(t: Task, s: Sess | undefined) {
 }
 
 /** A group of the person's own (local/groups.ts), for conversations that go on for good: its tasks' ids, in order. */
-export type OwnGroup = { id: string; name: string; tasks: string[]; /** Its tasks are let go while in it */ letgo?: boolean; /** The status it is listed under (groupOrder.ts) */ after?: string };
+export type OwnGroup = { id: string; name: string; tasks: string[]; /** Its tasks are let go while in it */ letgo?: boolean; /** The status it is listed under (groupOrder.ts) */ after?: string; /** groupIcons.ts */ icon?: string };
 const OWN_KEY = `gerdr-panel-superagent.groups.v1.${project}`;
 // What was last known, kept across reloads: without it the grouped rows showed under 进行中 for a moment first
 let lastOwn: OwnGroup[] = (() => {
@@ -90,6 +90,7 @@ export function listGroups(all: Task[], hidden: (t: Task) => boolean, own: OwnGr
     id: g.id,
     name: g.name,
     letgo: !!g.letgo,
+    icon: g.icon,
     tasks: g.tasks.map((id) => byId.get(id)).filter((t): t is Task => !!t && (t.status === "todo" || (t.status === "running" && !hidden(t)))),
   }));
   const grouped = new Set(mine.flatMap((g) => g.tasks));

@@ -1,7 +1,7 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
-import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, Copy, CornerDownRight, Folder, FolderInput, FolderMinus, FolderPlus, LayoutGrid, MessageSquare, MessagesSquare, MoveDown, MoveUp, Pencil, Play, Plus, Settings, Trash2, X } from "lucide-react";
+import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, Copy, CornerDownRight, FolderInput, FolderMinus, FolderPlus, LayoutGrid, MessageSquare, MessagesSquare, MoveDown, MoveUp, Pencil, Play, Plus, Settings, Trash2, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -21,6 +21,7 @@ import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCo
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, placed, unspoken, useOwnGroups } from "../lib/groups";
 import { movedTo, sections } from "../lib/groupOrder";
+import { GroupIcon } from "./GroupIcon";
 import { GroupNameDialog } from "./GroupName";
 
 // Code's whole list, drawn by this panel (lib/view.ts, layout.tsx; core CodeView list="replace"): not Code's
@@ -506,10 +507,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     toGroup(t, group, on ? ids.indexOf(on) : undefined);
   };
   // Naming a group: a new one (with the task to put in it), or an old one renamed
-  const [naming, setNaming] = useState<{ id?: string; name?: string; task?: string } | null>(null);
-  const saveGroup = (name: string, letgo: boolean) => {
+  const [naming, setNaming] = useState<{ id?: string; name?: string; icon?: string; task?: string } | null>(null);
+  const saveGroup = ({ name, icon, letgo }: { name: string; icon: string; letgo: boolean }) => {
     if (!naming) return;
-    void (naming.id ? changeGroups("rename", { id: naming.id, name }) : changeGroups("create", { name, ...(letgo ? { letgo } : {}), ...(naming.task ? { task: naming.task } : {}) })).catch(groupErr);
+    void (naming.id ? changeGroups("rename", { id: naming.id, name, icon }, ownGroups.map((g) => (g.id === naming.id ? { ...g, name, icon } : g))) : changeGroups("create", { name, icon, ...(letgo ? { letgo } : {}), ...(naming.task ? { task: naming.task } : {}) })).catch(groupErr);
   };
   // On every group's title, so making one doesn't take scrolling down to the line at the list's end
   const newGroupMenu = (): RowMenuItem[] => [{ id: "new", label: L("新建分组…", "New group…"), icon: <FolderPlus />, onSelect: () => setNaming({}) }];
@@ -517,7 +518,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // The group whose title is being dragged
   const [dragging, setDragging] = useState("");
   const groupMenu = (g: (typeof mine)[number]): RowMenuItem[] => [
-    { id: "rename", label: L("重命名分组", "Rename group"), icon: <Pencil />, onSelect: () => setNaming({ id: g.id, name: g.name }) },
+    { id: "rename", label: L("改名字、图标", "Name and icon"), icon: <Pencil />, onSelect: () => setNaming({ id: g.id, name: g.name, icon: g.icon }) },
     {
       id: "letgo",
       label: g.letgo ? L("关掉 Let it go（任务回到跟随策略）", "Turn Let it go off (its tasks follow the policies again)") : L("打开 Let it go（里面的任务放行）", "Turn Let it go on (for the tasks in it)"),
@@ -536,7 +537,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     label: L("移到分组", "Move to group"),
     icon: <FolderInput />,
     children: [
-      ...mine.filter((g) => g !== groupOf.get(t.id)).map((g) => ({ id: `group-${g.id}`, label: g.name, icon: <Folder />, onSelect: () => toGroup(t, g.id) })),
+      ...mine.filter((g) => g !== groupOf.get(t.id)).map((g) => ({ id: `group-${g.id}`, label: g.name, icon: <GroupIcon icon={g.icon} />, onSelect: () => toGroup(t, g.id) })),
       { id: "group-new", label: L("新建分组…", "New group…"), icon: <FolderPlus />, onSelect: () => setNaming({ task: t.id }) },
       ...(groupOf.has(t.id) && t.status === "todo" ? [{ id: "group-out", label: L("移出分组", "Take out of the group"), icon: <FolderMinus />, onSelect: () => toGroup(t, null) }] : []),
     ],
@@ -674,7 +675,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     const status: CodePaneTag = {
       // The status alone: the task id read as noise in the title bar (the person, 2026-12-16); it stays in the hover
       label: groupOf.get(t.id)?.name ?? LABEL[at],
-      icon: groupOf.has(t.id) ? <Folder /> : at === "todo" ? undefined : ICON[at],
+      icon: groupOf.has(t.id) ? <GroupIcon icon={groupOf.get(t.id)!.icon} /> : at === "todo" ? undefined : ICON[at],
       tone: groupOf.has(t.id) ? undefined : at === "running" ? "brand" : undefined,
       title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }) + (t.createdAt ? `\n${createdFull(t.createdAt)}` : ""),
       // When it was created heads the menu: the list doesn't show it any more, and a phone has no hover
@@ -1007,7 +1008,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       {ask && <AskDialog id={ask} tasks={all} act={act} onClose={() => setAsk("")} onGo={(id) => (/^a\d/.test(id) ? openAsk(id) : (setAsk(""), setDetail(id)))} />}
       {creating && <NewTaskDialog act={act} onClose={() => setCreating(false)} />}
       {closingTask && <CloseDialog t={closingTask} items={taskItems(closingTask, { settings: false })} onClose={() => setClosing("")} />}
-      {naming && <GroupNameDialog name={naming.name} onSave={saveGroup} onClose={() => setNaming(null)} />}
+      {naming && <GroupNameDialog name={naming.name} icon={naming.icon} onSave={saveGroup} onClose={() => setNaming(null)} />}
       {importing && <ImportDialog repos={importRepos} sessions={importSessions} onClose={() => setImporting(false)} onDone={() => setImporting(false)} />}
     </WholeWindow>
   );
@@ -1029,6 +1030,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         <OwnGroupBlock
           id={g.id}
           name={g.name}
+          icon={g.icon}
           letgo={g.letgo}
           menu={() => groupMenu(g)}
           onDrop={(row) => dropIn(g.id, row)}
@@ -1301,10 +1303,10 @@ function useOwnFolds(): [(id: string) => boolean, (id: string) => void] {
 }
 
 /** A group of the person's own: its title (right click or a long press: rename, move, delete) and its rows. */
-function OwnGroupBlock({ id, group, onDrag, name, letgo, gap, open, onFold, menu, onDrop, hint, onNew, children }: { id: string; group?: GroupDrop; /** Its title is dragged (its id), or let go of ("") */ onDrag: (id: string) => void; name: string; letgo: boolean; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
+function OwnGroupBlock({ id, group, onDrag, name, icon, letgo, gap, open, onFold, menu, onDrop, hint, onNew, children }: { id: string; group?: GroupDrop; /** Its title is dragged (its id), or let go of ("") */ onDrag: (id: string) => void; name: string; icon?: string; letgo: boolean; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
   return (
     <Drop gap={gap} onDrop={onDrop} group={group}>
-      <FoldTitle drag={{ id, on: onDrag }} open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name} mark={letgo && <GroupLetGo />} menu={menu}>
+      <FoldTitle drag={{ id, on: onDrag }} open={open} onClick={onFold} icon={<GroupIcon icon={icon} className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name} mark={letgo && <GroupLetGo />} menu={menu}>
         {hint}
         {onNew && (
           <span

@@ -14,6 +14,7 @@ import { noticeAgent } from "./_store";
 import { inGroupNote } from "./_letgo";
 import { GROUPS_FILE as FILE, letGoIn, loadGroups as load, type Data, type Group } from "./_groups";
 import { movedTo, sections } from "../ui/src/lib/groupOrder";
+import { GROUP_ICONS } from "../ui/src/lib/groupIcons";
 import { L, setLang } from "./_i18n";
 import { setStatus } from "./tasks";
 
@@ -84,23 +85,36 @@ export function groupNames(ctx: Ctx): Record<string, string> {
   return Object.fromEntries(load(ctx).data.groups.flatMap((g) => g.tasks.map((t) => [t, g.name])));
 }
 
-/** A new group, last. { name, task?: a task to put in it, letgo?: let go what is in it (off when left out) } */
-export async function create(input: { name: string; task?: string; letgo?: boolean }, ctx: Ctx) {
+/** The icon as kept: undefined for the folder every group has anyway. */
+const iconed = (icon: unknown) => {
+  const i = String(icon ?? "").trim();
+  if (i && !(GROUP_ICONS as readonly string[]).includes(i)) throw new Error(L("没有这个图标：{i}（{all}）", "No such icon: {i} ({all})", { i, all: GROUP_ICONS.join(" / ") }));
+  return i && i !== GROUP_ICONS[0] ? i : undefined;
+};
+
+/** A new group, last. { name, icon?: one of lib/groupIcons.ts, task?: a task to put in it, letgo?: let go what is in it (off when left out) } */
+export async function create(input: { name: string; icon?: string; task?: string; letgo?: boolean }, ctx: Ctx) {
   setLang(ctx);
   const name = named(input?.name);
+  const icon = iconed(input.icon);
   let id = "";
   const r = change(ctx, (d) => {
     id = `g${d.next++}`;
-    d.groups.push({ id, name, tasks: [], ...(isOn(input.letgo) ? { letgo: true } : {}) });
+    d.groups.push({ id, name, tasks: [], ...(icon ? { icon } : {}), ...(isOn(input.letgo) ? { letgo: true } : {}) });
   });
   return input.task ? put({ task: input.task, group: id }, ctx) : r;
 }
 
-/** { id, name } */
-export function rename(input: { id: string; name: string }, ctx: Ctx) {
+/** { id, name?, icon?: one of lib/groupIcons.ts }: what is left out stays */
+export function rename(input: { id: string; name?: string; icon?: string }, ctx: Ctx) {
   setLang(ctx);
-  const name = named(input?.name);
-  return change(ctx, (d) => void (of(d, input.id).name = name));
+  const name = input.name === undefined ? undefined : named(input.name);
+  const icon = iconed(input.icon);
+  return change(ctx, (d) => {
+    const g = of(d, input.id);
+    if (name !== undefined) g.name = name;
+    if (input.icon !== undefined) g.icon = icon;
+  });
 }
 
 const isOn = (v: unknown) => v === true || v === "true";

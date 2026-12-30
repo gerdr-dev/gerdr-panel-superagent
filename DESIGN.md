@@ -65,6 +65,8 @@
     own 待验收 couldn't go under 进行中. Its title drags to any section, and 上移 / 下移 pass the statuses too
     (`ui/src/lib/groupOrder.ts`, `groups.place` / `groups.shift`). Kept as the status it is under (`after`), so groups
     made before need nothing. The statuses keep their own order.
+  - **Icons** (2026-12-30, the person: a few simple common ones): sixteen fixed line icons (`ui/src/lib/groupIcons.ts`),
+    picked beside the name. No colours, no search: they tell groups apart, the statuses keep the colours.
   - **A group can be let go** (2026-12-30, the person: dragging into a group could turn Let it go on): `letgo` on the group
     (`groups.letgo`, its menu, a tick when making one). Off for a new group, the person's pick: a group is mostly for
     sorting, and sorting must not make a worker send messages in their name unseen. A task in it follows it

@@ -6,7 +6,7 @@
  */
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { CheckCircle2, ChevronRight, Circle, CircleDashed, Folder, Plus } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle, CircleDashed, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { statusLine, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
 import { NewTaskDialog, TaskDetail } from "../../components/TaskDetail";
@@ -15,6 +15,7 @@ import { useListGroups, useOwnGroups } from "../../lib/groups";
 import { L } from "../../lib/i18n";
 import { type Task, useTasks } from "../../lib/tasks";
 import { showInCode, useCodeSession } from "../../lib/view";
+import { GroupIcon } from "../../components/GroupIcon";
 import { GroupLetGo } from "../../components/RunMode";
 
 // A part (Gerdr lists every file in pages/part/, shown by the comment heading it): the task list on its own, for a block of a composed panel or a pane (the person,
@@ -86,7 +87,7 @@ export default function TasksPart() {
         {tasks &&
           sections(own).map((k) => {
             const mine = groups.mine.find((x) => x.id === k);
-            if (mine) return <OwnGroupRows key={k} id={k} name={mine.name} letgo={mine.letgo} tasks={mine.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />;
+            if (mine) return <OwnGroupRows key={k} id={k} name={mine.name} icon={mine.icon} letgo={mine.letgo} tasks={mine.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />;
             const g = k as Group;
             const [isOpen, toggle] = folds[g];
             const rows = lists[g];
@@ -115,13 +116,13 @@ export default function TasksPart() {
 }
 
 /** A group of the person's own (lib/groups.ts), in its place among the statuses as in the panel's list. */
-function OwnGroupRows({ id, name, letgo, tasks, row }: { id: string; name: string; letgo: boolean; tasks: Task[]; row: (t: Task) => React.ReactNode }) {
+function OwnGroupRows({ id, name, icon, letgo, tasks, row }: { id: string; name: string; icon?: string; letgo: boolean; tasks: Task[]; row: (t: Task) => React.ReactNode }) {
   const [open, toggle] = useFold(`own-${id}`);
   const you = tasks.filter(waitsOn).length;
   return (
     <div className="pb-1">
       <button className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground" onClick={toggle}>
-        <Folder className="size-3.5 shrink-0" />
+        <GroupIcon icon={icon} className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate">{name}</span>
         {letgo && <GroupLetGo />}
         <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />
