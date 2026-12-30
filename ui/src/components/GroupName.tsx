@@ -28,7 +28,7 @@ export function GroupNameDialog({ name = "", onSave, onClose }: { name?: string;
           placeholder={L("比如：运营", "E.g. Operations")}
           className="h-8 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]"
         />
-        {!name && <p className="text-[12px] leading-[18px] text-muted-foreground">{L("放长期的对话：不算在「进行中」里，位置固定，不用验收", "For conversations that go on for good: not counted in In progress, kept in place, nothing to review")}</p>}
+        {!name && <p className="text-[12px] leading-[18px] text-muted-foreground">{L("放进来的任务单独列在这一组，不再列在「进行中」里", "Tasks put in it are listed here, no longer under In progress")}</p>}
         {!name && (
           <label className="relative flex items-start gap-2 text-[13px] leading-5">
             {/* Drawn here: the browser's own box is a bright square, heavy beside 13px text on the dark theme */}
