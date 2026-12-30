@@ -341,7 +341,7 @@ function readPart(ctx: Ctx, file: string): PartFile | null {
   }
 }
 
-/** Read-only view for Code's sidebar. A snapshot carries all parts (or only active / only done parts); live changes ask for only the parts that moved. */
+/** View for Code's sidebar. A snapshot carries all parts (or only active / only done parts); live changes ask for only the parts that moved. */
 /** view, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function view(input: { parts?: string[]; helpers?: LiveSession[]; includeDone?: boolean; onlyDone?: boolean } | null, ctx: Ctx) {
   return sayAll(viewRaw(input, ctx));
@@ -354,6 +354,8 @@ function isDoneOnlyPart(p: PartFile | null) {
 
 function viewRaw(input: { parts?: string[]; helpers?: LiveSession[]; includeDone?: boolean; onlyDone?: boolean } | null, ctx: Ctx) {
   setLang(ctx);
+  // A page just opened, before the first sync after the update: those tasks would be in no group. A no-op ever after
+  if (!input?.parts) retireReview(ctx);
   const files = input?.parts ?? ctx.fs.list(PARTS).filter((f) => !f.dir).map((f) => f.path);
   const allParts = [...new Set(files)].filter(isPart)
     .map((f) => [f, readPart(ctx, f)] as const);
