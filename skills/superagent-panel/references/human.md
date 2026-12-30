@@ -30,4 +30,7 @@ Only when I'm talking to you in the chat right now (I just sent you a message) d
 - **When we talked more after you asked and things changed, deal with what's still open right then**: no longer needed, `cancel_human`; still needed but asked differently, `ask_human` with `replaces` (the old one is taken back with it, the new one appears at the bottom of the activity). Don't write in your progress "for that question, any option is fine" and leave me to answer an out-of-date question.
   Unsure what's still open: look with `my_task`.
 - When I'm done you get a message: check it first by the `verify` you wrote, and carry on once it holds; if it doesn't, register another one saying what's wrong.
+- **A key that has to go from one web page into another (a Signing Secret into a console's environment variables) isn't mine for being a secret**: move it yourself
+  with `gerdr browser copy-secret` (the gerdr-browser skill), which fills it in without you seeing the value. Ask me only for the sign-in, if the page wants one,
+  and for whatever needs my go-ahead anyway (a change to production). Not possible there (no such command, no page to take it from)? Then hand me the step as above.
 - What you can do yourself, don't push onto me (installing tools, running commands, reading docs); what's mine is only the step that has to be me in person: signing in to authorize, approving, paying, passing a captcha.
