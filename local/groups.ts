@@ -13,6 +13,7 @@ import { find, load as loadTasks } from "./_store";
 import { noticeAgent } from "./_store";
 import { inGroupNote } from "./_letgo";
 import { GROUPS_FILE as FILE, letGoIn, loadGroups as load, type Data, type Group } from "./_groups";
+import { movedTo, sections } from "../ui/src/lib/groupOrder";
 import { L, setLang } from "./_i18n";
 import { setStatus } from "./tasks";
 
@@ -113,14 +114,24 @@ export function letgo(input: { id: string; on: boolean }, ctx: Ctx) {
   return change(ctx, (d) => void (of(d, input.id).letgo = isOn(input.on) || undefined));
 }
 
-/** Moves a group up (by: -1) or down (by: 1) among the groups. { id, by } */
+/** Moves a group up (by: -1) or down (by: 1) in the list, past the other groups and the statuses. { id, by } */
 export function shift(input: { id: string; by: number }, ctx: Ctx) {
   setLang(ctx);
   return change(ctx, (d) => {
-    const g = of(d, input.id);
-    const at = d.groups.indexOf(g);
-    d.groups.splice(at, 1);
-    d.groups.splice(Math.max(0, Math.min(d.groups.length, at + (Number(input.by) || 0))), 0, g);
+    of(d, input.id);
+    const keys = sections(d.groups);
+    const at = keys.indexOf(input.id) + (Number(input.by) || 0);
+    d.groups = movedTo(d.groups, input.id, keys[Math.max(0, Math.min(keys.length - 1, at))]);
+  });
+}
+
+/** Puts a group in the place of another section: { id, on: a group's id, or todo | running | review | done }. From above it goes below it, from below above it. */
+export function place(input: { id: string; on: string }, ctx: Ctx) {
+  setLang(ctx);
+  return change(ctx, (d) => {
+    of(d, input.id);
+    if (!sections(d.groups).includes(input.on)) of(d, input.on);
+    d.groups = movedTo(d.groups, input.id, input.on);
   });
 }
 

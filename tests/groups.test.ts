@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { load } from "../local/_store";
 import { agentText, letgoGroup, letgoOf } from "../local/_letgo";
 import { edit } from "../local/tasks";
-import { create, get, letgo, put, remove, rename, shift } from "../local/groups";
+import { sections } from "../ui/src/lib/groupOrder";
+import { create, get, letgo, place, put, remove, rename, shift } from "../local/groups";
 
 function panel(notes: string[] = []) {
   const task = (id: string, status: string) => ({ id, status, title: id, session: `s-${id}`, updatedAt: 5, createdAt: 5 });
@@ -43,6 +44,26 @@ test("one to review is in progress again; a dropped one is refused", async () =>
   expect(task(ctx, "t3").status).toBe("running");
   await expect(put({ task: "t4", group: "g1" }, ctx)).rejects.toThrow();
   await expect(put({ task: "t1", group: "g9" }, ctx)).rejects.toThrow();
+});
+
+test("a group goes anywhere among the statuses, dragged or a step at a time", async () => {
+  const ctx = panel();
+  const list = () => sections(get({}, ctx).groups);
+  await create({ name: "A" }, ctx);
+  await create({ name: "B" }, ctx);
+  expect(list()).toEqual(["g1", "g2", "todo", "running", "review", "done"]);
+  place({ id: "g1", on: "running" }, ctx); // from above: below it
+  expect(list()).toEqual(["g2", "todo", "running", "g1", "review", "done"]);
+  place({ id: "g2", on: "g1" }, ctx);
+  expect(list()).toEqual(["todo", "running", "g1", "g2", "review", "done"]);
+  place({ id: "g2", on: "running" }, ctx); // from below: above it
+  expect(list()).toEqual(["todo", "g2", "running", "g1", "review", "done"]);
+  shift({ id: "g1", by: 1 }, ctx);
+  shift({ id: "g1", by: 1 }, ctx);
+  shift({ id: "g1", by: 1 }, ctx); // at the end already
+  shift({ id: "g2", by: -1 }, ctx);
+  expect(list()).toEqual(["g2", "todo", "running", "review", "done", "g1"]);
+  expect(() => place({ id: "g1", on: "g9" }, ctx)).toThrow();
 });
 
 test("groups are renamed, reordered and deleted, their tasks kept; ids aren't reused", async () => {

@@ -10,6 +10,7 @@ import { CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Fold
 import { useMemo, useState } from "react";
 import { statusLine, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
 import { NewTaskDialog, TaskDetail } from "../../components/TaskDetail";
+import { sections } from "../../lib/groupOrder";
 import { useListGroups, useOwnGroups } from "../../lib/groups";
 import { L } from "../../lib/i18n";
 import { type Task, useTasks } from "../../lib/tasks";
@@ -25,7 +26,6 @@ import { GroupLetGo } from "../../components/RunMode";
 const AgentIcon = (core as unknown as { AgentIcon?: (p: { agent: string; className?: string }) => React.ReactNode }).AgentIcon;
 
 type Group = "running" | "review" | "todo" | "done";
-const ORDER: Group[] = ["running", "review", "todo", "done"];
 const LABEL: Record<Group, string> = { todo: L("待办", "To do"), running: L("进行中", "In progress"), review: L("待验收", "To review"), done: L("已完成", "Done") };
 const ICON: Record<Group, React.ReactNode> = {
   todo: <Circle className="size-3.5 text-muted-foreground" />,
@@ -84,9 +84,11 @@ export default function TasksPart() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1.5 py-1.5">
         {!tasks && <div className="p-3 text-[12px] text-muted-foreground">{L("加载中…", "Loading…")}</div>}
-        {tasks && groups.mine.map((g) => <OwnGroupRows key={g.id} id={g.id} name={g.name} letgo={g.letgo} tasks={g.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />)}
         {tasks &&
-          ORDER.map((g) => {
+          sections(own).map((k) => {
+            const mine = groups.mine.find((x) => x.id === k);
+            if (mine) return <OwnGroupRows key={k} id={k} name={mine.name} letgo={mine.letgo} tasks={mine.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />;
+            const g = k as Group;
             const [isOpen, toggle] = folds[g];
             const rows = lists[g];
             const count = g === "done" ? (doneCount ?? rows.length) : rows.length;
@@ -113,7 +115,7 @@ export default function TasksPart() {
   );
 }
 
-/** A group of the person's own (lib/groups.ts), above the statuses as in the panel's list. */
+/** A group of the person's own (lib/groups.ts), in its place among the statuses as in the panel's list. */
 function OwnGroupRows({ id, name, letgo, tasks, row }: { id: string; name: string; letgo: boolean; tasks: Task[]; row: (t: Task) => React.ReactNode }) {
   const [open, toggle] = useFold(`own-${id}`);
   const you = tasks.filter(waitsOn).length;

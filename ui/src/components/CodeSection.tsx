@@ -20,6 +20,7 @@ import { useLetgoNow } from "../lib/letgoNow";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, placed, unspoken, useOwnGroups } from "../lib/groups";
+import { movedTo, sections } from "../lib/groupOrder";
 import { GroupNameDialog } from "./GroupName";
 
 // Code's whole list, drawn by this panel (lib/view.ts, layout.tsx; core CodeView list="replace"): not Code's
@@ -84,7 +85,7 @@ const STATUS_ICON: Record<Status, React.ReactNode> = {
  * row above it. Not bigger or bolder; `count` and the arrow stay muted (the person, 2026-12-23).
  */
 const GROUP_NAME = "text-foreground";
-function FoldTitle({ open, onClick, icon, label, count, mark, menu, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number; /** After the name */ mark?: React.ReactNode; /** Its right-click (a phone: long-press) items */ menu?: () => RowMenuItem[]; children?: React.ReactNode }) {
+function FoldTitle({ open, onClick, icon, label, count, mark, drag, menu, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number; /** A group of the person's own: its title can be dragged to another place */ drag?: { id: string; on: (id: string) => void }; /** After the name */ mark?: React.ReactNode; /** Its right-click (a phone: long-press) items */ menu?: () => RowMenuItem[]; children?: React.ReactNode }) {
   const arrow = <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />;
   const title = (
     <button className="flex h-7 w-full items-center gap-2 rounded-md pr-1 pl-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground max-md:h-9" onClick={onClick}>
@@ -102,7 +103,15 @@ function FoldTitle({ open, onClick, icon, label, count, mark, menu, children }: 
   if (!menu) return title;
   return (
     <RowMenu items={menu}>
-      <div className="rounded-md data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset">{title}</div>
+      <div
+        draggable={!!drag}
+        // After the event: a change to what is dragged while it starts ends the drag in Chrome
+        onDragStart={drag && ((e) => (e.dataTransfer.setData(GROUP_MIME, drag.id), (e.dataTransfer.effectAllowed = "move"), setTimeout(() => drag.on(drag.id))))}
+        onDragEnd={drag && (() => drag.on(""))}
+        className="rounded-md data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset"
+      >
+        {title}
+      </div>
     </RowMenu>
   );
 }
@@ -156,6 +165,10 @@ const ICON: Record<"running" | "review" | "done", React.ReactNode> = {
 };
 /** A task row of ours being dragged (rows that are Code's own are dragged by Code: useCodeRowDrop). */
 const TASK_MIME = "text/x-gerdr-task";
+/** A group's title being dragged to another place in the list. */
+const GROUP_MIME = "text/x-gerdr-task-group";
+/** What a section does with one: takes it, below itself or above. */
+type GroupDrop = { below: boolean; drop: () => void };
 
 /** The list as Fusion draws it, for CodeSection to put where Code's list goes. */
 const ListContext = createContext<React.ReactNode>(null);
@@ -505,7 +518,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   };
   // On every group's title, so making one doesn't take scrolling down to the line at the list's end
   const newGroupMenu = (): RowMenuItem[] => [{ id: "new", label: L("新建分组…", "New group…"), icon: <FolderPlus />, onSelect: () => setNaming({}) }];
-  const groupMenu = (g: (typeof mine)[number], i: number): RowMenuItem[] => [
+  const listOrder = sections(ownGroups);
+  // The group whose title is being dragged
+  const [dragging, setDragging] = useState("");
+  const groupMenu = (g: (typeof mine)[number]): RowMenuItem[] => [
     { id: "rename", label: L("重命名分组", "Rename group"), icon: <Pencil />, onSelect: () => setNaming({ id: g.id, name: g.name }) },
     {
       id: "letgo",
@@ -513,8 +529,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       icon: <ModeIcon mode="letgo" />,
       onSelect: () => void changeGroups("letgo", { id: g.id, on: !g.letgo }, ownGroups.map((x) => (x.id === g.id ? { ...x, letgo: !g.letgo } : x))).catch(groupErr),
     },
-    ...(i > 0 ? [{ id: "up", label: L("上移", "Move up"), icon: <MoveUp />, onSelect: () => void changeGroups("shift", { id: g.id, by: -1 }).catch(groupErr) }] : []),
-    ...(i < mine.length - 1 ? [{ id: "down", label: L("下移", "Move down"), icon: <MoveDown />, onSelect: () => void changeGroups("shift", { id: g.id, by: 1 }).catch(groupErr) }] : []),
+    ...(listOrder[0] !== g.id ? [{ id: "up", label: L("上移", "Move up"), icon: <MoveUp />, onSelect: () => void changeGroups("shift", { id: g.id, by: -1 }).catch(groupErr) }] : []),
+    ...(listOrder.at(-1) !== g.id ? [{ id: "down", label: L("下移", "Move down"), icon: <MoveDown />, onSelect: () => void changeGroups("shift", { id: g.id, by: 1 }).catch(groupErr) }] : []),
     ...newGroupMenu(),
     // Says where its rows go, so it needs no question first: nothing is lost
     { id: "remove", label: g.tasks.length ? L("删除分组（对话回到进行中）", "Delete group (its conversations go back to In progress)") : L("删除分组", "Delete group"), icon: <Trash2 />, danger: true, onSelect: () => void changeGroups("remove", { id: g.id }, ownGroups.filter((x) => x.id !== g.id)).catch(groupErr) },
@@ -1006,48 +1022,23 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const headAsks = chatsOpen ? secOpen.filter(mainAsk).length : asks;
   // Compute the complete order before windowing: keyboard shortcuts, search and the overview include offscreen rows.
   const currentRow = detail || todoFront || (cur && (taskOf.get(cur) ?? helperTask(cur))?.id) || rows.find((r) => r.current)?.pane;
-  const list = (
-    <div className="pt-1.5 pb-1" data-fusion-section>
-      {/* The secretary is a bot with a main conversation (intakes/secretary.json): its row is Gerdr's BotGroup, as every
-          bot's (the person, 2026-12-11: 「一样的代码，一样的结果」) — a click opens the main conversation, the arrow folds
-          its chats, the gear opens this panel's settings, + a new chat. Ours on it: the ⌘ number, 等你 N, the tooltip */}
-      {botChats.recent.forEach((c: Sess) => chatsOpen && listed(c.id))}
-      {BotGroup && (
-        <BotGroup
-          bot={secKey}
-          name={<span className={GROUP_NAME}>{L("秘书", "Secretary")}</span>}
-          lead={
-            mainNth ? (
-              <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{mainNth}</span>
-            ) : (
-              <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
-            )
-          }
-          badge={headAsks > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: headAsks })}</span> : undefined}
-          title={L("和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里", "Talk to the secretary: what you give it, how it judges messages from outside and whom it handed them to are all in this conversation")}
-          show={(id: string) => showInCode(id)}
-          onSettings={() => openSettings("settings")}
-          row={(id: string) => ({ where: chatBadge(id), untitled: L("新的聊天", "New chat"), current: cur === id })}
-          open={chatsOpen}
-          onFold={foldChats}
-        />
-      )}
-
-      {chatsOpen && chats.length > 0 && <div className="h-3" />}
-
-      {/* This panel's other bots (Settings → Bots, placed in this panel), each a group as in every panel: core BotGroups,
-          the secretary left out (its row is above). Made in Settings, it showed nowhere (2026-12-11) */}
-      {BotGroups && <BotGroups panel={project} exclude={[secKey]} />}
-
-      {/* The person's own groups, for conversations that go on for good (local/groups.ts), above the work that comes and
-          goes so they stay where they are (the person, 2026-12-23). None: nothing here, only 移到分组 in the menus */}
-      {mine.map((g, i) => (
+  // A group's title dragged: onto any section, whose place it takes (lib/groupOrder.ts)
+  const groupDrop = (on: string): GroupDrop | undefined =>
+    dragging && dragging !== on
+      ? {
+          below: listOrder.indexOf(dragging) < listOrder.indexOf(on),
+          drop: () => (setDragging(""), void changeGroups("place", { id: dragging, on }, movedTo(ownGroups, dragging, on)).catch(groupErr)),
+        }
+      : undefined;
+  const ownBlock = (g: (typeof mine)[number]) => (
         <OwnGroupBlock
-          key={g.id}
+          id={g.id}
           name={g.name}
           letgo={g.letgo}
-          menu={() => groupMenu(g, i)}
+          menu={() => groupMenu(g)}
           onDrop={(row) => dropIn(g.id, row)}
+          group={groupDrop(g.id)}
+          onDrag={setDragging}
           gap={ownOpen(g.id) && g.tasks.length > 0}
           open={ownOpen(g.id)}
           onFold={() => foldOwn(g.id)}
@@ -1070,10 +1061,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
               currentRow,
             )}
         </OwnGroupBlock>
-      ))}
-
-      {/* 待办 first (the person, 2026-11-25): what hasn't been started is what to look at before what runs by itself */}
-      <Drop gap={todoOpen && todo.length > 0} onDrop={(row) => onMove("todo", row)}>
+  );
+  // Functions, called in the list's order: drawing a row also notes it for the keys (listed). Always drawn, empty ones
+  // too: each is where a row is dragged to
+  const statusBlock: Record<Status, () => React.ReactNode> = {
+    todo: () => (
+      <Drop gap={todoOpen && todo.length > 0} onDrop={(row) => onMove("todo", row)} group={groupDrop("todo")}>
         <FoldTitle open={todoOpen} onClick={foldTodo} icon={STATUS_ICON.todo} label={LABEL.todo} menu={newGroupMenu} count={todo.length}>
           <span
             role="button"
@@ -1090,8 +1083,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
             currentRow,
           )}
       </Drop>
-
-      <Drop gap={activeOpen || youTasks.length + youOwn.length > 0} onDrop={(row) => onMove("running", row)}>
+    ),
+    running: () => (
+      <Drop gap={activeOpen || youTasks.length + youOwn.length > 0} onDrop={(row) => onMove("running", row)} group={groupDrop("running")}>
         {/* The two +s differ by place (the person, 2026-11-27): 进行中's starts a conversation now, the same page as ⌘T
             (a worker spoken to directly), 待办's writes a task down for later or for the secretary. Both opened the task
             dialog for a while, and ⌘T, the only way to pick the worker yourself, had nothing in the list to click */}
@@ -1140,17 +1134,18 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         ], currentRow)}
         {activeOpen && tasks !== null && !you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{L("没有进行中的", "Nothing in progress")}</div>}
       </Drop>
-
-      {/* Always listed, empty ones too: each is where a row is dragged to */}
-      <>
-        <Drop gap={reviewOpen && review.length + reviewOwn.length > 0} onDrop={(row) => onMove("review", row)}>
+    ),
+    review: () => (
+        <Drop gap={reviewOpen && review.length + reviewOwn.length > 0} onDrop={(row) => onMove("review", row)} group={groupDrop("review")}>
           <FoldTitle open={reviewOpen} onClick={foldReview} icon={STATUS_ICON.review} label={LABEL.review} menu={newGroupMenu} count={review.length + reviewOwn.length}>
             {youHint(reviewOpen, review)}
             {busyHint(reviewOpen, review, reviewOwn)}
           </FoldTitle>
           {reviewOpen && taskWindow(sorted(review, reviewOwn), currentRow)}
         </Drop>
-        <Drop gap={doneOpen && done.length + doneOwn.length > 0} onDrop={(row) => onMove("done", row)}>
+    ),
+    done: () => (
+        <Drop gap={doneOpen && done.length + doneOwn.length > 0} onDrop={(row) => onMove("done", row)} group={groupDrop("done")}>
           <FoldTitle open={doneOpen} onClick={foldDone} icon={STATUS_ICON.done} label={LABEL.done} menu={newGroupMenu} count={(!doneLoaded && doneCount !== undefined ? Math.min(doneCount, 30) : done.length) + doneOwn.length}>
             {/* No 等你 here (the person, 2026-12-07): a finished task's question left open is moot, not something to
                 go and answer — it lit the folded group for a task nobody needs to look at again */}
@@ -1158,7 +1153,47 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           </FoldTitle>
           {doneOpen && taskWindow(sorted(done, doneOwn), currentRow)}
         </Drop>
-      </>
+    ),
+  };
+  const list = (
+    <div className="pt-1.5 pb-1" data-fusion-section>
+      {/* The secretary is a bot with a main conversation (intakes/secretary.json): its row is Gerdr's BotGroup, as every
+          bot's (the person, 2026-12-11: 「一样的代码，一样的结果」) — a click opens the main conversation, the arrow folds
+          its chats, the gear opens this panel's settings, + a new chat. Ours on it: the ⌘ number, 等你 N, the tooltip */}
+      {botChats.recent.forEach((c: Sess) => chatsOpen && listed(c.id))}
+      {BotGroup && (
+        <BotGroup
+          bot={secKey}
+          name={<span className={GROUP_NAME}>{L("秘书", "Secretary")}</span>}
+          lead={
+            mainNth ? (
+              <span className="flex size-3.5 shrink-0 items-center justify-center text-[11px] font-semibold text-foreground tabular-nums max-md:size-4">{mainNth}</span>
+            ) : (
+              <MessageSquare className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
+            )
+          }
+          badge={headAsks > 0 ? <span className="shrink-0 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n: headAsks })}</span> : undefined}
+          title={L("和秘书说话：交给它的事、它怎么判断外面来的消息、派给了谁，都在这段对话里", "Talk to the secretary: what you give it, how it judges messages from outside and whom it handed them to are all in this conversation")}
+          show={(id: string) => showInCode(id)}
+          onSettings={() => openSettings("settings")}
+          row={(id: string) => ({ where: chatBadge(id), untitled: L("新的聊天", "New chat"), current: cur === id })}
+          open={chatsOpen}
+          onFold={foldChats}
+        />
+      )}
+
+      {chatsOpen && chats.length > 0 && <div className="h-3" />}
+
+      {/* This panel's other bots (Settings → Bots, placed in this panel), each a group as in every panel: core BotGroups,
+          the secretary left out (its row is above). Made in Settings, it showed nowhere (2026-12-11) */}
+      {BotGroups && <BotGroups panel={project} exclude={[secKey]} />}
+
+      {/* The statuses, 待办 first (the person, 2026-11-25: what hasn't been started is what to look at before what runs by
+          itself), and the person's own groups (local/groups.ts) where they put them among those: above, until moved */}
+      {listOrder.map((k) => {
+        const g = mine.find((x) => x.id === k);
+        return <Fragment key={k}>{g ? ownBlock(g) : statusBlock[k as Status]()}</Fragment>;
+      })}
       {other.length > 0 && (
         <>
           <FoldTitle open={otherOpen} onClick={foldOther} icon={<LayoutGrid className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={L("其他", "Other")} menu={newGroupMenu} count={other.length}>
@@ -1199,7 +1234,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // A phone's overview pages through 等你 and 进行中 only, in the list's order, folded or not (the person, 2026-11-25:
   // 「只放面板里等你和进行中的任务」). Without this it was Code's "active": every agent that ran in the project, done
   // tasks and conversations this list hides included
-  const overview = [...mine.flatMap((g) => g.tasks.flatMap((t) => (t.session ? [t.session] : []))), ...[...ranked(youTasks, youOwn), ...ranked(activeTasks, activeOwn, byTime)].flatMap((x) => (x.id ? [x.id] : []))];
+  const overview = listOrder.flatMap((k) =>
+    k === "running"
+      ? [...ranked(youTasks, youOwn), ...ranked(activeTasks, activeOwn, byTime)].flatMap((x) => (x.id ? [x.id] : []))
+      : (mine.find((g) => g.id === k)?.tasks ?? []).flatMap((t) => (t.session ? [t.session] : [])),
+  );
   return (
     <ListContext.Provider value={list}>
       {/* Only once the tasks are known: before that the list is empty, and giving it showed 进行中是空的 over the tiles
@@ -1222,28 +1261,33 @@ function GiveOverview({ ids }: { ids: string[] }) {
 }
 
 /** `gap`: a group showing rows, with room under it so where the next one starts is seen; folded ones stay together. */
-function Drop({ gap, onDrop, children }: { gap?: boolean; onDrop: (row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
+function Drop({ gap, group, onDrop, children }: { gap?: boolean; /** While a group is dragged */ group?: GroupDrop; onDrop: (row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
   // A row with no pane comes with what it carries (CodeRow `drag`: a task's id) from a Gerdr since 2026-12-04, which
   // drags it as Code drags a pane's row; the HTML drop below is for a Gerdr before that
   const ref = useCodeRowDrop((r) => onDrop({ session: r.session, task: r.drag?.type === TASK_MIME ? r.drag.data : undefined }));
   const [over, setOver] = useState(false);
+  const [line, setLine] = useState(false);
   return (
     <div
       ref={ref}
-      className={clsx("rounded-md", gap && "mb-3", over && "bg-brand/10 ring-2 ring-brand")}
+      className={clsx("relative rounded-md", gap && "mb-3", over && "bg-brand/10 ring-2 ring-brand")}
       onDragOver={(e) => {
+        if (group && e.dataTransfer.types.includes(GROUP_MIME)) return (e.preventDefault(), setLine(true));
         if (!e.dataTransfer.types.includes(TASK_MIME)) return;
         e.preventDefault();
         setOver(true);
       }}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && (setOver(false), setLine(false))}
       onDrop={(e) => {
         setOver(false);
+        setLine(false);
+        if (group && e.dataTransfer.types.includes(GROUP_MIME)) return (e.preventDefault(), group.drop());
         const task = e.dataTransfer.getData(TASK_MIME);
         // A row of a group of the person's own is a place inside the group's: only the inner one takes it
         if (task) (e.preventDefault(), e.stopPropagation(), onDrop({ task }));
       }}
     >
+      {line && group && <div className={clsx("pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-brand", group.below ? "-bottom-px" : "-top-px")} />}
       {children}
     </div>
   );
@@ -1271,10 +1315,10 @@ function useOwnFolds(): [(id: string) => boolean, (id: string) => void] {
 }
 
 /** A group of the person's own: its title (right click or a long press: rename, move, delete) and its rows. */
-function OwnGroupBlock({ name, letgo, gap, open, onFold, menu, onDrop, hint, onNew, children }: { name: string; letgo: boolean; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
+function OwnGroupBlock({ id, group, onDrag, name, letgo, gap, open, onFold, menu, onDrop, hint, onNew, children }: { id: string; group?: GroupDrop; /** Its title is dragged (its id), or let go of ("") */ onDrag: (id: string) => void; name: string; letgo: boolean; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
   return (
-    <Drop gap={gap} onDrop={onDrop}>
-      <FoldTitle open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name} mark={letgo && <GroupLetGo />} menu={menu}>
+    <Drop gap={gap} onDrop={onDrop} group={group}>
+      <FoldTitle drag={{ id, on: onDrag }} open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name} mark={letgo && <GroupLetGo />} menu={menu}>
         {hint}
         {onNew && (
           <span

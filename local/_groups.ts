@@ -11,6 +11,8 @@ export type Group = {
   tasks: string[];
   /** Let it go for the tasks in it that have no choice of their own (_letgo.ts letgoOf). Off unless the person turns it on. */
   letgo?: boolean;
+  /** The status it is listed under (ui/src/lib/groupOrder.ts); unset: above them all */
+  after?: string;
 };
 export type Data = { next: number; groups: Group[] };
 

@@ -45,7 +45,7 @@
   The row shows no task number (the person, 2026-12-23); its right-click menu has 复制任务 id（txxx）, and ⌘K finds by it.
   待办排在最前（2026-11-25 用户要的）。⌘1–9、⇧⌘] / ⇧⌘[ 按这份列表的顺序走（`useCodeOrder`），不按 Code 的 Tab。
 - **自建分组** (`local/groups.ts`, `useOwnGroups`; the person, 2026-12-23: some conversations are 长期 and want 自己的分组):
-  groups the person names, above 待办, for conversations that go on for good. They had no place but 进行中, among the
+  groups the person names, above 待办 until moved, for conversations that go on for good. They had no place but 进行中, among the
   short tasks, moving with every turn. In by dragging a row there or 移到分组 in its menu; a group's + starts one in it;
   out by dragging it to a status or 移到进行中 / 待验收 / 已完成. In a group: not counted under a status, kept where the
   person put it, still amber when it needs them (a folded group's title counts it), ⌘W closes it without asking where it
@@ -56,6 +56,10 @@
     group title's right click). Tried and dropped, 2026-12-23: the menu item alone (the person couldn't find how to make
     one); an icon on the secretary's row (it read as the secretary's, and was in the way). The sorting room's branches are statuses only: a grouped one
     counts under 进行中 there.
+  - **Anywhere in the list** (2026-12-30): a group could only be moved among the groups, all above 待办, and the person's
+    own 待验收 couldn't go under 进行中. Its title drags to any section, and 上移 / 下移 pass the statuses too
+    (`ui/src/lib/groupOrder.ts`, `groups.place` / `groups.shift`). Kept as the status it is under (`after`), so groups
+    made before need nothing. The statuses keep their own order.
   - **A group can be let go** (2026-12-30, the person: dragging into a group could turn Let it go on): `letgo` on the group
     (`groups.letgo`, its menu, a tick when making one). Off for a new group, the person's pick: a group is mostly for
     sorting, and sorting must not make a worker send messages in their name unseen. A task in it follows it
