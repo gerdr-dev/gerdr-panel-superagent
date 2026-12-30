@@ -91,6 +91,12 @@ export type SecretsAsk = { session: string; for: string[]; fields: { name: strin
 
 /** Reads ask_human's `secrets`; refused loudly when it can't be drawn as fields. */
 export function secretsInput(v: any, session: string): SecretsAsk {
+  // a conversation opened before ask_human had `secrets` doesn't know its shape, and sends it as a string
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {}
+  }
   const list = (x: unknown) => (Array.isArray(x) ? x : x == null ? [] : [x]);
   const uses = list(v?.for).map((x) => String(x).trim()).filter(Boolean);
   const fields = list(v?.fields).map((f: any) => ({ name: String(f?.name ?? "").trim(), label: String(f?.label ?? "").trim() || String(f?.name ?? "").trim(), ...(f?.optional === true ? { optional: true } : {}) }));

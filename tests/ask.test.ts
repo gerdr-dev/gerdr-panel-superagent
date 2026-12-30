@@ -50,6 +50,7 @@ test("secrets: a field each on the card, done only with what was saved, and the 
   const secrets = { for: ["console.example.com", "cmd:gh"], fields: [{ name: "slack", label: "Signing Secret" }, { name: "other", label: "Another", optional: true }] };
   const r = ask_human({ title: "Two secrets", secrets }, ctx) as any;
   expect(r.gerdrCard.secrets).toEqual({ session: "worker", ...secrets });
+  expect((ask_human({ title: "As a string", secrets: JSON.stringify(secrets) }, panel()) as any).gerdrCard.secrets).toEqual({ session: "worker", ...secrets });
   // an older Gerdr draws the choices: no box a secret could be typed into
   expect(r.gerdrCard.choose).toMatchObject({ fn: "tasks.complete", options: [], other: false });
   expect(complete({ id: r.id }, ctx)).rejects.toThrow();
