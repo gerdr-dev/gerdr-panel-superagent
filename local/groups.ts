@@ -20,8 +20,11 @@ import { setStatus } from "./tasks";
 
 export type { Group };
 
+/** What the page gets: the groups, and every section of the list in order. */
+const shown = (d: Data): { groups: Group[]; order: string[] } => ({ groups: d.groups, order: sections(d.groups, d.order) });
+
 /** Read, change, write back; again when another run wrote in between. Tells the workers it lets go or no longer does. */
-function change(ctx: Ctx, fn: (d: Data) => void): { groups: Group[] } {
+function change(ctx: Ctx, fn: (d: Data) => void) {
   for (let i = 0; ; i++) {
     const { data, etag } = load(ctx);
     const was = letGoIn(data);
@@ -33,7 +36,7 @@ function change(ctx: Ctx, fn: (d: Data) => void): { groups: Group[] } {
       continue;
     }
     tell(ctx, was, letGoIn(data));
-    return { groups: data.groups };
+    return shown(data);
   }
 }
 
@@ -74,10 +77,10 @@ const out = (d: Data, task: string) => {
   for (const g of d.groups) g.tasks = g.tasks.filter((x) => x !== task);
 };
 
-/** The person's groups, top to bottom, each with its tasks' ids in order. */
+/** The person's groups, each with its tasks' ids in order, and the list's sections top to bottom (`order`: groups' ids and statuses). */
 export function get(_input: unknown, ctx: Ctx) {
   setLang(ctx);
-  return { groups: load(ctx).data.groups };
+  return shown(load(ctx).data);
 }
 
 /** Which group each task is in: { [task id]: the group's name }. */
@@ -128,25 +131,23 @@ export function letgo(input: { id: string; on: boolean }, ctx: Ctx) {
   return change(ctx, (d) => void (of(d, input.id).letgo = isOn(input.on) || undefined));
 }
 
-/** Moves a group up (by: -1) or down (by: 1) in the list, past the other groups and the statuses. { id, by } */
+/** The section asked for: a group's id or a status. */
+const section = (d: Data, id: string) => (sections(d.groups).includes(id) ? id : of(d, id).id);
+
+/** Moves a section of the list up (by: -1) or down (by: 1). { id: a group's id, or todo | running | done, by } */
 export function shift(input: { id: string; by: number }, ctx: Ctx) {
   setLang(ctx);
   return change(ctx, (d) => {
-    of(d, input.id);
-    const keys = sections(d.groups);
-    const at = keys.indexOf(input.id) + (Number(input.by) || 0);
-    d.groups = movedTo(d.groups, input.id, keys[Math.max(0, Math.min(keys.length - 1, at))]);
+    const keys = sections(d.groups, d.order);
+    const at = keys.indexOf(section(d, input.id)) + (Number(input.by) || 0);
+    d.order = movedTo(keys, input.id, keys[Math.max(0, Math.min(keys.length - 1, at))]);
   });
 }
 
-/** Puts a group in the place of another section: { id, on: a group's id, or todo | running | done }. From above it goes below it, from below above it. */
+/** Puts a section in the place of another: { id, on }, each a group's id or todo | running | done. From above it goes below it, from below above it. */
 export function place(input: { id: string; on: string }, ctx: Ctx) {
   setLang(ctx);
-  return change(ctx, (d) => {
-    of(d, input.id);
-    if (!sections(d.groups).includes(input.on)) of(d, input.on);
-    d.groups = movedTo(d.groups, input.id, input.on);
-  });
+  return change(ctx, (d) => void (d.order = movedTo(sections(d.groups, d.order), section(d, input.id), section(d, input.on))));
 }
 
 /** Deletes a group. Its tasks are kept: they are listed by their status again (进行中). { id } */

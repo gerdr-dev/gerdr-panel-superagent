@@ -2,7 +2,7 @@ import { ContextMenu } from "radix-ui";
 import { ChevronRight } from "lucide-react";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from "react";
 
-export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; confirm?: string; onSelect?: () => void; children?: RowMenuItem[] };
+export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; confirm?: string; onSelect?: () => void; children?: RowMenuItem[]; /** With `children`: unfolded when the menu opens */ open?: boolean };
 
 // The size of Gerdr's own menus (its components/ui/dropdown-menu.tsx), on a phone too: they aren't enlarged there, and
 // ours were once, which showed as soon as the two were seen side by side. Any other menu here takes this, not its own.
@@ -54,18 +54,19 @@ export function RowMenu({ items, children }: { items: () => RowMenuItem[]; child
 // Mounted only while the menu is open: `items` runs each time it opens
 function Items({ items }: { items: () => RowMenuItem[] }) {
   const list = items();
-  const [open, setOpen] = useState("");
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const isOpen = (it: RowMenuItem) => folds[it.id] ?? !!it.open;
   if (!list.length) return null;
   return (
     <ContextMenu.Content className="pointer-events-auto visible z-50 min-w-40 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md">
       {list.map((it) =>
         it.children?.length ? (
           <Fragment key={it.id}>
-            <ContextMenu.Item disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setOpen((v) => (v === it.id ? "" : it.id)))} className={`${MENU_ITEM} [&_svg]:text-muted-foreground`}>
+            <ContextMenu.Item disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setFolds((v) => ({ ...v, [it.id]: !isOpen(it) })))} className={`${MENU_ITEM} [&_svg]:text-muted-foreground`}>
               {it.icon} {it.label}
-              <ChevronRight className={`ml-auto transition-transform ${open === it.id ? "rotate-90" : ""}`} />
+              <ChevronRight className={`ml-auto transition-transform ${isOpen(it) ? "rotate-90" : ""}`} />
             </ContextMenu.Item>
-            {open === it.id && (
+            {isOpen(it) && (
               <div className="ml-3 border-l pl-1">
                 {it.children.map((c) => (
                   <ContextMenu.Item key={c.id} disabled={c.disabled} onSelect={c.onSelect} className={`${MENU_ITEM} [&_svg]:text-muted-foreground`}>

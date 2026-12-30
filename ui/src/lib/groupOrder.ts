@@ -1,32 +1,27 @@
-// Where the person's own groups stand in the task list, among the statuses: any place (the person, 2026-12-30: one of
-// their own called 待验收 could only be above 待办). The statuses keep their order; a group says which one it is under.
+// The order of the task list's sections: the statuses and the person's own groups, any of them anywhere (the person,
+// 2026-12-30). Only the groups moved at first, and 进行中's menu without 上移 / 下移 read as a bug.
 //
-// Pure: for the page (what is drawn, the drop's line) and local/groups.ts (what is kept).
+// Pure: for the page (what is drawn, the drop's line) and local/groups.ts (what is kept, `order` in groups.json).
 
 export const STATUSES = ["todo", "running", "done"] as const;
-export type StatusKey = (typeof STATUSES)[number];
-/** `after`: the status it is listed under; unset, above them all (where a new one goes). Those under one status are in the kept order. */
-export type Placed = { id: string; after?: string };
 
-const isStatus = (k: string): k is StatusKey => (STATUSES as readonly string[]).includes(k);
-
-/** The list's sections top to bottom: a status, or a group's id. */
-export function sections(groups: Placed[]): string[] {
-  const under = (s?: string) => groups.filter((g) => (g.after && isStatus(g.after) ? g.after : undefined) === s).map((g) => g.id);
-  return [...under(), ...STATUSES.flatMap((s) => [s as string, ...under(s)])];
+/**
+ * The sections top to bottom, a status or a group's id each. `order`: as kept, undefined until something was moved.
+ * What it doesn't name: a group (made since) comes first, a status last; what is gone is left out.
+ */
+export function sections(groups: { id: string }[], order: string[] = []): string[] {
+  const all = [...groups.map((g) => g.id), ...STATUSES];
+  const kept = order.filter((k) => all.includes(k));
+  const isStatus = (k: string) => (STATUSES as readonly string[]).includes(k);
+  const rest = all.filter((k) => !kept.includes(k));
+  return [...rest.filter((k) => !isStatus(k)), ...kept, ...rest.filter(isStatus)];
 }
 
-/** `groups` with `id` in the place of section `on`: from above it ends up below it, from below above it, as dragged past it. */
-export function movedTo<T extends Placed>(groups: T[], id: string, on: string): T[] {
-  const keys = sections(groups);
+/** `keys` with `id` in the place of `on`: from above it ends up below it, from below above it, as dragged past it. */
+export function movedTo(keys: string[], id: string, on: string): string[] {
   const at = keys.indexOf(on);
-  if (id === on || at < 0 || !keys.includes(id)) return groups;
-  keys.splice(keys.indexOf(id), 1);
-  keys.splice(at, 0, id);
-  const out: T[] = [];
-  let after: string | undefined;
-  for (const k of keys)
-    if (isStatus(k)) after = k;
-    else out.push({ ...groups.find((g) => g.id === k)!, after });
+  if (at < 0 || !keys.includes(id)) return keys;
+  const out = keys.filter((k) => k !== id);
+  out.splice(at, 0, id);
   return out;
 }

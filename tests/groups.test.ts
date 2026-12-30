@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { load } from "../local/_store";
 import { agentText, letgoGroup, letgoOf } from "../local/_letgo";
 import { edit } from "../local/tasks";
-import { sections } from "../ui/src/lib/groupOrder";
 import { create, get, letgo, place, put, remove, rename, shift } from "../local/groups";
 
 function panel(notes: string[] = []) {
@@ -48,7 +47,7 @@ test("a done one is in progress again; a dropped one is refused", async () => {
 
 test("a group goes anywhere among the statuses, dragged or a step at a time", async () => {
   const ctx = panel();
-  const list = () => sections(get({}, ctx).groups);
+  const list = () => get({}, ctx).order;
   await create({ name: "A" }, ctx);
   await create({ name: "B" }, ctx);
   expect(list()).toEqual(["g1", "g2", "todo", "running", "done"]);
@@ -63,6 +62,14 @@ test("a group goes anywhere among the statuses, dragged or a step at a time", as
   shift({ id: "g2", by: -1 }, ctx);
   expect(list()).toEqual(["g2", "todo", "running", "done", "g1"]);
   expect(() => place({ id: "g1", on: "g9" }, ctx)).toThrow();
+  // The statuses too
+  shift({ id: "running", by: -1 }, ctx);
+  place({ id: "done", on: "g2" }, ctx);
+  expect(list()).toEqual(["done", "g2", "running", "todo", "g1"]);
+  // A new one is first, one deleted leaves the rest as they are
+  await create({ name: "C" }, ctx);
+  remove({ id: "g2" }, ctx);
+  expect(list()).toEqual(["g3", "done", "running", "todo", "g1"]);
 });
 
 test("groups are renamed, reordered and deleted, their tasks kept; ids aren't reused", async () => {
@@ -72,11 +79,13 @@ test("groups are renamed, reordered and deleted, their tasks kept; ids aren't re
   shift({ id: "g2", by: -1 }, ctx);
   rename({ id: "g2", name: "C", icon: "rocket" }, ctx);
   rename({ id: "g2", name: "C" }, ctx);
-  expect(get({}, ctx).groups[0].icon).toBe("rocket");
+  expect(get({}, ctx).order.slice(0, 2)).toEqual(["g2", "g1"]);
+  const c = () => get({}, ctx).groups.find((g) => g.id === "g2");
+  expect(c()!.icon).toBe("rocket");
   rename({ id: "g2", icon: "folder" }, ctx);
-  expect(get({}, ctx).groups[0]).toEqual({ id: "g2", name: "C", tasks: [] });
+  expect(c()).toEqual({ id: "g2", name: "C", tasks: [] });
   expect(() => rename({ id: "g2", icon: "unicorn" }, ctx)).toThrow();
-  expect(get({}, ctx).groups.map((g) => g.name)).toEqual(["C", "A"]);
+  expect(get({}, ctx).groups.map((g) => g.name)).toEqual(["A", "C"]);
   remove({ id: "g1" }, ctx);
   expect(task(ctx, "t1").status).toBe("running");
   await create({ name: "D" }, ctx);

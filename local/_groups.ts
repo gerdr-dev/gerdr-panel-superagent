@@ -13,10 +13,8 @@ export type Group = {
   letgo?: boolean;
   /** One of ui/src/lib/groupIcons.ts; unset: a folder */
   icon?: string;
-  /** The status it is listed under (ui/src/lib/groupOrder.ts); unset: above them all */
-  after?: string;
 };
-export type Data = { next: number; groups: Group[] };
+export type Data = { next: number; groups: Group[]; /** The list's sections, statuses too (ui/src/lib/groupOrder.ts); unset until one is moved */ order?: string[] };
 
 export function loadGroups(ctx: Ctx): { data: Data; etag?: string } {
   const st = ctx.fs.stat(GROUPS_FILE);

@@ -62,9 +62,10 @@
     one); an icon on the secretary's row (it read as the secretary's, and was in the way). The sorting room's branches are statuses only: a grouped one
     counts under 进行中 there.
   - **Anywhere in the list** (2026-12-30): a group could only be moved among the groups, all above 待办, and the person's
-    own 待验收 couldn't go under 进行中. Its title drags to any section, and 上移 / 下移 pass the statuses too
-    (`ui/src/lib/groupOrder.ts`, `groups.place` / `groups.shift`). Kept as the status it is under (`after`), so groups
-    made before need nothing. The statuses keep their own order.
+    own 待验收 couldn't go under 进行中. Every section's title drags, and has 上移 / 下移, the statuses' too: with only the
+    groups movable, the person asked why 进行中 had none. One `order` of group ids and statuses in groups.json
+    (`ui/src/lib/groupOrder.ts`, `groups.place` / `groups.shift`), unset until something is moved. 其他 stays last: it
+    is there only while something is in it.
   - **Icons** (2026-12-30, the person: a few simple common ones): sixteen fixed line icons (`ui/src/lib/groupIcons.ts`),
     picked beside the name. No colours, no search: they tell groups apart, the statuses keep the colours.
   - **A group can be let go** (2026-12-30, the person: dragging into a group could turn Let it go on): `letgo` on the group

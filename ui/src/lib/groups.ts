@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { project, run } from "./gerdr";
+import { sections } from "./groupOrder";
 import type { Task } from "./tasks";
 import { useCodeRows } from "./view";
 import { usePanelChange, useRefresh, useSessions } from "./visible";
@@ -17,24 +18,26 @@ export function unspoken(t: Task, s: Sess | undefined) {
 }
 
 /** A group of the person's own (local/groups.ts), for conversations that go on for good: its tasks' ids, in order. */
-export type OwnGroup = { id: string; name: string; tasks: string[]; /** Its tasks are let go while in it */ letgo?: boolean; /** The status it is listed under (groupOrder.ts) */ after?: string; /** groupIcons.ts */ icon?: string };
-const OWN_KEY = `gerdr-panel-superagent.groups.v1.${project}`;
+export type OwnGroup = { id: string; name: string; tasks: string[]; /** Its tasks are let go while in it */ letgo?: boolean; /** groupIcons.ts */ icon?: string };
+/** The groups, and the list's sections in order (groupOrder.ts; an older backend gives none). */
+type Kept = { groups: OwnGroup[]; order?: string[] };
+const OWN_KEY = `gerdr-panel-superagent.groups.v2.${project}`;
 // What was last known, kept across reloads: without it the grouped rows showed under 进行中 for a moment first
-let lastOwn: OwnGroup[] = (() => {
+let lastOwn: Kept = (() => {
   try {
-    return JSON.parse(localStorage.getItem(OWN_KEY) ?? "[]");
+    return JSON.parse(localStorage.getItem(OWN_KEY) ?? "") as Kept;
   } catch {
-    return [];
+    return { groups: [] };
   }
 })();
 
 /**
- * The person's own groups, and `change`: shows `next` at once and runs groups.<fn>, whose answer (or, failed, the
+ * The person's own groups, the list's sections in order, and `change`: shows `next` (either of the two) at once and runs groups.<fn>, whose answer (or, failed, the
  * file as it is) replaces it.
  */
 export function useOwnGroups() {
-  const [own, set0] = useState(lastOwn);
-  const set = (g: OwnGroup[]) => {
+  const [kept, set0] = useState(lastOwn);
+  const set = (g: Kept) => {
     set0((lastOwn = g));
     try {
       localStorage.setItem(OWN_KEY, JSON.stringify(g));
@@ -43,24 +46,24 @@ export function useOwnGroups() {
   // Changes under way: a read begun before one ends would put the row back where it was
   const pending = useRef(0);
   const read = () =>
-    run<{ groups: OwnGroup[] }>("groups.get").then(
-      (r) => void (pending.current || set(r.groups)),
+    run<Kept>("groups.get").then(
+      (r) => void (pending.current || set(r)),
       () => {},
     );
   useRefresh(read, [usePanelChange("user/data/groups.json")], { fallback: 300_000, poll: 30_000 });
-  const change = async (fn: string, input: unknown, next?: OwnGroup[]) => {
+  const change = async (fn: string, input: unknown, next?: Partial<Kept>) => {
     pending.current++;
-    if (next) set(next);
+    if (next) set({ ...lastOwn, ...next });
     try {
-      const r = await run<{ groups: OwnGroup[] }>(`groups.${fn}`, input);
-      if (--pending.current === 0) set(r.groups);
+      const r = await run<Kept>(`groups.${fn}`, input);
+      if (--pending.current === 0) set(r);
     } catch (e) {
       pending.current--;
       void read();
       throw e;
     }
   };
-  return { own, change };
+  return { own: kept.groups, order: sections(kept.groups, kept.order), change };
 }
 
 /** `own` with a task put in `group` (null: in none) at place `at`, as local/groups.ts put does. */

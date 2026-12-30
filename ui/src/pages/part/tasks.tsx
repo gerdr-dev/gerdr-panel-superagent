@@ -10,7 +10,6 @@ import { CheckCircle2, ChevronRight, Circle, CircleDashed, Plus } from "lucide-r
 import { useMemo, useState } from "react";
 import { statusLine, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
 import { NewTaskDialog, TaskDetail } from "../../components/TaskDetail";
-import { sections } from "../../lib/groupOrder";
 import { useListGroups, useOwnGroups } from "../../lib/groups";
 import { L } from "../../lib/i18n";
 import { type Task, useTasks } from "../../lib/tasks";
@@ -60,7 +59,7 @@ function useFold(name: string): [boolean, () => void] {
 export default function TasksPart() {
   const [doneOpen, foldDone] = useFold("done");
   const { tasks, act, doneCount } = useTasks({ needDone: doneOpen });
-  const { own } = useOwnGroups();
+  const { own, order } = useOwnGroups();
   const groups = useListGroups(tasks, own);
   const cur = useCodeSession();
   const [detail, setDetail] = useState("");
@@ -85,7 +84,7 @@ export default function TasksPart() {
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1.5 py-1.5">
         {!tasks && <div className="p-3 text-[12px] text-muted-foreground">{L("加载中…", "Loading…")}</div>}
         {tasks &&
-          sections(own).map((k) => {
+          order.map((k) => {
             const mine = groups.mine.find((x) => x.id === k);
             if (mine) return <OwnGroupRows key={k} id={k} name={mine.name} icon={mine.icon} letgo={mine.letgo} tasks={mine.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />;
             const g = k as Group;
