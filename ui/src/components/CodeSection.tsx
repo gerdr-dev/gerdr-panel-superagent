@@ -167,8 +167,8 @@ const ICON: Record<"running" | "review" | "done", React.ReactNode> = {
 const TASK_MIME = "text/x-gerdr-task";
 /** A group's title being dragged to another place in the list. */
 const GROUP_MIME = "text/x-gerdr-task-group";
-/** What a section does with one: takes it, below itself or above. */
-type GroupDrop = { below: boolean; drop: () => void };
+/** What a section does with one: `line`, where it would land; `drop` gets its id from the drag itself, as `line` waits for a render. */
+type GroupDrop = { line?: "above" | "below"; drop: (id: string) => void };
 
 /** The list as Fusion draws it, for CodeSection to put where Code's list goes. */
 const ListContext = createContext<React.ReactNode>(null);
@@ -1023,13 +1023,13 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // Compute the complete order before windowing: keyboard shortcuts, search and the overview include offscreen rows.
   const currentRow = detail || todoFront || (cur && (taskOf.get(cur) ?? helperTask(cur))?.id) || rows.find((r) => r.current)?.pane;
   // A group's title dragged: onto any section, whose place it takes (lib/groupOrder.ts)
-  const groupDrop = (on: string): GroupDrop | undefined =>
-    dragging && dragging !== on
-      ? {
-          below: listOrder.indexOf(dragging) < listOrder.indexOf(on),
-          drop: () => (setDragging(""), void changeGroups("place", { id: dragging, on }, movedTo(ownGroups, dragging, on)).catch(groupErr)),
-        }
-      : undefined;
+  const groupDrop = (on: string): GroupDrop => ({
+    line: !dragging || dragging === on ? undefined : listOrder.indexOf(dragging) < listOrder.indexOf(on) ? "below" : "above",
+    drop: (id) => {
+      setDragging("");
+      if (id !== on && ownGroups.some((g) => g.id === id)) void changeGroups("place", { id, on }, movedTo(ownGroups, id, on)).catch(groupErr);
+    },
+  });
   const ownBlock = (g: (typeof mine)[number]) => (
         <OwnGroupBlock
           id={g.id}
@@ -1261,7 +1261,7 @@ function GiveOverview({ ids }: { ids: string[] }) {
 }
 
 /** `gap`: a group showing rows, with room under it so where the next one starts is seen; folded ones stay together. */
-function Drop({ gap, group, onDrop, children }: { gap?: boolean; /** While a group is dragged */ group?: GroupDrop; onDrop: (row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
+function Drop({ gap, group, onDrop, children }: { gap?: boolean; /** A section: takes a dragged group too */ group?: GroupDrop; onDrop: (row: { session?: string; task?: string }) => void; children: React.ReactNode }) {
   // A row with no pane comes with what it carries (CodeRow `drag`: a task's id) from a Gerdr since 2026-12-04, which
   // drags it as Code drags a pane's row; the HTML drop below is for a Gerdr before that
   const ref = useCodeRowDrop((r) => onDrop({ session: r.session, task: r.drag?.type === TASK_MIME ? r.drag.data : undefined }));
@@ -1281,13 +1281,13 @@ function Drop({ gap, group, onDrop, children }: { gap?: boolean; /** While a gro
       onDrop={(e) => {
         setOver(false);
         setLine(false);
-        if (group && e.dataTransfer.types.includes(GROUP_MIME)) return (e.preventDefault(), group.drop());
+        if (group && e.dataTransfer.types.includes(GROUP_MIME)) return (e.preventDefault(), group.drop(e.dataTransfer.getData(GROUP_MIME)));
         const task = e.dataTransfer.getData(TASK_MIME);
         // A row of a group of the person's own is a place inside the group's: only the inner one takes it
         if (task) (e.preventDefault(), e.stopPropagation(), onDrop({ task }));
       }}
     >
-      {line && group && <div className={clsx("pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-brand", group.below ? "-bottom-px" : "-top-px")} />}
+      {line && group?.line && <div className={clsx("pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-brand", group.line === "below" ? "-bottom-px" : "-top-px")} />}
       {children}
     </div>
   );
