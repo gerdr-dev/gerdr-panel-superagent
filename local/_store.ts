@@ -86,11 +86,33 @@ export function askInput(input: any, allowed: string[]): any {
 
 /** An artifact (产物): something a step produced, kept with when it came. */
 export type Link = { label: string; url: string; at?: number };
+/** Secrets a worker asks for: the card's `secrets` (Gerdr core Card), session being the worker's. */
+export type SecretsAsk = { session: string; for: string[]; fields: { name: string; label: string; optional?: boolean }[] };
+
+/** Reads ask_human's `secrets`; refused loudly when it can't be drawn as fields. */
+export function secretsInput(v: any, session: string): SecretsAsk {
+  const list = (x: unknown) => (Array.isArray(x) ? x : x == null ? [] : [x]);
+  const uses = list(v?.for).map((x) => String(x).trim()).filter(Boolean);
+  const fields = list(v?.fields).map((f: any) => ({ name: String(f?.name ?? "").trim(), label: String(f?.label ?? "").trim() || String(f?.name ?? "").trim(), ...(f?.optional === true ? { optional: true } : {}) }));
+  const bad = fields.find((f) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(f.name));
+  const why = !fields.length
+    ? "secrets.fields is empty"
+    : bad
+      ? `"${bad.name}" isn't a name (letters, digits, _ . -)`
+      : new Set(fields.map((f) => f.name)).size < fields.length
+        ? "two fields have the same name"
+        : !uses.length
+          ? "secrets.for is empty: say where they will go (a host like console.example.com, or cmd:<program>)"
+          : "";
+  if (why) throw new Error(`ask_human not taken: ${why}. secrets: { for: ["console.example.com", "cmd:gh"], fields: [{ name, label, optional? }] }. Nothing was put before the user this time.`);
+  return { session, for: uses, fields };
+}
+
 /**
  * What the user gives back: nothing, a value, a secret (stored, never shown), or one of options (a decision); multi:
  * any number of the options, handed back one per line.
  */
-export type HandBack = { kind: "none" | "value" | "secret" | "choice" | "questions"; name?: string; label?: string; options?: string[]; multi?: boolean };
+export type HandBack = { /** "secrets": filled in on the chat's card, kept by Gerdr for the worker to use by name */ secrets?: SecretsAsk; kind: "none" | "value" | "secret" | "secrets" | "choice" | "questions"; name?: string; label?: string; options?: string[]; multi?: boolean };
 
 /**
  * One of several things a worker needs the user to decide or give it (an ask with handBack "questions"): a choice

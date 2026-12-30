@@ -27,7 +27,7 @@ export type Ask = {
   title: string;
   status: "open" | "done" | "dropped";
   steps?: string;
-  handBack: { kind: "none" | "value" | "secret" | "choice" | "questions"; name?: string; label?: string; options?: string[]; multi?: boolean };
+  handBack: { secrets?: { session: string; for: string[]; fields: { name: string; label: string; optional?: boolean }[] }; kind: "none" | "value" | "secret" | "secrets" | "choice" | "questions"; name?: string; label?: string; options?: string[]; multi?: boolean };
   questions?: Question[];
   verify?: string;
   minutes?: number;

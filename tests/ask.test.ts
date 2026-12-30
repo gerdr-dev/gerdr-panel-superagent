@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { ask_human } from "../local/board";
 import { load } from "../local/_store";
+import { complete } from "../local/tasks";
 
 function panel() {
   const t = { id: "t1", session: "worker", status: "running", title: "Video", repo: "/repo" };
@@ -40,4 +41,25 @@ test("several questions, each with its own", () => {
 test("none given: the card's generic words", () => {
   const r = ask_human({ title: "Good?", options: ["Yes"] }, panel()) as any;
   expect(r.gerdrCard.choose.placeholder).toBeUndefined();
+});
+
+test("secrets: a field each on the card, done only with what was saved, and the worker told the names", async () => {
+  const ctx = panel();
+  const sent: string[] = [];
+  (ctx.sessions as any).send = async (_: string, m: any) => void sent.push(JSON.stringify(m));
+  const secrets = { for: ["console.example.com", "cmd:gh"], fields: [{ name: "slack", label: "Signing Secret" }, { name: "other", label: "Another", optional: true }] };
+  const r = ask_human({ title: "Two secrets", secrets }, ctx) as any;
+  expect(r.gerdrCard.secrets).toEqual({ session: "worker", ...secrets });
+  // an older Gerdr draws the choices: no box a secret could be typed into
+  expect(r.gerdrCard.choose).toMatchObject({ fn: "tasks.complete", options: [], other: false });
+  expect(complete({ id: r.id }, ctx)).rejects.toThrow();
+  await complete({ id: r.id, value: "Saved: Signing Secret" }, ctx);
+  expect(sent.join()).toContain("slack: Signing Secret");
+  expect(load(ctx).store.tasks[0].asks![0]).toMatchObject({ status: "done", handedBack: "Saved: Signing Secret" });
+});
+
+test("secrets that can't be drawn or have nowhere to go are refused", () => {
+  const f = [{ name: "a", label: "A" }];
+  for (const secrets of [{ fields: f }, { for: ["x.com"], fields: [] }, { for: ["x.com"], fields: [{ name: "a b" }] }, { for: ["x.com"], fields: [f[0], f[0]] }]) expect(() => ask_human({ title: "t", secrets }, panel())).toThrow("not taken");
+  expect(() => ask_human({ title: "t", options: ["x"], secrets: { for: ["x.com"], fields: f } }, panel())).toThrow("not taken");
 });

@@ -591,9 +591,12 @@ function askCard(a: Ask, board: string, kicker: string, steps?: string): Card {
     title: a.title,
     body: `${steps ?? ""}${back}` || undefined,
     tone: "warn",
+    secrets: a.handBack.secrets,
     choose:
       k === "secret"
         ? undefined
+        : k === "secrets"
+          ? { project: board, fn: "tasks.complete", input: { id: a.id }, field: "value", options: [], other: false }
         : k === "value"
           ? { project: board, fn: "tasks.complete", input: { id: a.id }, field: "value", options: [], other: true }
           : { project: board, fn: "tasks.complete", input: { id: a.id }, field: "value", options: [L("做完了", "Done")], other: false },

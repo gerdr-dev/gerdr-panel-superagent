@@ -3,7 +3,7 @@
 // ctx.caller.session says which conversation called, so the task is looked up, never taken from the input.
 
 import { checkFiles, deliverTo, SEND_WAIT, type Delivery } from "./_say";
-import { activity, find, findAsk, load, newAsk, note, openAsks as open_, askInput, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task } from "./_store";
+import { activity, find, findAsk, load, newAsk, note, openAsks as open_, askInput, optionTexts, reqOf, update, type Ask, type Question, type Store, type Task, secretsInput } from "./_store";
 import { compact, follows, handBack, isMain, placeOf, state as mainState, threadsOf, type Ev } from "./_main";
 import { workflow } from "./_config";
 import { draftLines, hold, pendingFor, withdraw } from "./_outbox";
@@ -44,8 +44,18 @@ const STEP = {
     },
     handBack: {
       type: "object",
-      description: "What the user gives back when done. kind none (just mark done) / value (a non-secret value) / secret (stored as a panel secret named name, never shown to anyone; only panel functions can read it through ctx.secrets.get, not you or the code you write). A key your own code / commands need (an API key, a test password): kind none, and the steps say which file to put it in (a git-ignored one like .env, with its absolute path) and under what name; never ask for it in the chat",
+      description: "What the user gives back when done. kind none (just mark done) / value (a non-secret value) / secret (stored as a panel secret named name, never shown to anyone; only panel functions can read it through ctx.secrets.get, not you or the code you write). Keys you use on a web page, in a command or in Gerdr's settings: not this but 'secrets'. A key a program can only read from a file: kind none, and the steps say which file to put it in (a git-ignored one like .env, with its absolute path) and under what name; never ask for it in the chat",
       properties: { kind: { type: "string", enum: ["none", "value", "secret"] }, label: { type: "string" }, name: { type: "string" } },
+    },
+    secrets: {
+      type: "object",
+      description:
+        "Keys / tokens / passwords only the user has, one or several: the card gets a password field for each, and you use them by name without ever seeing a value (gerdr secret run for commands and Gerdr's settings, {{secret:name}} in gerdr browser fill for web pages). Not for one shown on a web page you can open: take it yourself with gerdr browser copy-secret. for: where they will go, hosts (console.example.com) and programs (cmd:gh), shown to the user and enforced. Put in steps where the user finds them.",
+      properties: {
+        for: { type: "array", items: { type: "string" } },
+        fields: { type: "array", items: { type: "object", properties: { name: { type: "string" }, label: { type: "string" }, optional: { type: "boolean" } }, required: ["name", "label"] } },
+      },
+      required: ["for", "fields"],
     },
     questions: {
       type: "array",
@@ -275,7 +285,7 @@ function addAsk(s: Store, t: Task, h: any): Ask {
     expiresAt: Number(h.expires) > 0 ? Date.now() + Number(h.expires) * 60_000 : undefined,
     title: String(h.title || L("人工步骤", "A step for you")),
     steps: h.steps ? String(h.steps) : undefined,
-    handBack: h.handBack?.kind ? { kind: h.handBack.kind, name: h.handBack.name, label: h.handBack.label, options: h.handBack.options, multi: h.handBack.multi } : { kind: "none" },
+    handBack: h.handBack?.kind ? { kind: h.handBack.kind, name: h.handBack.name, label: h.handBack.label, options: h.handBack.options, multi: h.handBack.multi, secrets: h.handBack.secrets } : { kind: "none" },
     verify: h.verify ? String(h.verify) : undefined,
     minutes: Number(h.minutes) || undefined,
     urgent: true, // it's holding up a worker
@@ -292,6 +302,12 @@ function newQuestionAsk(s: Store, t: Task, questions: Omit<Question, "id" | "at"
   });
 }
 
+/**
+ * What a card with `secrets` runs once Gerdr has kept them: tasks.complete, its value the names filled in. No box to
+ * write in: a Gerdr too old to draw the fields would take the secret there, into the chat.
+ */
+const secretsChoose = (project: string, id: string) => ({ project, fn: "tasks.complete", input: { id }, field: "value", options: [], other: false });
+
 /** What ask_human tells the worker about the card it made: the user sees it whole, so the reply needn't repeat it. */
 const SHOWN = "This is already shown as a card in this conversation, just as you wrote it, and the user can answer right on the card: don't write the question or the steps again in your reply; a sentence on why you're asking is enough.";
 
@@ -303,6 +319,10 @@ export function ask_human(input: any, ctx: Ctx) {
   const secretary = isMain(ctx, ctx.caller.session) || isChat(ctx, ctx.caller.session);
   if (input.split && secretary) throw new Error("ask_human not taken: ask one question at a time (title + options). For several questions, call it several times. Nothing was put before the user this time.");
   if (secretary) return secAsk(input, ctx);
+  if (input.secrets != null) {
+    if (input.split || optionTexts(input.options).length || (input.handBack?.kind && input.handBack.kind !== "none")) throw new Error("ask_human not taken: secrets goes alone, without options, questions or handBack. Nothing was put before the user this time.");
+    input = { ...input, secrets: undefined, handBack: { kind: "secrets", secrets: secretsInput(input.secrets, ctx.caller.session) } };
+  }
   return update(ctx, (s) => {
     const t = mine(s, ctx);
     // What this one replaces goes first: a question changed since is asked anew, not left beside the old one
@@ -362,9 +382,12 @@ export function ask_human(input: any, ctx: Ctx) {
             title: h.title,
             body: `${h.steps ?? ""}${back}${h.handBack.kind === "secret" ? "\n\n" + L("做完点对话标题栏上的「等你」里这一项，在弹出的框里存密钥。", "When done, click this item under \"Needs you\" in the chat's title bar and save the key in the box that opens.") : ""}`,
             tone: "warn",
+            secrets: h.handBack.secrets,
             choose:
               h.handBack.kind === "secret"
                 ? undefined
+                : h.handBack.kind === "secrets"
+                  ? secretsChoose(ctx.workspace.project, h.id)
                 : h.handBack.kind === "value"
                   ? { project: ctx.workspace.project, fn: "tasks.complete", input: { id: h.id }, field: "value", options: [], other: true }
                   : { project: ctx.workspace.project, fn: "tasks.complete", input: { id: h.id }, field: "value", options: [L("做完了", "Done")], other: false },

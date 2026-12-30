@@ -821,6 +821,7 @@ export function askText(t: any): string {
     const k = h.handBack?.kind;
     if (k === "choice") lines.push(`    The user is to pick: ${h.title}${opts(h.handBack.options)} → tasks.complete ${ex({ id: h.id, value: "the picked option" })}`);
     else if (k === "value") lines.push(`    The user is to give: ${h.handBack.label ?? h.title} → tasks.complete ${ex({ id: h.id, value: "…" })}`);
+    else if (k === "secrets") lines.push(`    The user is to fill in secrets (${(h.handBack.secrets?.fields ?? []).map((f: any) => f.label).join(", ")}): they can't go through this conversation; have them open ${t.id} and fill in the card there`);
     else if (k === "secret") lines.push(`    The user is to hand in a secret (${h.handBack.label ?? h.handBack.name ?? ""}): it can't go through the conversation; have them open ${t.id}, click the item under "Waiting for you" in its title bar, and fill it in the box that opens`);
     else lines.push(`    The user is to do it themselves: ${h.title}${h.steps ? `\n    ${h.steps.replace(/\n/g, "\n    ")}` : ""}\n    They say it's done → tasks.complete ${ex({ id: h.id })}`);
   }

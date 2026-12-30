@@ -817,6 +817,7 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
         {kind === "value" && (
           <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={L("交回：{what}（不要填密码）", "Hand back: {what} (no passwords)", { what: t.handBack.label || L("一个值", "a value") })} className="h-8 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
         )}
+        {kind === "secrets" && <p className="text-[12px] text-muted-foreground">{L("密钥在对话里的卡片上填。", "Fill in the secrets on the card in the chat.")}</p>}
         {kind === "secret" && (
           <div className="space-y-1 rounded-md bg-muted px-3 py-2 text-[12px] text-muted-foreground">
             <p>
@@ -853,7 +854,7 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
               {L("输入密钥", "Enter secret")}
             </Button>
           )}
-          {(kind !== "secret" || saved || secretAsked) && (
+          {kind !== "secrets" && (kind !== "secret" || saved || secretAsked) && (
             <Button disabled={!!busy || (kind === "value" && !value.trim())} onClick={() => complete()}>
               {busy === "complete" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
               {kind === "secret" && !saved ? L("已存好，完成", "Saved, done") : L("完成", "Done")}

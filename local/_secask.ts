@@ -24,7 +24,7 @@ function findSec(asks: SecAsk[] | undefined, id: string): SecAsk {
 
 /** ask_human from the secretary's conversation: { title, steps?, options?, multi?, handBack?, replaces? }. */
 export function secAsk(input: any, ctx: Ctx) {
-  if (input?.handBack?.kind === "secret") throw new Error("The secretary takes no secrets: hand work that needs a secret to a worker, which asks for it on its task with ask_human");
+  if (input?.handBack?.kind === "secret" || input?.secrets != null) throw new Error("The secretary takes no secrets: hand work that needs a secret to a worker, which asks for it on its task with ask_human");
   const title = String(input?.title ?? "").trim();
   if (!title) throw new Error("title is what you ask");
   const options = optionTexts(input?.options);

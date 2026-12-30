@@ -1199,6 +1199,8 @@ export async function complete(input: { id: string; value?: string }, ctx: Ctx) 
     if (h.status === "done") throw new Error((h.handBack.kind === "choice" ? L("已经决定了", "Decided already") : L("已经做完了", "Done already")) + (h.handedBack ? L("：", ": ") + h.handedBack : ""));
     if (h.status === "dropped") throw new Error(L("「{t}」已经不需要了", "\"{t}\" isn't needed any more", { t: h.title }));
     if (h.handBack.kind === "questions") throw new Error(L("「{t}」是几个问题：一个一个答（tasks.answerQuestion）", "\"{t}\" is several questions: answer them one by one (tasks.answerQuestion)", { t: h.title }));
+    // Only the card completes these, after Gerdr kept them: done from elsewhere, the worker would look for secrets that aren't there
+    if (h.handBack.kind === "secrets" && !input.value?.trim()) throw new Error(L("在对话里的卡片上填", "Fill them in on the card in the chat"));
     if ((h.handBack.kind === "value" || h.handBack.kind === "choice") && !input.value?.trim()) throw new Error(h.handBack.kind === "choice" ? L("选一个，或者写下你的决定", "Pick one, or write your decision") : L("要交回：", "To hand back: ") + (h.handBack.label || L("一个值", "a value")));
     Object.assign(h, { status: "done", handedBack: input.value?.trim() || undefined, doneAt: Date.now(), updatedAt: Date.now() });
     activity(s, t, { kind: "user", by: t.id, of: h.id, text: h.handBack.kind === "secret" || !h.handedBack ? T(h.handBack.kind === "choice" ? "superagent.act.answeredT" : "superagent.act.didT", { t: h.title }) : T(h.handBack.kind === "choice" ? "superagent.act.answeredTV" : "superagent.act.didTV", { t: h.title, v: h.handedBack }) });
@@ -1207,6 +1209,7 @@ export async function complete(input: { id: string; value?: string }, ctx: Ctx) 
   let back = "";
   if (h.handBack.kind === "value") back = `\nThe ${h.handBack.label || "value"} handed back: ${h.handedBack}`;
   if (h.handBack.kind === "secret") back = `\nThe secret is stored as the panel secret "${h.handBack.name}" (only the panel's local functions can read it; you can't see the value).`;
+  if (h.handBack.kind === "secrets") back = `\n${h.handedBack}\nThey are kept under the names you gave (${h.handBack.secrets?.fields.map((f) => `${f.name}: ${f.label}`).join("; ")}); you can't see the values. Use them by name: gerdr secret run, or {{secret:name}} in gerdr browser fill (gerdr secret list shows what is there).`;
   const text =
     h.handBack.kind === "choice"
       ? `You asked "${h.title}" (${h.id}); the user's decision: ${h.handedBack}\nCarry on with that.`
