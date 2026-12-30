@@ -3,7 +3,7 @@
 //
 // Pure: for the page (what is drawn, the drop's line) and local/groups.ts (what is kept).
 
-export const STATUSES = ["todo", "running", "review", "done"] as const;
+export const STATUSES = ["todo", "running", "done"] as const;
 export type StatusKey = (typeof STATUSES)[number];
 /** `after`: the status it is listed under; unset, above them all (where a new one goes). Those under one status are in the kept order. */
 export type Placed = { id: string; after?: string };

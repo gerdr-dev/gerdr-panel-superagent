@@ -4,7 +4,7 @@ import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels"
 
 // The sorting room's picture: a tree, which the person picked out of three on the same sample (2026-12-11, t836; a
 // metro map and a circuit board were the others; "最好懂"). Where messages come in is on top, the secretary under it,
-// a branch per status the task list groups tasks by (待办, 进行中, 待验收, 已完成: its words, order and icons) and the
+// a branch per status the task list groups tasks by (待办, 进行中, 已完成: its words, order and icons) and the
 // tasks as its leaves. What a worker is doing right now is on its leaf, not a branch of its own: its id amber when it
 // needs the person, a dot pulsing after it while it works, three dots while it waits on someone else. The first tree
 // had a branch each for 等你, 在干活 and 等别人 next to 待验收, with to-do and done tasks off to her side, and the person
@@ -24,7 +24,7 @@ import { robotPal, robotRows, sprite, SECRETARY, SECRETARY_PAL } from "./pixels"
 /** A task's status as the task list groups them: the branches, in the list's order. Dropped ones aren't drawn: the
  *  list shows none (its 已完成 is done ones only), and they hung on 已完成 here, robots that opened nothing (the
  *  person, 2026-12-11: "放弃的任务我认为就不需要显式出来"). */
-export type Status = "todo" | "running" | "review" | "done";
+export type Status = "todo" | "running" | "done";
 /** What a task's worker is doing right now, drawn on its leaf: it needs the person, it works, it waits on someone else. */
 export type Doing = "you" | "run" | "wait";
 export type Worker = {
@@ -66,15 +66,14 @@ const FRESH = 3 * 60_000;
 
 // Layout, in the picture's own units (it scales to its column)
 const W = 360;
-const STATUSES: Status[] = ["todo", "running", "review", "done"];
+const STATUSES: Status[] = ["todo", "running", "done"];
 // The task list's words (CodeSection LABEL), and its icons' colours (STATUS_ICON)
 const NAME: Record<Status, string> = {
   todo: L("待办", "To do"),
   running: L("进行中", "In progress"),
-  review: L("待验收", "To review"),
   done: L("已完成", "Done"),
 };
-const TONE: Record<Status, string> = { todo: "var(--muted-foreground)", running: "var(--brand)", review: "var(--ok)", done: "var(--ok)" };
+const TONE: Record<Status, string> = { todo: "var(--muted-foreground)", running: "var(--brand)", done: "var(--ok)" };
 const GRAY = "var(--muted-foreground)";
 const HOT = "var(--foreground)"; // the white message
 const PICK = "var(--brand)"; // what the list below is narrowed to
@@ -448,18 +447,11 @@ export default function Graph(props: {
     return null;
   };
 
-  // The task list's status icons, drawn small (CodeSection STATUS_ICON: Circle, CircleDashed, CircleDotDashed,
+  // The task list's status icons, drawn small (CodeSection STATUS_ICON: Circle, CircleDashed,
   // CheckCircle2), so a branch reads as that list's group at a glance
   const icon = (s: Status, cx: number) => {
     const line = { fill: "none", stroke: TONE[s], strokeWidth: 1.2 };
-    const ring = <circle cx={cx} cy={BR} r={3.6} {...line} strokeDasharray={s === "running" || s === "review" ? "2.2 1.6" : undefined} />;
-    if (s === "review")
-      return (
-        <g>
-          {ring}
-          <circle cx={cx} cy={BR} r={1} fill={TONE[s]} />
-        </g>
-      );
+    const ring = <circle cx={cx} cy={BR} r={3.6} {...line} strokeDasharray={s === "running" ? "2.2 1.6" : undefined} />;
     if (s === "done")
       return (
         <g>

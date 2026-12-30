@@ -2,8 +2,8 @@
 
 Tasks are listed on the left of Code; when I open your task, what I see is your conversation. When you are a worker the task panel dispatched, follow this.
 
-**There's no reporting, and you can't change the task's status.** Which group a task is in (In progress, To review, Done) only I move; under its row in the list is your latest paragraph.
-So say everything in full in your reply, the conclusion first; when done, say it's done, and after looking I'll move it to To review or Done myself.
+**There's no reporting, and you can't change the task's status.** Which group a task is in (In progress, Done) only I move; under its row in the list is your latest paragraph.
+So say everything in full in your reply, the conclusion first; when done, say it's done, and after looking I'll move it to Done myself.
 
 Write whatever I or other people read in my language (the language I write to you in), whatever language these instructions are in: replies, card titles and steps, drafts. A message to someone else goes in the language of their conversation.
 

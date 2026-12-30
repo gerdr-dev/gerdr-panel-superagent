@@ -6,7 +6,7 @@
  */
 import * as core from "@gerdr/core";
 import clsx from "clsx";
-import { CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Folder, Plus } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle, CircleDashed, Folder, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { statusLine, TaskLine, waitLine, waitsOn } from "../../components/CodeSection";
 import { NewTaskDialog, TaskDetail } from "../../components/TaskDetail";
@@ -25,12 +25,11 @@ import { GroupLetGo } from "../../components/RunMode";
 
 const AgentIcon = (core as unknown as { AgentIcon?: (p: { agent: string; className?: string }) => React.ReactNode }).AgentIcon;
 
-type Group = "running" | "review" | "todo" | "done";
-const LABEL: Record<Group, string> = { todo: L("待办", "To do"), running: L("进行中", "In progress"), review: L("待验收", "To review"), done: L("已完成", "Done") };
+type Group = "running" | "todo" | "done";
+const LABEL: Record<Group, string> = { todo: L("待办", "To do"), running: L("进行中", "In progress"), done: L("已完成", "Done") };
 const ICON: Record<Group, React.ReactNode> = {
   todo: <Circle className="size-3.5 text-muted-foreground" />,
   running: <CircleDashed className="size-3.5 text-brand" />,
-  review: <CircleDotDashed className="size-3.5 text-ok" />,
   done: <CheckCircle2 className="size-3.5 text-ok" />,
 };
 
@@ -71,7 +70,7 @@ export default function TasksPart() {
   // 等你 first in 进行中, as the panel's list does by default
   const running = useMemo(() => [...groups.running].sort((a, b) => Number(waitsOn(b)) - Number(waitsOn(a))), [groups.running]);
   const lists: Record<Group, Task[]> = { ...groups, running };
-  const folds = { running: useFold("running"), review: useFold("review"), todo: useFold("todo"), done: [doneOpen, foldDone] as [boolean, () => void] };
+  const folds = { running: useFold("running"), todo: useFold("todo"), done: [doneOpen, foldDone] as [boolean, () => void] };
   const open = (t: Task) => (t.session && t.status !== "todo" ? showInCode(t.session) : setDetail(t.id));
 
   return (

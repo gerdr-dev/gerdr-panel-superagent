@@ -337,13 +337,7 @@ export function ask_human(input: any, ctx: Ctx) {
     if (decision && input.redLine !== true && taskOpens(ctx, "decide", t)) return decideAlone(s, t, input, ctx);
     input = { ...input, redLine: undefined };
     const human = decision ? { ...input, steps: input.steps ?? "", handBack: { kind: "choice", options: input.options, multi: input.multi === true || undefined, label: L("你的决定", "Your decision") } } : input;
-    const reviewed = t.status === "review";
     const h = addAsk(s, t, human);
-    // Asked right after reporting a result to look at: the result wasn't the end, the choice is. Its feed line stops
-    // saying "等你看" (t52, 2026-11-05)
-    const root = reqOf(s, t);
-    const last = root?.activity?.[root.activity.length - 1];
-    if (reviewed && last?.kind === "review" && last.by === t.id) Object.assign(last, { kind: "progress", text: (typeof last.text === "string" ? last.text.replace(/^有结论了，等你看：?/, "") : last.text) || T("superagent.act.hasResult") });
     Object.assign(t, { reportedAt: Date.now(), nudges: 0, updatedAt: Date.now() });
     if (h.questions) {
       const gerdrCard = questionCard(h, ctx, h.questions[0]);

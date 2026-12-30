@@ -1,7 +1,7 @@
 import { DATA } from "./_user";
 
 // "Something moved on the board" as a number on the panel's rail button (Gerdr's ctx.badge): the user works in Code
-// and only sees the board when they open it, so a card that went to 等你 / 待验收 / 已完成, or a new one, went unseen
+// and only sees the board when they open it, so a card that went to 等你 / 已完成, or a new one, went unseen
 // until they happened to look. Counted by tasks.sync (every minute, page open or not) against the columns it saw last
 // time; Gerdr clears the badge once the user opens the panel. Not the inbox: that's only what waits on the user, and
 // it notifies the phone.

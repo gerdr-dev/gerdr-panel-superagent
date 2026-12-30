@@ -39,7 +39,7 @@ const DAY = 24 * 3600 * 1000;
  */
 export function liveTasks(tasks: Task[]): Task[] {
   const now = Date.now();
-  return tasks.filter((t) => t.session && (t.status === "running" || t.status === "review" || t.status === "todo" || (t.status === "done" && (t.doneAt ?? 0) > now - 3 * DAY)));
+  return tasks.filter((t) => t.session && (t.status === "running" || t.status === "todo" || (t.status === "done" && (t.doneAt ?? 0) > now - 3 * DAY)));
 }
 
 /** What a task's worker and the people talking to it said lately (no tool calls: Gerdr's sessions.read), "" if unknown. */

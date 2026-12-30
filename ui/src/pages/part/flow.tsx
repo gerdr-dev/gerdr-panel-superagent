@@ -93,7 +93,6 @@ function doingOf(t: Task): Doing | undefined {
 const STATUS_TEXT: Record<Task["status"], string> = {
   todo: L("待办", "To do"),
   running: L("进行中", "In progress"),
-  review: L("待验收", "To review"),
   done: L("已完成", "Done"),
   dropped: L("已放弃", "Dropped"),
 };
@@ -173,7 +172,7 @@ export default function FlowPart() {
 
   // The board the cards answer to (its project key, as the chat's cards carry it): what the panel's functions say
   const board = log?.project ?? "";
-  const live = useMemo(() => (tasks ?? []).filter((t) => !t.in && (t.status === "running" || t.status === "review")), [tasks]);
+  const live = useMemo(() => (tasks ?? []).filter((t) => !t.in && t.status === "running"), [tasks]);
   const drafts: Draft[] = useMemo(() => live.flatMap((t) => (t.outbox ?? []).filter((o) => o.state === "pending").map((o) => ({ t, o }))), [live]);
   const asks = useMemo(() => live.flatMap((t) => openAsks(t).map((a) => ({ t, a }))), [live]);
   // Waiting on the person with nothing to answer here (a permission, a worker that stopped and wants their next word)
@@ -225,15 +224,13 @@ export default function FlowPart() {
   // What the task list has in each group, for the branches' numbers and their "+N". The branches are statuses only, so
   // a conversation in a group of the person's own counts under 进行中 here, where the list has it apart
   const groups = useListGroups(tasks);
-  const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), review: groups.review.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
+  const listed = useMemo(() => ({ todo: groups.todo.map((t) => t.id), running: groups.running.map((t) => t.id), done: groups.done.map((t) => t.id) }), [groups]);
   // The tasks in the picture, each on its status's branch, by one rule whatever the status: the ones something goes on
   // with (working, waiting on someone, needing the person), every task a message went to lately, whatever it is now, so
   // each message she handed out has a line to its end (a count under her that the lines didn't add up to was the first
   // thing the person saw), and the one open beside it, so the picture always says where that one stands (the person,
   // 2026-12-11: "当前激活的…给一个状态显式"). Idle ones nothing went to lately aren't drawn: the person found them noise
   // (2026-12-11), and they were most of the picture; they fold into their branch's "+N", which says the list's number.
-  // Every task to review was drawn too once, a leftover of the first branches (等你 / 在干活 / 等别人 / 待验收), where it
-  // stood for 等你验收: 18 of 19 were as idle as the 13 of 进行中 left out, and the person asked why the two differed
   const workers = useMemo(() => {
     const out = new Map<string, Worker>();
     const add = (t: Task) =>

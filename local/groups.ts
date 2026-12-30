@@ -6,7 +6,7 @@
 // Kept apart from the tasks, in one file: a group's order is one list, and moving a row must not touch the task
 // (its updatedAt is when it last moved on).
 //
-// A member is drawn in its group only while it is 待办 / 进行中. One moved to 待验收 / 已完成 some other way (the
+// A member is drawn in its group only while it is 待办 / 进行中. One moved to 已完成 some other way (the
 // secretary, a detail page) shows there, and is back in its group once in progress again.
 
 import { find, load as loadTasks } from "./_store";
@@ -125,7 +125,7 @@ export function shift(input: { id: string; by: number }, ctx: Ctx) {
   });
 }
 
-/** Puts a group in the place of another section: { id, on: a group's id, or todo | running | review | done }. From above it goes below it, from below above it. */
+/** Puts a group in the place of another section: { id, on: a group's id, or todo | running | done }. From above it goes below it, from below above it. */
 export function place(input: { id: string; on: string }, ctx: Ctx) {
   setLang(ctx);
   return change(ctx, (d) => {
@@ -146,7 +146,7 @@ export function remove(input: { id: string }, ctx: Ctx) {
 
 /**
  * Puts a task in one of the person's groups: it is a long-running conversation from then on, listed there and not in
- * 进行中 (one to review or done is in progress again). { task, group: the group's id, or null to take it out,
+ * 进行中 (a done one is in progress again). { task, group: the group's id, or null to take it out,
  * at?: its place in the group, counted without it; the end when left out }
  */
 export async function put(input: { task: string; group: string | null; at?: number }, ctx: Ctx) {
@@ -155,7 +155,7 @@ export async function put(input: { task: string; group: string | null; at?: numb
   if (input.group) {
     of(load(ctx).data, input.group);
     if (t.status === "dropped") throw new Error(L("{id} 已经放弃了：先恢复它", "{id} was dropped: restore it first", { id: t.id }));
-    if (t.status === "review" || t.status === "done") await setStatus({ id: t.id, status: "running" }, ctx);
+    if (t.status === "done") await setStatus({ id: t.id, status: "running" }, ctx);
   }
   return change(ctx, (d) => {
     const g = input.group ? of(d, input.group) : undefined;

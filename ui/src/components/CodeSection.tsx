@@ -1,7 +1,7 @@
 import * as core from "@gerdr/core";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
-import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleDotDashed, Copy, CornerDownRight, Folder, FolderInput, FolderMinus, FolderPlus, LayoutGrid, MessageSquare, MessagesSquare, MoveDown, MoveUp, Pencil, Play, Plus, Settings, Trash2, X } from "lucide-react";
+import { ArrowRight, Ban, Clock, Download, Bot, Hourglass, CheckCircle2, ChevronRight, Circle, CircleDashed, Copy, CornerDownRight, Folder, FolderInput, FolderMinus, FolderPlus, LayoutGrid, MessageSquare, MessagesSquare, MoveDown, MoveUp, Pencil, Play, Plus, Settings, Trash2, X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { project, run } from "../lib/gerdr";
 import { colorOf } from "../lib/repoColor";
@@ -24,7 +24,7 @@ import { movedTo, sections } from "../lib/groupOrder";
 import { GroupNameDialog } from "./GroupName";
 
 // Code's whole list, drawn by this panel (lib/view.ts, layout.tsx; core CodeView list="replace"): not Code's
-// workspaces but where each piece of work stands. The secretary first; then 等你, 进行中, 待验收, 待办 — the tasks the
+// workspaces but where each piece of work stands. The secretary first; then 待办, 进行中, 已完成 — the tasks the
 // secretary handed out and the person's own conversations in the same groups (2026-11-24, the person: the groups on
 // the left are the board's statuses, not workspaces) — and 其他 for panes that aren't conversations (a terminal, a
 // file, a browser page). A row whose conversation has a pane is Code's own row (core CodeRow).
@@ -71,7 +71,6 @@ function useFold(name: string, init = false): [boolean, () => void] {
 const STATUS_ICON: Record<Status, React.ReactNode> = {
   todo: <Circle className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />,
   running: <CircleDashed className="size-3.5 shrink-0 text-brand max-md:size-4" />,
-  review: <CircleDotDashed className="size-3.5 shrink-0 text-ok max-md:size-4" />,
   done: <CheckCircle2 className="size-3.5 shrink-0 text-ok max-md:size-4" />,
 };
 
@@ -131,12 +130,12 @@ const BotGroup: ((p: Record<string, unknown>) => any) | undefined = (core as any
 const BotGroups: ((p: { panel: string; exclude?: string[] }) => any) | undefined = (core as any).BotGroups;
 const useBotChats: (key: string) => { listed: any[]; recent: any[]; older: any[]; working: boolean } = (core as any).useBotChats ?? (() => NO_CHATS);
 const META_CACHE_KEY = `gerdr-panel-superagent.meta.v1.${project}`;
-const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "review" | "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = (() => {
+const last: { main: Main; asks: number; secOpen: SecOpen[]; standing: Record<string, "done">; agents: AgentOpt[]; agent: string; worker: string; repos: { path: string; color?: string }[]; runningOrder: "waiting-first" | "recent" } = (() => {
   const def = {
     main: null as Main,
     asks: 0,
     secOpen: [] as SecOpen[],
-    standing: {} as Record<string, "review" | "done">,
+    standing: {} as Record<string, "done">,
     agents: [] as AgentOpt[],
     agent: "",
     worker: "",
@@ -154,13 +153,11 @@ const saveMeta = () => {
     localStorage.setItem(META_CACHE_KEY, JSON.stringify(last));
   } catch {}
 };
-type Status = "todo" | "running" | "review" | "done";
-const LABEL: Record<Status, string> = { todo: L("待办", "To do"), running: L("进行中", "In progress"), review: L("待验收", "To review"), done: L("已完成", "Done") };
+type Status = "todo" | "running" | "done";
+const LABEL: Record<Status, string> = { todo: L("待办", "To do"), running: L("进行中", "In progress"), done: L("已完成", "Done") };
 // In the groups' colours too, so a menu's 移到… rows (Code's ⋯, right click, ⌘W's) show the same icons as the groups.
-// 待验收 is dashed with a dot (the person, 2026-11-26): a plain outlined dot read as 已完成's twin, both green circles
-const ICON: Record<"running" | "review" | "done", React.ReactNode> = {
+const ICON: Record<"running" | "done", React.ReactNode> = {
   running: <CircleDashed className="text-brand" />,
-  review: <CircleDotDashed className="text-ok" />,
   done: <CheckCircle2 className="text-ok" />,
 };
 /** A task row of ours being dragged (rows that are Code's own are dragged by Code: useCodeRowDrop). */
@@ -249,8 +246,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         );
 
   // Where the person's own conversations stand (local/own.ts); a move shows at once, the file follows
-  const [standing, setStanding0] = useState<Record<string, "review" | "done">>(last.standing);
-  const setStanding = (f: Record<string, "review" | "done"> | ((cur: Record<string, "review" | "done">) => Record<string, "review" | "done">)) =>
+  const [standing, setStanding0] = useState<Record<string, "done">>(last.standing);
+  const setStanding = (f: Record<string, "done"> | ((cur: Record<string, "done">) => Record<string, "done">)) =>
     setStanding0((cur) => {
       const next = (last.standing = typeof f === "function" ? f(cur) : f);
       saveMeta();
@@ -258,7 +255,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     });
   useRefresh(
     () =>
-      run<{ standing: Record<string, "review" | "done"> }>("own.get").then(
+      run<{ standing: Record<string, "done"> }>("own.get").then(
         (r) => setStanding(r.standing),
         () => {},
       ),
@@ -273,7 +270,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       else next[session] = to;
       return next;
     });
-    run<{ standing: Record<string, "review" | "done"> }>("own.set", { session, status: to }).then(
+    run<{ standing: Record<string, "done"> }>("own.set", { session, status: to }).then(
       (r) => setStanding(r.standing),
       (e) => toast?.error?.(String(e?.message ?? e)),
     );
@@ -351,7 +348,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   useCodeNoun(L("新任务", "New task"));
 
   const [activeOpen, foldActive] = useFold("active", true);
-  const [reviewOpen, foldReview] = useFold("review");
   // Open by default (the person, 2026-11-25): a message the secretary just put in 待办 is what to look at next, and a
   // folded group hid it. Folding it still sticks (localStorage)
   const [todoOpen, foldTodo] = useFold("todo", true);
@@ -391,9 +387,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const untouched = (t: Task) => unspoken(t, t.session ? (byId[t.session] as { lastSeq?: number; title?: string } | undefined) : undefined);
   // The groups, by the rule the sorting room counts its branches with too (lib/groups.ts)
   // `mine`: the person's own groups, whose tasks are long-running and not counted under a status (DESIGN.md「自建分组」)
-  const { mine, running, review, todo, done } = listGroups(all, (t) => untouched(t) && !paneOf.has(t.session!), ownGroups);
+  const { mine, running, todo, done } = listGroups(all, (t) => untouched(t) && !paneOf.has(t.session!), ownGroups);
   // The let-go group a task is in, and goes by unless it has a choice of its own (local/_letgo.ts letgoGroup): from the
-  // kept groups, as one to review isn't drawn in its group but still goes by it
+  // kept groups, as a done one isn't drawn in its group
   const goGroup = new Map(ownGroups.filter((g) => g.letgo).flatMap((g) => g.tasks.map((id) => [id, g.name] as const)));
   const groupOf = new Map(mine.flatMap((g) => g.tasks.map((t) => [t.id, g] as const)));
   // 设置 → 任务列表 →「进行中」的排序 (settings.runningOrder): "recent" is by time alone — nothing pulled to the top,
@@ -423,7 +419,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const stands = (r: CodeRowInfo) => (r.session ? standing[r.session] : undefined);
   const youOwn = own.filter((r) => needs(r) && stands(r) !== "done");
   const activeOwn = own.filter((r) => !stands(r) && !needs(r));
-  const reviewOwn = own.filter((r) => stands(r) === "review" && !needs(r));
   const doneOwn = own.filter((r) => stands(r) === "done");
   // A tab with no conversation started in it ("新会话") isn't work in progress, and mostly isn't anyone's doing: Code
   // keeps one in every workspace that has nothing else, so with the workspaces not shown they turned up in 进行中 one
@@ -505,7 +500,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const dropIn = (group: string, row: { session?: string; task?: string }, on?: string) => {
     const t = row.task ? all.find((x) => x.id === row.task) : row.session ? taskOf.get(row.session) : undefined;
     if (!t || t.id === on) return;
-    // Places are in the kept list, which may hold tasks not drawn here now (one to review)
+    // Places are in the kept list, which may hold tasks not drawn here now (a done one)
     const ids = ownGroups.find((g) => g.id === group)?.tasks ?? [];
     // Counted with the dragged row where it was: from above it ends up below the row it's dropped on, else above
     toGroup(t, group, on ? ids.indexOf(on) : undefined);
@@ -553,7 +548,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // `settings: false`: where it stands only, for the 移到… dialog and the title bar's status menu (the person,
   // 2026-12-22: 「这个菜单，就不要 let it go 和暂停消息了」). Neither unfolds a submenu, so Let it go did nothing there
   const taskItems = (t: Task, { settings = true } = {}) => [
-    ...(["running", "review", "done"] as const)
+    ...(["running", "done"] as const)
       // One in a group of the person's own is 进行中 in its data, but not listed there: it can be moved there
       .filter((to) => (to !== t.status || groupOf.has(t.id)) && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => (t.status === "todo" ? void move(t, to) : onMove(to, { task: t.id })) })),
@@ -680,7 +675,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       // The status alone: the task id read as noise in the title bar (the person, 2026-12-16); it stays in the hover
       label: groupOf.get(t.id)?.name ?? LABEL[at],
       icon: groupOf.has(t.id) ? <Folder /> : at === "todo" ? undefined : ICON[at],
-      tone: groupOf.has(t.id) ? undefined : at === "running" ? "brand" : at === "review" ? "ok" : undefined,
+      tone: groupOf.has(t.id) ? undefined : at === "running" ? "brand" : undefined,
       title: L("{id} 在哪个状态：点一下移到别的", "Where {id} is: click to move it", { id: t.id }) + (t.createdAt ? `\n${createdFull(t.createdAt)}` : ""),
       // When it was created heads the menu: the list doesn't show it any more, and a phone has no hover
       items: [...(t.createdAt ? [{ id: "created", label: createdFull(t.createdAt), icon: <Clock />, disabled: true }] : []), ...taskItems(t, { settings: false })],
@@ -724,7 +719,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // handed out has no conversation, so no pane and no menu, and its ▶ is the only way to start it on a phone
   const taskRow = (t: Task, action?: React.ReactNode) => {
     // Not under 已完成: Gerdr keeps every session, so a done task's old helpers would pile up there as history
-    const helpers = t.session && (t.status === "running" || t.status === "review") ? helpersOf.get(t.session) : undefined;
+    const helpers = t.session && t.status === "running" ? helpersOf.get(t.session) : undefined;
     const row = taskRowOnly(t, action);
     return helpers?.length ? (
       <Fragment key={t.id}>
@@ -863,8 +858,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     ) : null;
   };
 
-  // A folded 待验收 says how many of its tasks wait on the person, as 进行中's title does (its 等你 rows stay shown when
-  // folded, these don't: they are sorted by time, not put first). Not 已完成: see there
+  // A folded group of the person's own says how many of its tasks wait on the person, as 进行中's title does (its 等你
+  // rows stay shown when folded, these don't). Not 已完成: see there
   const youHint = (open: boolean, ts: Task[]) => {
     const n = open ? 0 : ts.filter(waitsOn).length;
     return n > 0 ? <span className="rounded-full bg-warn px-1.5 text-[10px] leading-4 font-semibold text-background tabular-nums">{L("等你 {n}", "Needs you {n}", { n })}</span> : null;
@@ -915,10 +910,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // ⌘K finds any task (finished ones too, not only those listed), and opens it like a click on its row: its worker's
   // conversation, or the card of one not handed out. This lived in the board (BoardPage), which isn't drawn since the
   // panel hosts Code, so ⌘K had lost the tasks (2026-11-26). Same rows as the list, in its order (等你, 进行中 by
-  // `ranked`'s key, 待验收, 待办, then 已完成 newest first) and with its agent icons: they read as the same list. A
+  // `ranked`'s key, 待办, then 已完成 newest first) and with its agent icons: they read as the same list. A
   // blank task the list hides (`untouched`, no pane) is left out here too: it showed as a stray "新会话"
   // In 按时间 order (设置 → 任务列表) 进行中 is one group by time alone, as in the list.
-  const rank = (t: Task) => (t.status === "running" ? (byTime ? 1 : needsPerson(t) ? 0 : 1) : t.status === "review" ? 2 : t.status === "todo" ? 3 : 4);
+  const rank = (t: Task) => (t.status === "running" ? (byTime ? 1 : needsPerson(t) ? 0 : 1) : t.status === "todo" ? 2 : 3);
   const moved = (t: Task) => (t.status === "done" ? (t.doneAt ?? t.updatedAt) : Math.max(at(t.session), t.live?.turnStartedAt ?? 0) || t.updatedAt);
   const going = (t: Task) => busy(t.session) || t.live?.status === "running";
   // The secretary and its chats first (they head the list too): ⌘K found a chat only while its pane was open, as any
@@ -954,7 +949,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           label: t.title,
           sessionId: t.status === "todo" ? undefined : t.session,
           detail: you ? L("等你", "Needs you") : (groupOf.get(t.id)?.name ?? LABEL[t.status as Status]),
-          ...(you ? { tone: "warn" as const, pill: true } : t.status === "running" ? { tone: "brand" as const } : t.status === "review" ? { tone: "ok" as const } : {}),
+          ...(you ? { tone: "warn" as const, pill: true } : t.status === "running" ? { tone: "brand" as const } : {}),
           keywords: [t.id, t.repo, t.origin?.title, t.prompt?.slice(0, 300)].filter(Boolean).join(" "),
           icon: agent && AgentIcon ? <AgentIcon agent={agent} className="size-4 shrink-0" /> : undefined,
           content: <PaletteTask t={t} agent={agent} session={t.session ? byId[t.session] : undefined} where={repoLabel(t.repo)} group={groupOf.get(t.id)?.name} at={moved(t)} />,
@@ -1134,15 +1129,6 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         ], currentRow)}
         {activeOpen && tasks !== null && !you && !activeTasks.length && !activeOwn.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{L("没有进行中的", "Nothing in progress")}</div>}
       </Drop>
-    ),
-    review: () => (
-        <Drop gap={reviewOpen && review.length + reviewOwn.length > 0} onDrop={(row) => onMove("review", row)} group={groupDrop("review")}>
-          <FoldTitle open={reviewOpen} onClick={foldReview} icon={STATUS_ICON.review} label={LABEL.review} menu={newGroupMenu} count={review.length + reviewOwn.length}>
-            {youHint(reviewOpen, review)}
-            {busyHint(reviewOpen, review, reviewOwn)}
-          </FoldTitle>
-          {reviewOpen && taskWindow(sorted(review, reviewOwn), currentRow)}
-        </Drop>
     ),
     done: () => (
         <Drop gap={doneOpen && done.length + doneOwn.length > 0} onDrop={(row) => onMove("done", row)} group={groupDrop("done")}>
@@ -1406,7 +1392,7 @@ export const waitsOn = (t: Task) => t.status !== "todo" && t.status !== "dropped
  */
 const OUTSIDE = new Set(["reply", "check", "time", "teammate", "task"]);
 function waitGroups(t: Task): { ref: string; what: string; at?: number }[] {
-  if (t.status !== "running" && t.status !== "review") return [];
+  if (t.status !== "running") return [];
   const by = new Map<number, Wait[]>();
   for (const w of t.waits ?? []) if (!w.user && OUTSIDE.has(w.kind)) by.set(w.since, [...(by.get(w.since) ?? []), w]);
   return [...by.values()].map((ws) => ({ ref: `${t.id}:${ws.map((w) => w.id).join(",")}`, what: ws[0].what, at: ws.find((w) => w.kind === "time")?.at }));
@@ -1616,7 +1602,7 @@ function PaletteTask({ t, agent, session, where, group: own, at }: { t: Task; ag
         <span className="min-w-0 flex-1">
           <TaskLine t={t} line={line} you={you} busy={busy && !you} />
         </span>
-        {group && <span className={clsx("max-w-[40%] shrink-0 truncate text-[11px]", own ? "text-muted-foreground" : t.status === "running" ? "text-brand" : t.status === "review" ? "text-ok" : "text-muted-foreground")}>{group}</span>}
+        {group && <span className={clsx("max-w-[40%] shrink-0 truncate text-[11px]", own ? "text-muted-foreground" : t.status === "running" ? "text-brand" : "text-muted-foreground")}>{group}</span>}
         {/* When it last moved, not when it was created: found by a word, tasks months apart looked alike (the person,
             2026-12-24). At this line's end in every row, so the title line keeps its repository and dot at the edge */}
         {!!at && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(at, false, true)}</span>}

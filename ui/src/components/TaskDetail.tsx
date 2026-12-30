@@ -2,7 +2,7 @@
 // deleted 2026-11-27): a task's detail for one not handed out yet (Drawer: what was asked and by whom, repository and
 // agent, 备注, 回复对方, hand it out, give it up), an ask's own panel (AskDrawer: a secret, an expired link) and the
 // new-task form, all opened from Code's list (CodeSection).
-import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleDotDashed, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Pencil, Reply, Send, Undo2, X } from "lucide-react";
+import { AlertTriangle, ArrowUp, Ban, Bot, Check, CheckCircle2, Circle, CircleDashed, CircleDot, CircleHelp, Copy, ExternalLink, Hand, KeyRound, Loader2, MessageSquare, Pencil, Reply, Send, Undo2, X } from "lucide-react";
 import { EditableTitle } from "../components/EditableTitle";
 import clsx from "clsx";
 import { type KeyboardEvent as ReactKeyEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -29,19 +29,18 @@ import { usePrStates, type PrState } from "../lib/prstate";
 // Neither the worker nor its session's state moves it (DESIGN.md「状态只由用户改」, 2026-11-17: a /compact sent a
 // task from 待验收 back to 进行中 and back).
 
-type Col = "todo" | "active" | "you" | "review" | "done";
+type Col = "todo" | "active" | "you" | "done";
 
 // No 等你 column (2026-11-13, the user: "不需要 等你 和 进行中。否则就是会跳来跳去"): a task waiting on the user stays
 // in 进行中, first and yellow, instead of jumping between two columns each time it asks and gets an answer
 const COLS: { id: Col; title: string; icon: React.ReactNode }[] = [
   { id: "todo", title: L("待办", "To do"), icon: <Circle className="size-3.5 text-muted-foreground" /> },
   { id: "active", title: L("进行中", "In progress"), icon: <CircleDashed className="size-3.5 text-brand" /> },
-  { id: "review", title: L("待验收", "To review"), icon: <CircleDotDashed className="size-3.5 text-ok" /> },
   { id: "done", title: L("已完成", "Done"), icon: <CheckCircle2 className="size-3.5 text-ok" /> },
 ];
 
 /** The status a column stands for (tasks.setStatus). */
-const STATUS: Record<Col, string> = { todo: "todo", active: "running", you: "running", review: "review", done: "done" };
+const STATUS: Record<Col, string> = { todo: "todo", active: "running", you: "running", done: "done" };
 
 /** Moves a task where the user dropped it or picked in its menu; refused moves (back to 待办 once sent out) say why. */
 const toastError = (core as unknown as { toast?: { error?: (m: string) => unknown } }).toast?.error;
@@ -53,11 +52,10 @@ function moveTo(act: Act, id: string, c: Col) {
 /** Where the user can move a task by hand: alone on the board (a requirement's members are in its card). */
 const movable = (t: Task) => !t.in && t.status !== "dropped";
 
-/** Whether task t can go to column c by hand: 待办 only before it was sent out, 待验收 only after. */
+/** Whether task t can go to column c by hand: 待办 only before it was sent out. */
 function canMove(t: Task, c: Col) {
   if (!movable(t) || c === boardCol(t)) return false;
   if (c === "todo") return !t.session;
-  if (c === "review") return !!t.session;
   return true;
 }
 
@@ -139,7 +137,7 @@ const waitsOnUser = (t: Task) => colOf(t) === "you";
 /** The column a card is in on the board: waiting on the user is still 进行中. */
 const boardCol = (t: Task): Col => (colOf(t) === "you" ? "active" : colOf(t));
 
-/** The board's column: tasks.ts says you / review / active / done; "active" is split into not started yet and running. */
+/** The board's column: tasks.ts says you / active / done; "active" is split into not started yet and running. */
 function colOf(t: Task): Col {
   // A requirement with members: where the most pressing of them is (any waiting on the user → 等你)
   const c = t.teamColumn ?? t.column;
@@ -399,8 +397,8 @@ function Links({ t }: { t: Task }) {
   );
 }
 
-/** Sent out and not finished (进行中 or 待验收): its waits count in either, as in local/_store.ts going. */
-const going = (t: Task) => t.status === "running" || t.status === "review";
+/** Sent out and not finished (进行中), as in local/_store.ts going. */
+const going = (t: Task) => t.status === "running";
 
 /** What its worker waits on outside (wait_for): a reply, a time to look again. */
 function outside(t: Task) {

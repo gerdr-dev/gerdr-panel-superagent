@@ -33,7 +33,7 @@ export type { Task };
 // panel agent (`gerdr panel run tasks.<fn> '<json>'`) and worker replies all go through these functions.
 //
 // Workers don't report (2026-11-12): the task panel follows their sessions, and a turn that ends waiting on nothing
-// puts the task before the user (待验收). What they still tell it goes through the panel tools (board.ts: wait_for,
+// puts the task before the user. What they still tell it goes through the panel tools (board.ts: wait_for,
 // cancel_wait, ask_human, cancel_human), which Gerdr gives them over MCP.
 
 // What a worker is told besides its task: short, since it shows in the chat as part of the first message. How to
@@ -69,13 +69,37 @@ function writeWorkerSystem(ctx: Ctx, id: string, repo: string) {
 
 /**
  * Every task with its worker's live state, after applying worker replies not seen yet.
- * `column` is where the board shows it: you (needs the user), review, active, done.
+ * `column` is where the board shows it: you (needs the user), active, done.
  * `{ id: "t12" }`: only that task and what belongs to it (its members, the user's steps they asked for), for an agent
  * asking about one task: the whole board is tens of thousands of characters. Syncing still covers every task.
  */
 /** list, its stored texts as sentences in the caller's language (_i18n.ts). */
 export async function list(input: unknown, ctx: Ctx) {
   return sayAll(await listRaw(input, ctx));
+}
+
+const REVIEW_KEPT = 7 * 24 * 3600_000;
+
+/**
+ * 待验收 is gone (2026-12-30, DESIGN.md): what was left there goes back to 进行中 when something happened in it within a
+ * week, its worker is on it, or it still waits on something; the rest is done, since when it last moved, so 已完成 keeps
+ * its order and old ones go to the archive. Nothing to do once it has run.
+ */
+export function retireReview(ctx: Ctx) {
+  const old = (t: Task) => (t.status as string) === "review";
+  const left = load(ctx).store.tasks.filter(old);
+  if (!left.length) return;
+  const sess = new Map(left.filter((t) => t.session).map((t) => [t.id, ctx.sessions.get(t.session!) as any]));
+  update(ctx, (s) => {
+    for (const t of s.tasks) {
+      if (!old(t)) continue;
+      const x = sess.get(t.id);
+      const last = Math.max(t.updatedAt, x?.turnStartedAt ?? 0, x?.personSaid?.at ?? 0);
+      const going = x?.status === "running" || x?.status === "waiting" || (t.asks ?? []).some((a) => a.status === "open") || open(t).length > 0;
+      if (going || Date.now() - last < REVIEW_KEPT) t.status = "running";
+      else Object.assign(t, { status: "done", doneAt: last });
+    }
+  });
 }
 
 async function listRaw(input: unknown, ctx: Ctx) {
@@ -87,6 +111,7 @@ async function listRaw(input: unknown, ctx: Ctx) {
   revive(ctx, all);
   await startUnblocked(ctx);
   const live: Record<string, any> = {};
+  retireReview(ctx);
   const { store } = load(ctx);
   // Read sessions outside the write: ctx.sessions.get is cheap, but keep the locked part small
   // Done ones too: the user may give a finished worker more to do in its chat (below)
@@ -449,7 +474,6 @@ function teams<T extends Task & { column: string }>(s: Store, tasks: T[]) {
   return out.map((t: any) => {
     if (t.in) return t;
     const mine = out.filter((x: any) => x.in === t.id);
-    // A member's result for review counts as the card's too: the user judges it either way
     // Its column is its own status (the user's to change); a member waiting on the user only makes it yellow
     let col = t.column;
     if (col === "active" && mine.some((x: any) => x.column === "you")) col = "you";
@@ -537,7 +561,7 @@ export async function sync(input: unknown, ctx: Ctx) {
  */
 /**
  * The states a worker may stop in (2026-11-06, the user: an agent that stops is either waiting or done — nothing in
- * between). Done / review are its status; while running, one of:
+ * between). Done is its status; while running, one of:
  * - waiting on the user: a question, a step it asked for, an approval its helper needs (a wait with user);
  * - waiting on something outside with a deadline: wait_for, which always has a time item (waits.ts);
  * - its own subagents / background commands still going: Claude Code wakes it when they finish;
@@ -555,9 +579,8 @@ function settled(t: Task) {
  * waits on the user right now (an approval in its chat, an error, a question) — the page shows it first and yellow.
  * A worker that stopped with nothing going on just says so on its card.
  */
-function column(t: Task, sess: any): "you" | "review" | "active" | "done" {
+function column(t: Task, sess: any): "you" | "active" | "done" {
   if (t.status === "done" || t.status === "dropped") return "done";
-  if (t.status === "review") return "review";
   // Asked of the user by someone: theirs to agree to. Delivered: whoever asked has it now
   if (t.assigned?.state === "ask") return "you";
   if (t.assigned?.state === "delivered") return "active";
@@ -1144,7 +1167,7 @@ export async function accept(input: { id: string }, ctx: Ctx) {
 
 /**
  * The user moves an agent task to a column (a drag on the board, 移到… in its menu): { id, status: todo | running |
- * review | done }. The only way a task changes column besides the user's other buttons (派出去 / 通过 / 打回 / 放弃):
+ * done }. The only way a task changes column besides the user's other buttons (派出去 / 通过 / 打回 / 放弃):
  * neither its worker nor its conversation's state moves it (DESIGN.md「状态只由用户改」). Into 进行中 from 待办 is
  * 派出去; to 已完成 is 标为完成; back to 待办 only before it was sent out. The worker isn't told: the user says what
  * they want in its chat.
@@ -1161,13 +1184,12 @@ export async function setStatus(input: { id: string; status: string }, ctx: Ctx)
     if (t.session) throw new Error(L("{id} 已经派出去了，回不到待办", "{id} was sent out already: it can't go back to To do", { id: t.id }));
     return t;
   }
-  if (to !== "running" && to !== "review") throw new Error(L("没有这个状态：{s}（todo / running / review / done）", "No such status: {s} (todo / running / review / done)", { s: to }));
+  if (to !== "running") throw new Error(L("没有这个状态：{s}（todo / running / done）", "No such status: {s} (todo / running / done)", { s: to }));
   if (!t.session) throw new Error(L("{id} 还没派出去：先派出去", "{id} isn't sent out yet: send it out first", { id: t.id }));
-  const label = to === "review" ? T("superagent.col.review") : T("superagent.col.running");
   return update(ctx, (s) => {
     const x = find(s, t.id);
-    Object.assign(x, { status: to, doneAt: undefined, updatedAt: Date.now(), ...(to === "review" ? { reportedAt: Date.now() } : {}) });
-    activity(s, x, { kind: "user", by: x.id, text: T("superagent.act.moved", { l: label }) });
+    Object.assign(x, { status: to, doneAt: undefined, updatedAt: Date.now() });
+    activity(s, x, { kind: "user", by: x.id, text: T("superagent.act.moved", { l: T("superagent.col.running") }) });
     return x;
   });
 }
@@ -1628,7 +1650,7 @@ export function restore(input: { id: string }, ctx: Ctx) {
     for (const x of t.team ? [t] : members(s, t)) {
       if (x.status !== "dropped" || (x !== t && !x.droppedFrom)) continue;
       note(x, T("superagent.note.restored"));
-      Object.assign(x, { status: x.droppedFrom ?? (x.session ? "running" : "todo"), droppedFrom: undefined, doneAt: undefined, updatedAt: Date.now() });
+      Object.assign(x, { status: (x.droppedFrom as string) === "review" ? "running" : (x.droppedFrom ?? (x.session ? "running" : "todo")), droppedFrom: undefined, doneAt: undefined, updatedAt: Date.now() });
     }
     return t;
   });

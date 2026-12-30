@@ -76,12 +76,12 @@ export function placed(own: OwnGroup[], task: string, group: string | null, at?:
 const DONE_SHOWN = 30;
 
 /**
- * The task list's groups (CodeSection): the tasks it lists under 待办 / 进行中 / 待验收 / 已完成, newest first, and counts
+ * The task list's groups (CodeSection): the tasks it lists under 待办 / 进行中 / 已完成, newest first, and counts
  * in their titles. The sorting room's branches say the same numbers (flow.tsx): they counted only what they drew, and
  * 进行中 said 2 beside the list's 15 while 待验收 agreed at 19 (the person, 2026-12-11: "是什么过滤逻辑").
  * `hidden`: left out of 进行中 — an unspoken task while it has no pane.
  * `own`: the person's own groups. A 待办 / 进行中 task in one is listed there (`mine`, in the person's order) and
- * not by its status; one to review or done stays under its status.
+ * not by its status; a done one stays under its status.
  */
 export function listGroups(all: Task[], hidden: (t: Task) => boolean, own: OwnGroup[] = []) {
   const byRecent = (a: Task, b: Task) => b.updatedAt - a.updatedAt;
@@ -97,7 +97,6 @@ export function listGroups(all: Task[], hidden: (t: Task) => boolean, own: OwnGr
     mine,
     todo: all.filter((t) => t.status === "todo" && !grouped.has(t)).sort(byRecent),
     running: all.filter((t) => t.status === "running" && !hidden(t) && !grouped.has(t)).sort(byRecent),
-    review: all.filter((t) => t.status === "review").sort(byRecent),
     done: all
       .filter((t) => t.status === "done")
       .sort((a, b) => (b.doneAt ?? b.updatedAt) - (a.doneAt ?? a.updatedAt))

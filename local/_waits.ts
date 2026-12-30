@@ -8,7 +8,7 @@
 //
 //   有直接等你的（问题、批准）→ 等你（等你在任务面板上做的那一项，是那一项的卡片在等你）
 //   worker 在跑，或者还有等待 → 进行中
-//   都没有、worker 也停了     → 待验收（它最后说的话在卡片上）
+//   都没有、worker 也停了     → 还是进行中，只由用户移走（它最后说的话在行下面）
 //
 // Every wake-up goes one way too (_wake.ts): it ends the waits it answers, with how, and tells the worker.
 

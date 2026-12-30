@@ -10,7 +10,7 @@ import { CodeView, canHostCode, openSettings, showInCode, usePanelPlace, useSett
 import { L } from "./lib/i18n";
 
 // The panel is a Code of its own: Gerdr's own panes and tabs (the same layout Code mode shows) beside a list we draw
-// (components/CodeSection.tsx): the secretary, then the tasks grouped by where they stand (待办, 进行中, 待验收, 已完成).
+// (components/CodeSection.tsx): the secretary, then the tasks grouped by where they stand (待办, 进行中, 已完成).
 // No board (2026-11-25, the person: no fallback to it on an older Gerdr either), no workspace groups. The settings sheet takes
 // Code's place while it's open: the panel's own overlays aren't drawn over Code.
 // Put into a composed panel's block or a pane (usePanelPlace), it is one of the parts ui.json offers (pages/part/: the

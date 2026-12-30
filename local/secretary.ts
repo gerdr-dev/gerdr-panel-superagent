@@ -95,7 +95,7 @@ function when(ms?: number) {
 
 /**
  * The facts, for the secretary to talk from (it must not tell the user from memory): what waits on the user (with
- * question ids and options, for tasks.answerQuestion), results to review, work in progress, not dispatched yet, and
+ * question ids and options, for tasks.answerQuestion), work in progress, not dispatched yet, and
  * what finished since `since` (ms; default the last 24 hours). Text, as the secretary reads it.
  */
 export async function status(input: { since?: number }, ctx: Ctx) {
@@ -107,7 +107,6 @@ export async function status(input: { since?: number }, ctx: Ctx) {
   const groups = groupNames(ctx);
   const long: string[] = [];
   const you: string[] = [];
-  const review: string[] = [];
   const active: string[] = [];
   const todo: string[] = [];
   const done: string[] = [];
@@ -127,7 +126,7 @@ export async function status(input: { since?: number }, ctx: Ctx) {
       }
       const why = t.live?.status === "waiting" ? `the worker waits for approval: ${t.live.waiting ?? ""}` : t.live?.status === "error" ? "the worker hit an error" : t.stopped ? `${t.stopWhy ?? "stopped"}${t.said ? `, it last said: ${cut(t.said, 200)}` : ""}` : "waits for the user";
       you.push(`- ${head} ${why}`);
-    } else if (t.column === "review") review.push(`- ${head} ${cut(t.summary ?? "", 300)}`);
+    }
     else if (groups[t.id] && t.session) long.push(`- ${head} updated ${when(t.updatedAt)}${t.summary ? `: ${cut(t.summary, 160)}` : ""}`);
     else if (t.session || t.status === "running" || t.status === "delivering") active.push(`- ${head} updated ${when(t.updatedAt)}${t.summary ? `: ${cut(t.summary, 160)}` : ""}`);
     else todo.push(`- ${head}${t.blockedBy?.length ? ` (waits for ${t.blockedBy.join(", ")})` : t.routing ? " (being handed out)" : ""}`);
@@ -139,7 +138,6 @@ export async function status(input: { since?: number }, ctx: Ctx) {
   const sec = (title: string, l: string[]) => `## ${title} (${l.length})\n${l.join("\n") || "none"}`;
   return [
     sec("Waiting on the user", you),
-    sec("Waiting for the user's sign-off", review),
     sec("In progress", active),
     // Only when there are any: most people have no groups of their own
     ...(long.length ? [sec("Long-running conversations (never finished; nothing to chase)", long)] : []),
@@ -217,7 +215,6 @@ export async function checkStuck(input: { hours?: number; dry?: boolean } | null
     if (t.live?.status === "error") stuck.push({ id: t.id, line: `${head}: the worker hit an error: ${cut(t.live.error ?? "", 120)}` });
     else if (t.live?.status === "waiting" && (t.live.waitingSince ?? last) < since) stuck.push({ id: t.id, line: `${head}: the worker has waited for your approval since ${ago(t.live.waitingSince ?? last)}: ${t.live.waiting ?? ""}` });
     else if (t.live?.status === "running" && (t.live.turnStartedAt ?? Date.now()) < since) stuck.push({ id: t.id, line: `${head}: this turn started ${ago(t.live.turnStartedAt)} and hasn't stopped yet` });
-    else if (t.column === "review" && last < since) stuck.push({ id: t.id, line: `${head} handed in a result and has waited for your sign-off since ${ago(last)}: ${cut(t.summary ?? "", 160)}` });
     else if (t.column === "you" && last < since) stuck.push({ id: t.id, line: `${head} has waited for you since ${ago(last)}: ${t.stopped ? `${t.stopWhy ?? "stopped"}${t.said ? `, it last said: ${cut(t.said, 160)}` : ""}` : "see its conversation"}` });
     // Quiet is how a long-running conversation (a group of the person's own) mostly is, not stuck
     else if (t.column === "active" && !groups[t.id] && t.live?.status !== "running" && last < since) {

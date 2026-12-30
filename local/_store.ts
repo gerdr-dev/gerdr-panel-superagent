@@ -225,10 +225,10 @@ export type Task = {
    */
   sessionTitle?: { session: string; title: string };
   /**
-   * todo → running → done (nothing for the user to judge) | review (the user judges the result); dropped. Only the
-   * worker or the user says done: no rule does (a merged MR is news for the worker, not the end).
+   * todo → running → done; dropped. Only the user moves it (DESIGN.md「状态只由用户改」). There was a "review" (待验收)
+   * until 2026-12-30: files from before are moved off it by tasks.ts retireReview.
    */
-  status: "todo" | "running" | "review" | "done" | "dropped";
+  status: "todo" | "running" | "done" | "dropped";
   /** When it was handed to the panel's agent to pick the repository / agent (the user dispatched it without one). */
   routing?: number;
   /**
@@ -273,7 +273,7 @@ export type Task = {
   /**
    * The event it came from (a chat message, through the 触发器 settings: local/inbox.ts), with its reply address:
    * the board answers there when the task is taken (设置 → 回复对方). Results are not sent back: what the board hears
-   * (done, review, questions) is written for the user; the worker tells the person itself when it judges they should know.
+   * (done, questions) is written for the user; the worker tells the person itself when it judges they should know.
    */
   /** Later messages of the same conversation handled as follow-ups (event ids), so a re-sent one isn't handled twice. */
   followups?: string[];
@@ -502,12 +502,10 @@ export function splitRef(ref: string): [string, string | undefined] {
  * update the write that follows sees parts it didn't read and runs the change again on the full board.
  */
 /**
- * Sent out and not finished: 进行中 or 待验收. Its worker's waits, wakes and tools work the same in both — the column is
- * only the user's label (DESIGN.md「状态只由用户改」), and the user may move a task to 待验收 while its worker still
- * waits on something, or talk to it there (t123: wait_for refused with "不是进行中（review）").
+ * Sent out and not finished. Said by what it isn't, so a task still kept as 待验收 (see `status`) counts until it's moved.
  */
 export function going(t: Task) {
-  return t.status === "running" || t.status === "review";
+  return t.status !== "todo" && t.status !== "done" && t.status !== "dropped";
 }
 
 export function find(s: Store, id: string): Task {

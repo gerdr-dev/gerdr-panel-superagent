@@ -40,14 +40,19 @@
 - **面板就是一个 Code**（`layout.tsx`：Gerdr 的 `CodeView list="replace"`，实验性的；接口在 `lib/view.ts`）：分屏、Tab、
   终端、浏览器、快捷键都是 Gerdr 自己的，左边的列表由面板画（`CodeSection.tsx`），不按工作区分，按每件事走到哪一步分。
   用户（2026-11-24）：左边的分组是任务的状态，不是工作区。
-- **列表从上到下**：秘书那一行（状态点、「等你 N」、齿轮）；待办、进行中（等你的排最前、标黄）、待验收、已完成（最近 30 个），
+- **列表从上到下**：秘书那一行（状态点、「等你 N」、齿轮）；待办、进行中（等你的排最前、标黄）、已完成（最近 30 个），
   一行一个任务，行下面是它 worker 最新的一段话；「其他」放不是对话的窗格（终端、文件、网页）；最底下「从 Code 导入」。
   The row shows no task number (the person, 2026-12-23); its right-click menu has 复制任务 id（txxx）, and ⌘K finds by it.
   待办排在最前（2026-11-25 用户要的）。⌘1–9、⇧⌘] / ⇧⌘[ 按这份列表的顺序走（`useCodeOrder`），不按 Code 的 Tab。
+- **没有「待验收」了** (2026-12-30, the person: 「待验收分组 有什么存在的必要」): it was where a worker that stopped put
+  its task, for the person to look. Since only the person moves tasks (2026-11-17) it announced nothing: 等你 and the
+  unread dot do, and it had become the pile of what nobody marked done (44 in one panel, 35 of them untouched for a
+  week). Looked at and right is 已完成; not right is still 进行中. "Looked at, keep it around" is a group of one's own.
+  Tasks left in it: `tasks.ts` `retireReview`. Sections below that speak of it say how it was.
 - **自建分组** (`local/groups.ts`, `useOwnGroups`; the person, 2026-12-23: some conversations are 长期 and want 自己的分组):
   groups the person names, above 待办 until moved, for conversations that go on for good. They had no place but 进行中, among the
   short tasks, moving with every turn. In by dragging a row there or 移到分组 in its menu; a group's + starts one in it;
-  out by dragging it to a status or 移到进行中 / 待验收 / 已完成. In a group: not counted under a status, kept where the
+  out by dragging it to a status or 移到进行中 / 已完成. In a group: not counted under a status, kept where the
   person put it, still amber when it needs them (a folded group's title counts it), ⌘W closes it without asking where it
   goes, and the stuck check doesn't report it for being quiet (approvals, errors and open questions it still does).
   - It stays a task, 进行中 in its data, so messages, waits, cards and memory need nothing new. Which group and the order

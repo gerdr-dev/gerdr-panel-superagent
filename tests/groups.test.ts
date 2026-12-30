@@ -9,7 +9,7 @@ import { create, get, letgo, place, put, remove, rename, shift } from "../local/
 function panel(notes: string[] = []) {
   const task = (id: string, status: string) => ({ id, status, title: id, session: `s-${id}`, updatedAt: 5, createdAt: 5 });
   const files = new Map([["user/settings.json", JSON.stringify({ generalSeeded: true })]]);
-  for (const [id, st] of [["t1", "running"], ["t2", "running"], ["t3", "review"], ["t4", "dropped"]]) files.set(`user/data/reqs/${id}.json`, JSON.stringify({ id, tasks: [task(id, st)] }));
+  for (const [id, st] of [["t1", "running"], ["t2", "running"], ["t3", "done"], ["t4", "dropped"]]) files.set(`user/data/reqs/${id}.json`, JSON.stringify({ id, tasks: [task(id, st)] }));
   return {
     dirs: { recent: () => [] },
     workspace: { dir: "/panel", project: "test" },
@@ -37,7 +37,7 @@ test("a task is in one group, at the place asked for, and isn't touched itself",
   expect(get({}, ctx).groups[1].tasks).toEqual([]);
 });
 
-test("one to review is in progress again; a dropped one is refused", async () => {
+test("a done one is in progress again; a dropped one is refused", async () => {
   const ctx = panel();
   await create({ name: "Ops" }, ctx);
   await put({ task: "t3", group: "g1" }, ctx);
@@ -51,18 +51,17 @@ test("a group goes anywhere among the statuses, dragged or a step at a time", as
   const list = () => sections(get({}, ctx).groups);
   await create({ name: "A" }, ctx);
   await create({ name: "B" }, ctx);
-  expect(list()).toEqual(["g1", "g2", "todo", "running", "review", "done"]);
+  expect(list()).toEqual(["g1", "g2", "todo", "running", "done"]);
   place({ id: "g1", on: "running" }, ctx); // from above: below it
-  expect(list()).toEqual(["g2", "todo", "running", "g1", "review", "done"]);
+  expect(list()).toEqual(["g2", "todo", "running", "g1", "done"]);
   place({ id: "g2", on: "g1" }, ctx);
-  expect(list()).toEqual(["todo", "running", "g1", "g2", "review", "done"]);
+  expect(list()).toEqual(["todo", "running", "g1", "g2", "done"]);
   place({ id: "g2", on: "running" }, ctx); // from below: above it
-  expect(list()).toEqual(["todo", "g2", "running", "g1", "review", "done"]);
-  shift({ id: "g1", by: 1 }, ctx);
+  expect(list()).toEqual(["todo", "g2", "running", "g1", "done"]);
   shift({ id: "g1", by: 1 }, ctx);
   shift({ id: "g1", by: 1 }, ctx); // at the end already
   shift({ id: "g2", by: -1 }, ctx);
-  expect(list()).toEqual(["g2", "todo", "running", "review", "done", "g1"]);
+  expect(list()).toEqual(["g2", "todo", "running", "done", "g1"]);
   expect(() => place({ id: "g1", on: "g9" }, ctx)).toThrow();
 });
 

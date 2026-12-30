@@ -69,7 +69,7 @@ export type Task = {
   remark?: string;
   /** What its worker wrote to a chat, held for the user to send or not (local/outbox.ts). */
   outbox?: { id: string; text: string; where: string; at: number; state: "pending" | "sent" | "skipped" | "withdrawn"; doneAt?: number; edited?: boolean; reason?: string; /** The person's own reply from the to-do page */ mine?: boolean }[];
-  status: "todo" | "running" | "review" | "done" | "dropped";
+  status: "todo" | "running" | "done" | "dropped";
   droppedFrom?: Task["status"];
   /** Images and files the user gave with it (local paths on Gerdr's machine). */
   attachments?: { path: string; name: string; mime?: string }[];
@@ -122,7 +122,7 @@ export type Task = {
   updatedAt: number;
   doneAt?: number;
   live: Live;
-  column: "you" | "review" | "active" | "done";
+  column: "you" | "active" | "done";
   /** A member of a requirement: folded into requirement `in`'s card. */
   in?: string;
   team?: string;
@@ -131,7 +131,7 @@ export type Task = {
   /** A requirement's words as first put (its lead's prompt may have been narrowed to its part since). */
   request?: string;
   activity?: Activity[];
-  teamColumn?: "you" | "review" | "active" | "done";
+  teamColumn?: "you" | "active" | "done";
   ready: boolean;
 };
 
@@ -207,7 +207,7 @@ function taskRows(parts: Parts, moves: ReadonlyMap<string, Move>): Task[] {
     const move = moves.get(row.id);
     if (!move) return row;
     const status = move.status;
-    const column = status === "review" ? "review" : status === "done" || status === "dropped" ? "done" : row.column === "you" ? "you" : "active";
+    const column = status === "done" || status === "dropped" ? "done" : row.column === "you" ? "you" : "active";
     const doneAt = status === "done" || status === "dropped" ? move.at : undefined;
     const droppedFrom = status === "dropped" ? row.droppedFrom ?? row.status : undefined;
     return { ...row, status, column, doneAt, droppedFrom, updatedAt: move.at } as Row;
