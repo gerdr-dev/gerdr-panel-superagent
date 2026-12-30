@@ -1171,7 +1171,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
           read as something of the secretary's, and was in the way (the person, 2026-12-23) */}
       <button
         className="mt-1 flex h-7 w-full items-center gap-2 rounded-md pr-1 pl-1.5 text-[11px] text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground max-md:h-9"
-        title={L("建一个自己的分组：放进来的任务单独列在那一组，不再列在「进行中」里", "Make a group of your own: tasks put in it are listed there, no longer under In progress")}
+        title={L("建一个自己的分组：把任务放到一起，单独列成一组", "Make a group of your own: it keeps tasks together, listed as a group")}
         onClick={() => (closeCodeDrawer(), setNaming({}))}
       >
         <span className="flex size-3.5 shrink-0 items-center justify-center max-md:size-4">
