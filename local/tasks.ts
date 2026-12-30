@@ -1,6 +1,6 @@
 import { footerOf, sayTo, SEND_WAIT, toDelivery } from "./_say";
 import { tellInbox } from "./_inbox";
-import { modeFor } from "./_letgo";
+import { inGroupNote, letgoGroup, letgoOf, modeFor } from "./_letgo";
 import { tellBadge } from "./_badge";
 import { DIR as PARTS, pathOf, type PartFile } from "./_parts";
 import { DATA, skillFile } from "./_user";
@@ -830,14 +830,16 @@ export function edit(input: Partial<Task> & { id: string }, ctx: Ctx) {
       const text =
         `[Task panel] The user resumed this task. While it was paused, ${held.length} message(s) came from outside and were held for you; each was already recorded as handled. Handle them now, in order:\n\n` +
         held.map((h, i) => `--- ${i + 1}. ${new Date(h.at).toLocaleString()} ---\n${h.text}`).join("\n\n") +
-        (out.letgo ? `\n\nThe task is let go: see my_task's letgo.` : "");
+        (letgoOf(ctx, out) ? `\n\nThe task is let go: see my_task's letgo.` : "");
       // Not awaited: edit stays synchronous for its many callers; a failure is only logged
       void ctx.sessions.send(out.session, text, { ...(files.length ? { attachments: files } : {}), ...foldOpts(L("你恢复了接收消息，暂停期间攒下的 {n} 条给了它", "You resumed its message receiving: the {n} held while paused went to it", { n: held.length })) } as any).catch((e: any) => ctx.log(`resuming ${out.id}: ${e?.message ?? e}`));
     }
     for (const f of flips) {
       if (f.k === "paused" && !f.on && held.length) continue;
       const i = f.on ? 1 : f.k === "letgo" && f.on === undefined ? 2 : 0;
-      noticeAgent(ctx, out.session, `mode:${f.k}`, MODE_NOTE[f.k][i], MODE_FOLD[f.k][i]());
+      // Back to following: a let-go group it is in comes before the policies
+      const group = i === 2 ? letgoGroup(ctx, out) : undefined;
+      noticeAgent(ctx, out.session, `mode:${f.k}`, group !== undefined ? inGroupNote(group) : MODE_NOTE[f.k][i], group !== undefined ? L("你让它跟随分组「{g}」（放行）", "You set it to follow its group \"{g}\" (let go)", { g: group }) : MODE_FOLD[f.k][i]());
     }
   }
   return out;

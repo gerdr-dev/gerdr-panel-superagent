@@ -15,7 +15,7 @@ import { SEC, secDrafts, secHold, secWithdraw } from "./_secout";
 import { GENERAL, MEMORY, nameOf } from "./_memory";
 import { skillFile } from "./_user";
 import { replyOrigin } from "./assign";
-import { agentText, confirmFor, logDone, NOTE, policyFor, taskOpens } from "./_letgo";
+import { agentText, confirmFor, letgoGroup, letgoOf, logDone, NOTE, policyFor, taskOpens } from "./_letgo";
 import { HOLD_RULE_AGENT, messageMode, sends, type MessageMode } from "../ui/src/lib/letgo";
 import { newFrom } from "./tasks";
 import { L, T, lang, say, sayAll, setLang, type Text } from "./_i18n";
@@ -418,7 +418,8 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
   t.decided = [...(t.decided ?? []), { title, options, pick, why, at }];
   // Said by what let it decide: the task's own 放手 switch, or a policy. A task let go by hand read "by policy" and
   // left the user asking who decided (2026-12-19)
-  const by = t.letgo ? "letgo" : "policy";
+  const letgo = letgoOf(ctx, t);
+  const by = letgo ? "letgo" : "policy";
   note(t, why ? T(`superagent.note.${by}PickedWhy`, { t: title, pick, why }) : T(`superagent.note.${by}Picked`, { t: title, pick }));
   activity(s, t, { kind: "progress", by: t.id, text: why ? T(`superagent.act.${by}PickedWhy`, { t: title, pick, why }) : T(`superagent.act.${by}Picked`, { t: title, pick }) });
   t.updatedAt = Date.now();
@@ -427,7 +428,7 @@ function decideAlone(s: Store, t: Task, input: any, ctx: Ctx) {
     asked: false,
     note: "Recorded; the user will see it when they're back. Carry on with your pick; a sentence in your reply is enough.",
     gerdrCard: eventCard(ctx, t.id, "decided", `${L("{t}：{p}", "{t}: {p}", { t: title, p: pick })}`, {
-      ...(t.letgo ? { kicker: `${L("Let it go 中，worker 替你定了", "Let it go: its worker decided for you")} · ${t.id}` } : {}),
+      ...(letgo ? { kicker: `${L("Let it go 中，worker 替你定了", "Let it go: its worker decided for you")} · ${t.id}` } : {}),
       // Which decision on the task: the card offers the other options to change it (tasks.overturn)
       decision: at,
       body: [why, L("可选的：", "Options: ") + options.join(" / ")].filter(Boolean).join("\n") }),
@@ -561,7 +562,7 @@ function my_taskRaw(input: unknown, ctx: Ctx) {
       ...(h.questions ? { questions: h.questions.filter((q) => !q.dropped).map((q) => ({ id: `${h.id}#${q.id}`, title: q.title, answer: q.answer })) } : {}),
     })),
     // Let it go: what the policy in effect lets this worker do without the user (it changes by the clock, so asked here, not told once)
-    ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo, t.letgo, t.holdReason)),
+    ...((lg) => (lg ? { letgo: lg } : {}))(agentText(ctx, "worker", t.repo, t.letgo, t.holdReason, letgoGroup(ctx, t))),
     // Paused by the user: nothing from outside reaches it until resumed (held, then given in one message)
     ...(t.paused ? { paused: "The user paused this task: follow-ups from outside and your waits coming due are held until they resume it. Finish or stop what you are on; don't start waiting on new things." } : {}),
     // Its send_message drafts still waiting for the user: drop_reply takes back the ones gone moot
@@ -749,9 +750,10 @@ export async function send_message(
   const files = checkFiles(ctx, msg, input.files);
   const policy = policyFor(ctx, t.repo);
   const kept = confirmFor(policy, to as any);
-  // The task let go by hand sends (the policy's people still reviewed stay reviewed: `kept`); held back (letgo false),
+  // The task let go by hand or by its group sends (the policy's people still reviewed stay reviewed: `kept`); held back (letgo false),
   // every message is a card; else the policy's mode, the same whoever it is for
-  const mode = t.letgo ? "send" : t.letgo === false ? "review" : messageMode(policy);
+  const letgo = letgoOf(ctx, t);
+  const mode = letgo ? "send" : letgo === false ? "review" : messageMode(policy);
   const send = sends(mode, input.delivery);
   const why = input.why?.trim();
   if (!kept) needsWhy(mode, input.delivery, why);
@@ -777,7 +779,7 @@ export async function send_message(
       gerdrCard: eventCard(ctx, t.id, "reply", text, { kicker: sentKicker(where, d), body: sentWhy(mode, why), files }),
     };
   }
-  const held = heldWhy(t.letgo ? "send" : messageMode(policy), kept, why, t);
+  const held = heldWhy(letgo ? "send" : messageMode(policy), kept, why, t);
   const o = hold(ctx, t.id, text, msg, where, held, files);
   // Earlier drafts to the same conversation still waiting: the user would see two answers to one question (t202)
   const others = pendingFor(find(load(ctx).store, t.id), msg).filter((x) => x.id !== o.id);

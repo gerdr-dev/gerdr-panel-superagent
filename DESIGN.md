@@ -56,6 +56,13 @@
     group title's right click). Tried and dropped, 2026-12-23: the menu item alone (the person couldn't find how to make
     one); an icon on the secretary's row (it read as the secretary's, and was in the way). The sorting room's branches are statuses only: a grouped one
     counts under 进行中 there.
+  - **A group can be let go** (2026-12-30, the person: dragging into a group could turn Let it go on): `letgo` on the group
+    (`groups.letgo`, its menu, a tick when making one). Off for a new group, the person's pick: a group is mostly for
+    sorting, and sorting must not make a worker send messages in their name unseen. A task in it follows it
+    (`_letgo.ts` `letgoOf`: the task's own choice, else the group, else the policies). Never written on the task: dragged
+    out again it would have stayed let go, unnoticed. The gates, red lines and people still reviewed are those of the
+    task's own switch. The mark is on the group's title, not on each row (▷▷ on a row stays "set on this task"); the pane's
+    title bar has it, the group's title not being in sight there. Workers are told on every change (`groups.ts` `tell`).
   - **Not done**: the whole list switched to groups by repository (it hides where each task stands, and a long-running
     conversation isn't a repository's); putting them under the secretary's chats (those speak as the secretary, not as
     a worker in a repository); listing Code's own conversations (the secretary knows nothing of them, see 导入).

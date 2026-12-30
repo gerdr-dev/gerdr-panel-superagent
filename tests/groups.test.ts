@@ -1,9 +1,11 @@
 // bun test tests/groups.test.ts — the person's own groups: membership, order, and what they change of a task.
 import { expect, test } from "bun:test";
 import { load } from "../local/_store";
-import { create, get, put, remove, rename, shift } from "../local/groups";
+import { agentText, letgoGroup, letgoOf } from "../local/_letgo";
+import { edit } from "../local/tasks";
+import { create, get, letgo, put, remove, rename, shift } from "../local/groups";
 
-function panel() {
+function panel(notes: string[] = []) {
   const task = (id: string, status: string) => ({ id, status, title: id, session: `s-${id}`, updatedAt: 5, createdAt: 5 });
   const files = new Map([["user/settings.json", JSON.stringify({ generalSeeded: true })]]);
   for (const [id, st] of [["t1", "running"], ["t2", "running"], ["t3", "review"], ["t4", "dropped"]]) files.set(`user/data/reqs/${id}.json`, JSON.stringify({ id, tasks: [task(id, st)] }));
@@ -17,7 +19,7 @@ function panel() {
       read: (p: string) => files.get(p),
       write: (p: string, body: string) => files.set(p, body),
     },
-    sessions: { agents: () => [], get: () => null },
+    sessions: { agents: () => [], get: () => null, note: (id: string, key: string, text: string) => notes.push(`${id} ${key} ${/no longer/.test(text) ? "off" : /through its group/.test(text) ? "on" : "other"}`) },
   } as unknown as Ctx;
 }
 const task = (ctx: Ctx, id: string) => load(ctx).store.tasks.find((t) => t.id === id)!;
@@ -54,4 +56,41 @@ test("groups are renamed, reordered and deleted, their tasks kept; ids aren't re
   expect(task(ctx, "t1").status).toBe("running");
   await create({ name: "D" }, ctx);
   expect(get({}, ctx).groups.map((g) => g.id)).toEqual(["g2", "g3"]);
+});
+
+test("a let-go group lets go what is in it, for as long as it is there; the task's own choice comes first", async () => {
+  const notes: string[] = [];
+  const ctx = panel(notes);
+  const says = (id: string) => {
+    const t = task(ctx, id);
+    return agentText(ctx, "worker", t.repo, t.letgo, t.holdReason, letgoGroup(ctx, t));
+  };
+  await create({ name: "Sorting", task: "t1" }, ctx);
+  expect(letgoOf(ctx, task(ctx, "t1"))).toBeUndefined();
+  expect(notes).toEqual([]);
+
+  await create({ name: "Go", letgo: true }, ctx);
+  await put({ task: "t1", group: "g2" }, ctx);
+  expect(letgoOf(ctx, task(ctx, "t1"))).toBe(true);
+  expect(task(ctx, "t1").letgo).toBeUndefined();
+  expect(says("t1")).toContain('through the group it is in, "Go"');
+  // Reordered in it: nothing changed, nothing said
+  await put({ task: "t1", group: "g2", at: 0 }, ctx);
+  await put({ task: "t1", group: "g1" }, ctx);
+  expect(letgoOf(ctx, task(ctx, "t1"))).toBeUndefined();
+  letgo({ id: "g1", on: true }, ctx);
+  letgo({ id: "g1", on: false }, ctx);
+  expect(notes).toEqual(["on", "off", "on", "off"].map((x) => `s-t1 mode:letgo ${x}`));
+
+  // Set to ask everything: the group doesn't open it, and its worker isn't told of the group
+  notes.length = 0;
+  edit({ id: "t2", letgo: false }, ctx);
+  await put({ task: "t2", group: "g2" }, ctx);
+  expect(letgoOf(ctx, task(ctx, "t2"))).toBe(false);
+  expect(notes).toEqual(["s-t2 mode:letgo other"]);
+  // Back to following: the group it is in
+  edit({ id: "t2", letgo: null } as any, ctx);
+  expect(notes[1]).toBe("s-t2 mode:letgo on");
+  remove({ id: "g2" }, ctx);
+  expect(notes[2]).toBe("s-t2 mode:letgo off");
 });

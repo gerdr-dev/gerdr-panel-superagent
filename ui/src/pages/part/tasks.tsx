@@ -14,6 +14,7 @@ import { useListGroups, useOwnGroups } from "../../lib/groups";
 import { L } from "../../lib/i18n";
 import { type Task, useTasks } from "../../lib/tasks";
 import { showInCode, useCodeSession } from "../../lib/view";
+import { GroupLetGo } from "../../components/RunMode";
 
 // A part (Gerdr lists every file in pages/part/, shown by the comment heading it): the task list on its own, for a block of a composed panel or a pane (the person,
 // 2026-12-16: the panel offered the secretary, 去向 and the sorting room but not the list itself). The panel's own
@@ -83,7 +84,7 @@ export default function TasksPart() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-1.5 py-1.5">
         {!tasks && <div className="p-3 text-[12px] text-muted-foreground">{L("加载中…", "Loading…")}</div>}
-        {tasks && groups.mine.map((g) => <OwnGroupRows key={g.id} id={g.id} name={g.name} tasks={g.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />)}
+        {tasks && groups.mine.map((g) => <OwnGroupRows key={g.id} id={g.id} name={g.name} letgo={g.letgo} tasks={g.tasks} row={(t) => <Row key={t.id} t={t} current={(!!t.session && t.session === cur) || detail === t.id} onOpen={() => open(t)} />} />)}
         {tasks &&
           ORDER.map((g) => {
             const [isOpen, toggle] = folds[g];
@@ -113,7 +114,7 @@ export default function TasksPart() {
 }
 
 /** A group of the person's own (lib/groups.ts), above the statuses as in the panel's list. */
-function OwnGroupRows({ id, name, tasks, row }: { id: string; name: string; tasks: Task[]; row: (t: Task) => React.ReactNode }) {
+function OwnGroupRows({ id, name, letgo, tasks, row }: { id: string; name: string; letgo: boolean; tasks: Task[]; row: (t: Task) => React.ReactNode }) {
   const [open, toggle] = useFold(`own-${id}`);
   const you = tasks.filter(waitsOn).length;
   return (
@@ -121,6 +122,7 @@ function OwnGroupRows({ id, name, tasks, row }: { id: string; name: string; task
       <button className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground" onClick={toggle}>
         <Folder className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate">{name}</span>
+        {letgo && <GroupLetGo />}
         <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />
         <span className="flex-1" />
         {you > 0 && <span className="rounded-full bg-warn/15 px-1.5 text-[10.5px] text-warn">{L("等你 {n}", "Needs you {n}", { n: you })}</span>}

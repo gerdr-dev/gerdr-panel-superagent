@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
 import { taskWindow } from "./TaskWindow";
 import { ConfirmItem, RowMenu, type RowMenuItem } from "./RowMenu";
-import { letgoChoices, ModeBadge, ModeIcon, modeItems, modeText, modesOf, type Mode } from "./RunMode";
+import { GroupLetGo, letgoChoices, ModeBadge, ModeIcon, modeItems, modeText, modesOf, type Mode } from "./RunMode";
 import { ago, createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { useLetgoNow } from "../lib/letgoNow";
 import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
@@ -37,7 +37,7 @@ const { StatusDot, dotStatus } = core as unknown as {
   StatusDot?: (p: { status?: string; unread?: boolean; className?: string }) => React.ReactNode;
   dotStatus?: (s: { status: string; tasks?: { status: string }[] }) => string | undefined;
 };
-const toast = (core as unknown as { toast?: { error?: (m: string) => unknown } }).toast;
+const toast = (core as unknown as { toast?: ((m: string) => unknown) & { error?: (m: string) => unknown } }).toast;
 const useUnread = (core as unknown as { useUnread?: (id: string | undefined) => boolean }).useUnread;
 
 /** A row's green dot for a group's title: one per conversation, as the unread set is read one id at a time. */
@@ -84,7 +84,7 @@ const STATUS_ICON: Record<Status, React.ReactNode> = {
  * row above it. Not bigger or bolder; `count` and the arrow stay muted (the person, 2026-12-23).
  */
 const GROUP_NAME = "text-foreground";
-function FoldTitle({ open, onClick, icon, label, count, menu, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number; /** Its right-click (a phone: long-press) items */ menu?: () => RowMenuItem[]; children?: React.ReactNode }) {
+function FoldTitle({ open, onClick, icon, label, count, mark, menu, children }: { open: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number; /** After the name */ mark?: React.ReactNode; /** Its right-click (a phone: long-press) items */ menu?: () => RowMenuItem[]; children?: React.ReactNode }) {
   const arrow = <ChevronRight className={clsx("size-3 shrink-0 transition-transform", open && "rotate-90")} />;
   const title = (
     <button className="flex h-7 w-full items-center gap-2 rounded-md pr-1 pl-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground max-md:h-9" onClick={onClick}>
@@ -92,6 +92,7 @@ function FoldTitle({ open, onClick, icon, label, count, menu, children }: { open
       <span className="flex min-w-0 items-center gap-1">
         <span className={clsx("min-w-0 truncate", GROUP_NAME)}>{label}</span>
         {count !== undefined && <span className="shrink-0 tabular-nums">{count}</span>}
+        {mark}
         {arrow}
       </span>
       <span className="flex-1" />
@@ -378,6 +379,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // The groups, by the rule the sorting room counts its branches with too (lib/groups.ts)
   // `mine`: the person's own groups, whose tasks are long-running and not counted under a status (DESIGN.md「自建分组」)
   const { mine, running, review, todo, done } = listGroups(all, (t) => untouched(t) && !paneOf.has(t.session!), ownGroups);
+  // The let-go group a task is in, and goes by unless it has a choice of its own (local/_letgo.ts letgoGroup): from the
+  // kept groups, as one to review isn't drawn in its group but still goes by it
+  const goGroup = new Map(ownGroups.filter((g) => g.letgo).flatMap((g) => g.tasks.map((id) => [id, g.name] as const)));
   const groupOf = new Map(mine.flatMap((g) => g.tasks.map((t) => [t.id, g] as const)));
   // 设置 → 任务列表 →「进行中」的排序 (settings.runningOrder): "recent" is by time alone — nothing pulled to the top,
   // not what waits on the person and not what is running (the person, 2026-12-05). "waiting-first" is the default:
@@ -478,7 +482,11 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const groupErr = (e: any) => toast?.error?.(String(e?.message ?? e));
   /** Into a group of the person's own (null: out of it), at place `at` in it counted without the task, else last. */
   const toGroup = (t: Task, group: string | null, at?: number) => {
-    void changeGroups("put", { task: t.id, group, ...(at !== undefined ? { at } : {}) }, placed(ownGroups, t.id, group, at)).catch(groupErr);
+    void changeGroups("put", { task: t.id, group, ...(at !== undefined ? { at } : {}) }, placed(ownGroups, t.id, group, at)).then(() => {
+      // Said once it holds: a drop is easily just meant as sorting
+      const g = ownGroups.find((x) => x.id === group);
+      if (g?.letgo && t.letgo === undefined && !goGroup.has(t.id)) toast?.(L("「{t}」已放行：跟随分组「{g}」", "\"{t}\" is let go, following its group \"{g}\"", { t: t.title, g: g.name }));
+    }, groupErr);
   };
   /** A row dropped on a group, or on a row of it (`on`): it takes that row's place, the way it was dragged past it. */
   const dropIn = (group: string, row: { session?: string; task?: string }, on?: string) => {
@@ -491,14 +499,20 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   };
   // Naming a group: a new one (with the task to put in it), or an old one renamed
   const [naming, setNaming] = useState<{ id?: string; name?: string; task?: string } | null>(null);
-  const saveGroup = (name: string) => {
+  const saveGroup = (name: string, letgo: boolean) => {
     if (!naming) return;
-    void (naming.id ? changeGroups("rename", { id: naming.id, name }) : changeGroups("create", { name, ...(naming.task ? { task: naming.task } : {}) })).catch(groupErr);
+    void (naming.id ? changeGroups("rename", { id: naming.id, name }) : changeGroups("create", { name, ...(letgo ? { letgo } : {}), ...(naming.task ? { task: naming.task } : {}) })).catch(groupErr);
   };
   // On every group's title, so making one doesn't take scrolling down to the line at the list's end
   const newGroupMenu = (): RowMenuItem[] => [{ id: "new", label: L("新建分组…", "New group…"), icon: <FolderPlus />, onSelect: () => setNaming({}) }];
   const groupMenu = (g: (typeof mine)[number], i: number): RowMenuItem[] => [
     { id: "rename", label: L("重命名分组", "Rename group"), icon: <Pencil />, onSelect: () => setNaming({ id: g.id, name: g.name }) },
+    {
+      id: "letgo",
+      label: g.letgo ? L("关掉 Let it go（任务回到跟随策略）", "Turn Let it go off (its tasks follow the policies again)") : L("打开 Let it go（里面的任务放行）", "Turn Let it go on (for the tasks in it)"),
+      icon: <ModeIcon mode="letgo" />,
+      onSelect: () => void changeGroups("letgo", { id: g.id, on: !g.letgo }, ownGroups.map((x) => (x.id === g.id ? { ...x, letgo: !g.letgo } : x))).catch(groupErr),
+    },
     ...(i > 0 ? [{ id: "up", label: L("上移", "Move up"), icon: <MoveUp />, onSelect: () => void changeGroups("shift", { id: g.id, by: -1 }).catch(groupErr) }] : []),
     ...(i < mine.length - 1 ? [{ id: "down", label: L("下移", "Move down"), icon: <MoveDown />, onSelect: () => void changeGroups("shift", { id: g.id, by: 1 }).catch(groupErr) }] : []),
     ...newGroupMenu(),
@@ -528,7 +542,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       .filter((to) => (to !== t.status || groupOf.has(t.id)) && (t.session || to === "running"))
       .map((to) => ({ id: `move-${to}`, label: t.status === "todo" ? L("派出去", "Hand out") : L("移到{s}", "Move to {s}", { s: LABEL[to] }), icon: ICON[to], onSelect: () => (t.status === "todo" ? void move(t, to) : onMove(to, { task: t.id })) })),
     ...(settings ? [groupItems(t)] : []),
-    ...(settings ? modeItems(t, (m, on) => flipMode(t, m, on)) : []),
+    ...(settings ? modeItems(t, (m, on) => flipMode(t, m, on), goGroup.get(t.id)) : []),
     // Its number, which the row no longer shows (TaskLine): read here, a click copies it
     ...(settings ? [{ id: "copy-id", label: L("复制任务 id（{id}）", "Copy task id ({id})", { id: t.id }), icon: <Copy />, onSelect: () => void runTaskAction(act, t, "copy") }] : []),
     { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
@@ -659,7 +673,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // Each switch that's on, its own tag in the title bar: the icon alone, its words on hover (the person, 2026-12-19:
     // 「详情顶上的标签现在太多了……只留下 icon」); a tap gives the way to switch it off
     // Paused receiving isn't tagged there, only in the menus (恢复接收消息): the person, 2026-12-19
-    const flags: CodePaneTag[] = modesOf(t).filter((m) => m !== "paused").map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m).hint, items: letgoChoices(t, (x, on) => flipMode(t, x, on)) }));
+    const flags: CodePaneTag[] = (t.letgo === undefined && goGroup.has(t.id) ? (["letgo"] as Mode[]) : modesOf(t).filter((m) => m !== "paused")).map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m).hint, items: letgoChoices(t, (x, on) => flipMode(t, x, on), goGroup.get(t.id)) }));
     if (at === "todo") return flags.length ? [status, ...flags] : status;
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
     // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
@@ -1031,6 +1045,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         <OwnGroupBlock
           key={g.id}
           name={g.name}
+          letgo={g.letgo}
           menu={() => groupMenu(g, i)}
           onDrop={(row) => dropIn(g.id, row)}
           gap={ownOpen(g.id) && g.tasks.length > 0}
@@ -1256,10 +1271,10 @@ function useOwnFolds(): [(id: string) => boolean, (id: string) => void] {
 }
 
 /** A group of the person's own: its title (right click or a long press: rename, move, delete) and its rows. */
-function OwnGroupBlock({ name, gap, open, onFold, menu, onDrop, hint, onNew, children }: { name: string; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
+function OwnGroupBlock({ name, letgo, gap, open, onFold, menu, onDrop, hint, onNew, children }: { name: string; letgo: boolean; gap: boolean; open: boolean; onFold: () => void; menu: () => RowMenuItem[]; onDrop: (row: { session?: string; task?: string }) => void; hint: React.ReactNode; onNew?: () => void; children: React.ReactNode }) {
   return (
     <Drop gap={gap} onDrop={onDrop}>
-      <FoldTitle open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name} menu={menu}>
+      <FoldTitle open={open} onClick={onFold} icon={<Folder className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />} label={name} mark={letgo && <GroupLetGo />} menu={menu}>
         {hint}
         {onNew && (
           <span

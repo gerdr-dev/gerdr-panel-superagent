@@ -10,32 +10,51 @@
 // secretary, a detail page) shows there, and is back in its group once in progress again.
 
 import { find, load as loadTasks } from "./_store";
-import { USER } from "./_user";
+import { noticeAgent } from "./_store";
+import { inGroupNote } from "./_letgo";
+import { GROUPS_FILE as FILE, letGoIn, loadGroups as load, type Data, type Group } from "./_groups";
 import { L, setLang } from "./_i18n";
 import { setStatus } from "./tasks";
 
-const FILE = `${USER}/data/groups.json`;
-export type Group = { id: string; name: string; /** Task ids, in the order the person gave them */ tasks: string[] };
-type Data = { next: number; groups: Group[] };
+export type { Group };
 
-function load(ctx: Ctx): { data: Data; etag?: string } {
-  const st = ctx.fs.stat(FILE);
-  if (!st) return { data: { next: 1, groups: [] } };
-  // Not caught: read as empty, a broken file would be written over with the next change
-  return { data: JSON.parse(ctx.fs.read(FILE)), etag: st.etag };
-}
-
-/** Read, change, write back; again when another run wrote in between. */
+/** Read, change, write back; again when another run wrote in between. Tells the workers it lets go or no longer does. */
 function change(ctx: Ctx, fn: (d: Data) => void): { groups: Group[] } {
   for (let i = 0; ; i++) {
     const { data, etag } = load(ctx);
+    const was = letGoIn(data);
     fn(data);
     try {
       ctx.fs.write(FILE, JSON.stringify(data, null, 2) + "\n", etag ? { etag } : undefined);
-      return { groups: data.groups };
     } catch (e) {
       if (i >= 4) throw e;
+      continue;
     }
+    tell(ctx, was, letGoIn(data));
+    return { groups: data.groups };
+  }
+}
+
+/**
+ * A note to each worker whose task starts or stops going by a let-go group, whichever way that came about (dragged in or
+ * out, the group switched or deleted). One with a choice of its own goes by that: nothing changed for it.
+ */
+function tell(ctx: Ctx, was: Map<string, string>, now: Map<string, string>) {
+  const ids = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.has(id) !== now.has(id));
+  if (!ids.length) return;
+  for (const t of loadTasks(ctx).store.tasks) {
+    if (!ids.includes(t.id) || t.letgo !== undefined || !t.session || t.status === "done" || t.status === "dropped") continue;
+    const g = now.get(t.id);
+    // The key of the task's own switch (tasks.ts edit): only the last of them still holds
+    if (g !== undefined) noticeAgent(ctx, t.session, "mode:letgo", inGroupNote(g), L("分组「{g}」放行了这个任务", "The group \"{g}\" let this task go", { g }));
+    else
+      noticeAgent(
+        ctx,
+        t.session,
+        "mode:letgo",
+        `[Task panel] This task is no longer let go through the group "${was.get(t.id)}": go by my_task's letgo (none: ask as usual).`,
+        L("分组「{g}」不再放行这个任务", "The group \"{g}\" no longer lets this task go", { g: was.get(t.id)! }),
+      );
   }
 }
 
@@ -64,14 +83,14 @@ export function groupNames(ctx: Ctx): Record<string, string> {
   return Object.fromEntries(load(ctx).data.groups.flatMap((g) => g.tasks.map((t) => [t, g.name])));
 }
 
-/** A new group, last. { name, task?: a task to put in it } */
-export async function create(input: { name: string; task?: string }, ctx: Ctx) {
+/** A new group, last. { name, task?: a task to put in it, letgo?: let go what is in it (off when left out) } */
+export async function create(input: { name: string; task?: string; letgo?: boolean }, ctx: Ctx) {
   setLang(ctx);
   const name = named(input?.name);
   let id = "";
   const r = change(ctx, (d) => {
     id = `g${d.next++}`;
-    d.groups.push({ id, name, tasks: [] });
+    d.groups.push({ id, name, tasks: [], ...(isOn(input.letgo) ? { letgo: true } : {}) });
   });
   return input.task ? put({ task: input.task, group: id }, ctx) : r;
 }
@@ -81,6 +100,17 @@ export function rename(input: { id: string; name: string }, ctx: Ctx) {
   setLang(ctx);
   const name = named(input?.name);
   return change(ctx, (d) => void (of(d, input.id).name = name));
+}
+
+const isOn = (v: unknown) => v === true || v === "true";
+
+/**
+ * Let it go for a whole group: { id, on }. On: the tasks in it are let go while they are there (their workers decide
+ * and send messages without the user), except one with a choice of its own.
+ */
+export function letgo(input: { id: string; on: boolean }, ctx: Ctx) {
+  setLang(ctx);
+  return change(ctx, (d) => void (of(d, input.id).letgo = isOn(input.on) || undefined));
 }
 
 /** Moves a group up (by: -1) or down (by: 1) among the groups. { id, by } */

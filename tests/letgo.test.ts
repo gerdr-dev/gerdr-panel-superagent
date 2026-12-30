@@ -7,11 +7,12 @@ import { edit } from "../local/tasks";
 import { diff } from "../local/_config";
 import { normalize } from "../ui/src/lib/settings";
 
-function panel(letgo: object, task: object = {}) {
+function panel(letgo: object, task: object = {}, groups?: object[]) {
   const t = { id: "t1", session: "worker", status: "running", title: "Delivery", repo: "/repo", origin: { id: "e1", source: "chat", key: "dm", reply: { kind: "chat.send" } }, ...task };
   const files = new Map([
     ["user/settings.json", JSON.stringify({ generalSeeded: true, letgo })],
     ["user/data/reqs/t1.json", JSON.stringify({ id: "t1", tasks: [t] })],
+    ...(groups ? [["user/data/groups.json", JSON.stringify({ next: 9, groups })] as [string, string]] : []),
   ]);
   const sent: string[] = [];
   const event = { id: "e1", at: Date.now(), source: "chat", key: "dm", kind: "message", text: "hi", reply: { kind: "chat.send" } };
@@ -122,4 +123,21 @@ test("the secretary is told, with every message, that work not let go is accepte
   expect(first).toContain("still accepted without asking");
   expect(later).toContain("given to you before");
   expect(later).toContain("still accepted without asking");
+});
+
+for (const [name, on, task, goes] of [
+  ["a let-go group sends", true, {}, true],
+  ["a group that isn't let go changes nothing", undefined, {}, false],
+  ["a task held back in a let-go group gets cards", true, { letgo: false }, false],
+] as [string, boolean | undefined, object, boolean][])
+  test(name, async () => {
+    const p = panel({ default: { review: true } }, task, [{ id: "g1", name: "Go", tasks: ["t1"], letgo: on }]);
+    await p.send();
+    expect(p.sent.length).toBe(goes ? 1 : 0);
+  });
+
+test("the policy's people are still reviewed in a let-go group", async () => {
+  const p = panel({ default: { confirm: ["dm"] } }, {}, [{ id: "g1", name: "Go", tasks: ["t1"], letgo: true }]);
+  await p.send();
+  expect(p.sent.length).toBe(0);
 });

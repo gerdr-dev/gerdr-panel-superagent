@@ -9,6 +9,9 @@
 // the policies say (taskOpens), the deciding policy's people still reviewed stay reviewed. Task.letgo false holds it back
 // instead: nothing let go for its worker whatever the policies say (turned off by hand, or the secretary judged by the
 // policy's note that this one needs the user: superagent.ts accept hold).
+// A task with no choice of its own in one of the person's groups that is let go (local/groups.ts letgo) goes as if let go
+// by hand, for as long as it is in there (letgoOf). Read from the group each time, never written on the task: taken out,
+// or the group turned off, it is back to the policies with nothing left behind.
 // Several policies may be in effect at once, each over its repositories: for work in a repository, the first in effect
 // holding there decides (policyFor). Where none does, the default policy does (fallbackOf), untouched: nothing let go. How the agents should judge is that policy's
 // note, put in their messages whole; skills/superagent-panel/references/letgo.md says how the mechanism works.
@@ -16,6 +19,7 @@
 
 import { ANY_REPO, DEFAULT_ID, activeAt, fallbackOf, messageMode, says, GATE_TEXT_EN, HOLD_RULE_AGENT, policyFor as pick, type Gate, type Manual, type Policy } from "../ui/src/lib/letgo";
 import { workflow } from "./_config";
+import { letGoIn, loadGroups } from "./_groups";
 import { DATA, skillFile } from "./_user";
 import { L, lang } from "./_i18n";
 
@@ -100,13 +104,33 @@ const NOT_LET_GO = `Work from outside that isn't let go is still accepted withou
 /** The gates a task's own switch (Task.letgo) opens: those of its worker. */
 const TASK_GATES: Gate[] = ["decide", "message"];
 
+/** The name of the person's let-go group this task goes by; undefined with a choice of its own, or in no such group. */
+export function letgoGroup(ctx: Ctx, t: { id: string; letgo?: boolean }): string | undefined {
+  if (t.letgo !== undefined) return undefined;
+  try {
+    return letGoIn(loadGroups(ctx).data).get(t.id);
+  } catch (e: any) {
+    // A broken file lets nothing go; the worker's tools still work
+    ctx.log(`reading the groups: ${e?.message ?? e}`);
+    return undefined;
+  }
+}
+
+/** A task's Let it go: its own choice, else its group's (true), else undefined: the policies decide. */
+export const letgoOf = (ctx: Ctx, t: { id: string; letgo?: boolean }): boolean | undefined => t.letgo ?? (letgoGroup(ctx, t) !== undefined || undefined);
+
+/** Told to a worker whose task goes by a let-go group from now on. */
+export const inGroupNote = (name: string) =>
+  `[Task panel] The user let this task go through its group "${name}": carry it through without waiting for them to look. Decisions you'd ask them about (ask_human with options) you make yourself, recorded for them; your messages are sent directly. See my_task's letgo.`;
+
 /**
- * Whether `gate` is open for this task's worker: the task let go by hand, held back (letgo false: nothing open), else
- * the policy deciding in its repository.
+ * Whether `gate` is open for this task's worker: the task let go by hand or by its group, held back (letgo false:
+ * nothing open), else the policy deciding in its repository.
  */
-export function taskOpens(ctx: Ctx, gate: Gate, t: { repo?: string; letgo?: boolean }) {
-  if (t.letgo === false) return false;
-  return (!!t.letgo && TASK_GATES.includes(gate)) || opens(ctx, gate, t.repo);
+export function taskOpens(ctx: Ctx, gate: Gate, t: { id: string; repo?: string; letgo?: boolean }) {
+  const letgo = letgoOf(ctx, t);
+  if (letgo === false) return false;
+  return (!!letgo && TASK_GATES.includes(gate)) || opens(ctx, gate, t.repo);
 }
 
 /** The permission mode the deciding policy gives this agent (a role: else its engine's) in this repository; "" = 设置's. */
@@ -198,7 +222,7 @@ const gateLine = (p: Policy, g: Gate) => {
  * people and note (a repository none holds: everything asked). A worker: the one deciding in its repository. "" when
  * nothing of theirs is let go and there's nothing to say: then they work as always, asking.
  */
-export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, taskLetgo?: boolean, holdReason?: string): string {
+export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, taskLetgo?: boolean, holdReason?: string, /** The let-go group it goes by (letgoGroup) */ group?: string): string {
   const c = current(ctx);
   const head = `[Let it go] Now: ${policyText(c, "en")}.`;
   if (who === "worker") {
@@ -212,10 +236,10 @@ export function agentText(ctx: Ctx, who: "secretary" | "worker", repo?: string, 
         `. Work as if nothing were let go: ask them about decisions, and every message you write goes to them as a card to send.`
       );
     }
-    if (taskLetgo) {
+    if (taskLetgo || group !== undefined) {
       const confirm = p.confirm.length ? `\nPeople and conversations the user still reviews (messages to them always go to the user to send): ${p.confirm.join(", ")}` : "";
       return (
-        `[Let it go] The user let this task go (the switch on the task itself): carry it through without waiting for them to look.\n` +
+        `[Let it go] The user let this task go (${group !== undefined ? `through the group it is in, "${group}"` : "the switch on the task itself"}): carry it through without waiting for them to look.\n` +
         `- ${GATE_TEXT_EN.decide.label}: ${GATE_TEXT_EN.decide.open}\n- ${GATE_TEXT_EN.message.label}: ${GATE_TEXT_EN.message.open} (${MESSAGE_LINE.send})${confirm}` +
         `\nWhat only the user can do (signing in, 2FA, approvals, paying) still goes to them; push, merge, release and the like follow their memory's rules as always.\n${RED_LINES}` +
         (p.note ? `\n\nThe note of ${which}:\n${p.note}` : "")
