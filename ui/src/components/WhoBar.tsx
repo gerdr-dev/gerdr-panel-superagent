@@ -25,6 +25,14 @@ function useWorker() {
 }
 
 
+/** What a card is started with: its own choice, else 设置 → worker (only with its agent). As local/tasks.ts workerOf. */
+export function useWho(t: Partial<Who>): Partial<Who> {
+  const w = useWorker();
+  const same = (t.agent || w.agent) === w.agent;
+  const pick = (k: "model" | "effort" | "mode") => t[k] || (same ? w[k] : "") || undefined;
+  return { agent: t.agent || w.agent || undefined, model: pick("model"), effort: pick("effort"), mode: pick("mode") };
+}
+
 /** The entry an agent's own list marks as what it uses unset (claude's effort "" "默认 · …", its model "默认 · …"). */
 const listDefault = (list: AgentChoice[] | undefined) => list?.find((o) => !o.id || /^(默认|default|use the default)/i.test(o.description ?? ""))?.name;
 

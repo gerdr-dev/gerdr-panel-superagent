@@ -14,7 +14,7 @@ import { askSecret, secretNames } from "../lib/bridge";
 import { txt } from "../lib/say";
 import { Menu, type ChatAction } from "../components/Menu";
 import { Trail } from "../components/Trail";
-import { RepoBar, WhoBar } from "../components/WhoBar";
+import { RepoBar, useWho, WhoBar } from "../components/WhoBar";
 import { ago, createdFull, day, findAsk, since, type Ask, type Task } from "../lib/tasks";
 import { run } from "../lib/gerdr";
 import { upload } from "../lib/upload";
@@ -1253,7 +1253,7 @@ function Folded({ text, sent }: { text: string; sent: boolean }) {
   return (
     <>
       <div ref={quote} className={clsx(!open && "max-h-72 overflow-hidden")}>
-        <Md chat className={bubbleSize}>
+        <Md chat user className={bubbleSize}>
           {text}
         </Md>
       </div>
@@ -1316,6 +1316,19 @@ const putInPane = (session: string, pane?: string) =>
   (core as unknown as { showInCodeView?: (s: string, r?: string, o?: { inPane?: string }) => void }).showInCodeView?.(session, undefined, pane ? { inPane: pane } : undefined);
 
 /**
+ * Gerdr's startInPane: the pane is the worker's conversation from the moment it is handed out, its first message said,
+ * and the real one takes over in it. This page drew that itself before (`sent`, for a Gerdr without it): the swap to
+ * the real chat showed an empty "loading" one, then the words laid out a little differently (the person, 2026-12-30).
+ */
+const startInPane = (core as unknown as {
+  startInPane?: (
+    pane: string,
+    o: { text: string; cwd: string; title?: string; files?: { path: string; name: string; mime?: string }[]; agent?: string; mode?: string; model?: string; effort?: string },
+    start: () => Promise<string | undefined>,
+  ) => Promise<boolean>;
+}).startInPane;
+
+/**
  * A 待办 as a conversation not started yet, in a pane of Code (pages/todo/[id].tsx): what it's about as the first
  * message's bubble, and under it the chat's composer (folder, mode, model; Enter assigns). Assigned, the pane becomes
  * its worker's conversation in the same spot, whose first message is that bubble with the composer's words after it
@@ -1345,6 +1358,7 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   // a Gerdr without it
   const draftKey = pane ?? `todo:${t.id}`;
   const draftText = useDraftText(draftKey);
+  const who = useWho(t);
   const boxText = DraftComposer ? draftText : text;
   const composerHandle = useRef<{ focus(): void } | null>(null);
   // The bubble being edited: its words, or null
@@ -1470,12 +1484,32 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
       return;
     }
     // As the worker's first message will read (local/tasks.ts start: the brief, then remarkOf)
-    setSent((edit?.trim() || brief) + (note ? `\n\n## ${L("我的备注", "My notes")}\n${note}` : ""));
+    const said = (edit?.trim() || brief) + (note ? `\n\n${L("## 我的备注", "## My note")}\n${note}` : "");
+    const call = () => act("start", { id: t.id, ...(t.canReply ? { reply: replyOn ? reply : "" } : {}) });
+    // With no repository the secretary finds one first, which takes a while: this page says so until there is a worker
+    if (startInPane && pane && t.repo?.trim()) {
+      // This page goes now: what it saves as it does (below) went with the task already
+      last.current = { ...last.current, sent: said };
+      try {
+        await startInPane(
+          pane,
+          { text: said, cwd: t.repo.trim(), title: t.title, files: [...(t.attachments ?? []), ...files], ...who },
+          async () => ((await call()) as { session?: string } | null)?.session,
+        );
+      } catch (e: any) {
+        // The page is back, a new one, its box the one the words were sent from: thrown, the composer puts them back
+        // there (before what was typed in the chat meanwhile) and says why
+        if (fromBox) throw e;
+        toastError?.(String(e?.message ?? e));
+      }
+      return;
+    }
+    setSent(said);
     setEdit(null);
     setText("");
     let out: unknown;
     try {
-      out = await act("start", { id: t.id, ...(t.canReply ? { reply: replyOn ? reply : "" } : {}) });
+      out = await call();
     } catch (e: any) {
       setSent(null);
       if (!fromBox) setText(note);
@@ -1560,9 +1594,10 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
     <div className="flex h-full min-h-0 flex-col">
       <Trail header={header} task={t.id} version={t.updatedAt} onSession={(id) => openChat(id, t.id)} onTask={(id) => openTask(id)} />
       <div className="min-h-0 flex-1 overflow-y-auto" onClick={clickToType}>
-        <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-7 pb-6 text-sm">
+        <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-6 pb-6 text-sm">
           {bubbleText && (
-            <div className="flex flex-col items-end gap-1">
+            // Its column as the chat's messages have it (95% of the page, the bubble 80% of that): the same lines, in place
+            <div className="ml-auto flex w-full max-w-[95%] flex-col items-end gap-1">
               {/* Grey while it hasn't gone out, told apart from the person's sent messages (the person, 2026-12-12); the
                   chat's own colour once sent, as the worker's conversation will draw it. Not half transparent meanwhile:
                   dimming, then the chat's full one in its place, read as a flash (the person, 2026-12-24) */}
