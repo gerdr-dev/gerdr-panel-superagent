@@ -53,3 +53,12 @@ test("a branch has its folder and agent while its worker starts", async () => {
   await run({ cwd: "/code/shop", continueFrom: "s0", fork: true }, ctx);
   expect(during).toEqual([["/code/shop", "codex", undefined]]);
 });
+
+test("begun with a message: it has its words before the message is there", async () => {
+  let during: unknown;
+  const ctx = panel((c) => (during = load(c).store.tasks.map((t) => [t.title, t.begun, t.autoTitle])));
+  const made = await run({ cwd: "/code/shop", agent: "claude", title: "Fix the cart" }, ctx);
+  expect(during).toEqual([["Fix the cart", true, true]]);
+  // Its row comes with the answer
+  expect(Object.values(made.parts).flat()).toMatchObject([{ id: made.task, session: "s1", title: "Fix the cart" }]);
+});

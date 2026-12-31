@@ -332,6 +332,9 @@ function taskRow(ctx: Ctx, t: Task, sess: any, kids: ReturnType<typeof liveHelpe
   };
 }
 
+/** One task as `view` gives it, by its file: for a function that made it to answer with, sparing the page a second trip. */
+export const viewOf = (id: string, ctx: Ctx): Record<string, unknown[]> => view({ parts: [`${PARTS}/${id}.json`] }, ctx).parts;
+
 function isPart(file: string) {
   return typeof file === "string" && file.startsWith(PARTS + "/") && /^[\w.-]+\.json$/.test(file.slice(PARTS.length + 1));
 }
@@ -547,7 +550,9 @@ function stopWhy(t: Task, sess: any, s?: Store): Text {
   if (!sess) return T(!t.session && Date.now() - t.updatedAt < 60_000 ? "superagent.stop.starting" : "superagent.stop.closed");
   // Never had a turn: a conversation the person opened themselves (local/blank.ts, a fork) starts quiet and waits for
   // their first message; it hasn't stopped anything (the row said 停下了 the moment it was opened, 2026-11-25)
-  if (!sess.stopReason && !String(sess.reply ?? sess.lastText ?? "").trim() && !sess.personSaid) return T("superagent.stop.notStarted");
+  if (!sess.stopReason && !String(sess.reply ?? sess.lastText ?? "").trim() && !sess.personSaid)
+    // begun: said already, and on its way here (a picture takes a phone seconds to send)
+    return T(t.begun && Date.now() - t.createdAt < 60_000 ? "superagent.stop.starting" : "superagent.stop.notStarted");
   if (s && repliedLast(s, t)) return T("superagent.stop.replied");
   // ui/src/lib/tasks.ts compares this one ("停下了" / "Stopped"): keep both exact
   return T("superagent.stop.stopped");

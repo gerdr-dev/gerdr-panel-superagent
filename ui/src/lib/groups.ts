@@ -18,10 +18,11 @@ const starting = (t: Task) => blank(t) && !t.session;
 /**
  * A task started here whose conversation nothing was said in yet (`s`: its conversation, if known), or isn't there yet.
  * The latter was listed as a stand-in, 新任务 / 对话关掉了 with no icon and no folder, until the real row took its place
- * (the person, 2026-12-31). The pane shows what was said from the moment it's sent, so the list can wait for the real one.
+ * (the person, 2026-12-31). One begun with a message (`begun`) is listed once its conversation is there, not once
+ * the message is.
  */
 export function unspoken(t: Task, s: Sess | undefined) {
-  return starting(t) || (blank(t) && !!s && silent(s));
+  return starting(t) || (blank(t) && !t.begun && !!s && silent(s));
 }
 
 /** A group of the person's own (local/groups.ts), for conversations that go on for good: its tasks' ids, in order. */
@@ -136,6 +137,6 @@ export function useListGroups(tasks: Task[] | null | undefined, own?: OwnGroup[]
   return useMemo(() => {
     const quiet = new Set(quietKey.split(" "));
     const panes = new Set(paneKey.split(" "));
-    return listGroups(tasks ?? [], (t) => starting(t) || (blank(t) && quiet.has(t.session!) && !panes.has(t.session!)), own);
+    return listGroups(tasks ?? [], (t) => starting(t) || (blank(t) && !t.begun && quiet.has(t.session!) && !panes.has(t.session!)), own);
   }, [tasks, quietKey, paneKey, own]);
 }

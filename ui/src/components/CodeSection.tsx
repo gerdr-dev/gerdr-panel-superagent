@@ -185,7 +185,7 @@ export function CodeSection() {
 /** The panel's working part, around CodeView: follows the tasks and the panes, gives Code's menus and pages our items, and draws the list. */
 export function Fusion({ children }: { children: React.ReactNode }) {
   const [doneOpen, foldDone] = useFold("done");
-  const { tasks, act, doneCount, doneLoaded } = useTasks({ needDone: doneOpen });
+  const { tasks, act, take, doneCount, doneLoaded } = useTasks({ needDone: doneOpen });
   const cur = useCodeSession();
   const switching = useRef(new Set<string>());
   const rows = useCodeRows();
@@ -344,7 +344,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   useCodeStart(async (o) => {
     const group = newFront && !o.continueFrom && ownGroups.some((g) => g.id === startIn.current) ? startIn.current : "";
     startIn.current = "";
-    return (await run<{ session: string }>("blank.run", { ...o, ...(group ? { group } : {}) })).session;
+    const made = await run<{ session: string; parts?: Parameters<typeof take>[0] }>("blank.run", { ...o, ...(group ? { group } : {}) });
+    take(made.parts);
+    return made.session;
   });
   // So Code's page and tab for it say so too, not 新会话 (the person, 2026-11-27: 「Super Agent 里不要新对话，叫新任务」)
   useCodeNoun(L("新任务", "New task"));

@@ -81,6 +81,8 @@ export type Task = {
   prompt?: string;
   /** Opened by the person as an empty chat: `prompt` is a stand-in, not their words (local/blank.ts) */
   blank?: boolean;
+  /** blank, with their first message on its way: `title` is its words */
+  begun?: boolean;
   repo?: string;
   agent?: string;
   model?: string;
@@ -139,6 +141,7 @@ export type Task = {
 const onPanelFiles = (core as unknown as { onPanelFiles?: (panel: string, fn: (path: string | null) => void) => () => void }).onPanelFiles;
 const reqPath = "user/data/reqs/";
 type Row = Omit<Task, "ready"> & { cards?: Record<string, unknown>; activityAt: number; userActivityAt: number; answeredAt: number };
+/** Tasks by the file they are in, as tasks.view gives them. */
 type Parts = Record<string, Row[]>;
 type Helper = Pick<CoreSession, "id" | "title" | "status" | "waiting" | "waitingKind" | "waitingSince" | "reportTo" | "parent" | "tags">;
 type TaskView = { parts: Parts; project: string; doneCount?: number };
@@ -515,7 +518,10 @@ export function useTasks(opts?: { needDone?: boolean }) {
       });
     return result;
   };
-  return { tasks, act, doneCount, doneLoaded };
+  // Tasks a function that made them answered with: here at once, without the page asking what changed, one more round
+  // trip (a second from a phone). What is known already came later than the answer was made, and stays.
+  const take = (made: Parts | undefined) => made && setParts((previous) => previous && { ...made, ...previous });
+  return { tasks, act, take, doneCount, doneLoaded };
 }
 
 const JUST_NOW = L("刚刚", "just now");
