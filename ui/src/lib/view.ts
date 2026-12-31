@@ -27,7 +27,7 @@ type Core = {
   useCodeRows?: (of?: "here" | "code") => CodeRowInfo[];
   newCodeTab?: (opts?: { cwd?: string }) => void;
   closeCodeDrawer?: () => void;
-  useCodePaneTag?: (fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null) => void;
+  useCodePaneTag?: (fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodePaneTag | CodePaneTag[] | null) => void;
   jumpInCode?: (session: string, ref: string) => void;
   useCodeDirs?: (dirs: { path: string; name?: string; color?: string }[]) => void;
   useCodeNoun?: (noun: string) => void;
@@ -35,7 +35,9 @@ type Core = {
   useCodeOverview?: (sessions: string[]) => void;
   useCodeNumber?: (session?: string) => number | undefined;
   useCodeStart?: (fn: (o: { agent: string; cwd: string; mode?: string; agentPlugins?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>) => void;
-  useCodeRowMenu?: (fn: (row: { pane: string; session?: string }) => CodeMenuItem[]) => void;
+  codePageRows?: boolean;
+  useCodePage?: (fn: (page: { key: string; path: string }) => { dir?: string; task?: boolean } | null) => void;
+  useCodeRowMenu?: (fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodeMenuItem[]) => void;
   codeSessionMenu?: (session: string) => CodeMenuItem[];
   useCodeRowDrop?: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => (el: HTMLElement | null) => void;
   showInCodeView?: (session: string, replace?: string) => void;
@@ -75,9 +77,13 @@ export const useCodeRows: (of?: "here" | "code") => CodeRowInfo[] = c.useCodeRow
 /** A place Code's rows can be dropped on (a group of ours). Without it (an older Gerdr): nothing lands, the buttons still move. */
 export const useCodeRowDrop: (fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void) => (el: HTMLElement | null) => void = c.useCodeRowDrop ?? (() => () => {});
 /** `confirm`: the first pick shows this text, the second runs it. An older Gerdr ignores it and runs on the first. */
-export type CodeMenuItem = { id: string; label: string; icon?: ReactNode; disabled?: boolean; confirm?: string; onSelect?: () => void; children?: CodeMenuItem[] };
+export type CodeMenuItem = { id: string; label: string; icon?: ReactNode; disabled?: boolean; confirm?: string; danger?: boolean; count?: number; place?: "low" | "end"; onSelect?: () => void; children?: CodeMenuItem[] };
 /** Our items in a pane's ⋯ menu and its row's right-click menu (移到…). Without it (an older Gerdr): none there. */
-export const useCodeRowMenu: (fn: (row: { pane: string; session?: string }) => CodeMenuItem[]) => void = c.useCodeRowMenu ?? (() => {});
+export const useCodeRowMenu: (fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodeMenuItem[]) => void = c.useCodeRowMenu ?? (() => {});
+/** Both of these are asked about our pages too (a 待办's): its title bar is Gerdr's, as a task's. An older Gerdr: the page draws its own. */
+export const pageRows = !!c.codePageRows;
+/** What a page of ours in a pane stands for: its directory in the title bar, and no × (a task has none). An older Gerdr: neither. */
+export const useCodePage: NonNullable<Core["useCodePage"]> = c.useCodePage ?? (() => {});
 /** Gerdr's own items for one of our conversations without a pane (标为已读, 在右侧分屏打开, 重命名会话): what Code's row has besides ours. Without it (an older Gerdr): none. */
 export const codeSessionMenu = (session: string): CodeMenuItem[] => c.codeSessionMenu?.(session) ?? [];
 /** The folders offered on Code's new-conversation page while we show: ours (设置 → 仓库), not Code's workspaces. */
@@ -106,7 +112,7 @@ export const closeCodeDrawer = () => c.closeCodeDrawer?.();
 /** `short`: what it reads on a phone instead of `label` ("": the icon alone). A Gerdr before 2026-12-01 shows `label`. */
 export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
 /** A tag after a pane's title (a task's number and status, tapped to move it). Without it (an older Gerdr): none. */
-export const useCodePaneTag: (fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null) => void = c.useCodePaneTag ?? (() => {});
+export const useCodePaneTag: (fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodePaneTag | CodePaneTag[] | null) => void = c.useCodePaneTag ?? (() => {});
 /**
  * Show a conversation in Code scrolled to one of its cards (a question waiting on the person). An older Gerdr: just shows it.
  * `ref` is the card's own ref (a tool result's gerdrCard.ref), which the caller works out from the ask: core matches whole

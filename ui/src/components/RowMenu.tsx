@@ -2,7 +2,7 @@ import { ContextMenu } from "radix-ui";
 import { ChevronRight } from "lucide-react";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from "react";
 
-export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; confirm?: string; onSelect?: () => void; children?: RowMenuItem[]; /** With `children`: unfolded when the menu opens */ open?: boolean };
+export type RowMenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; disabled?: boolean; confirm?: string; /** Where in a pane's ⋯ menu (Gerdr's CodeMenuItem) */ place?: "low" | "end"; onSelect?: () => void; children?: RowMenuItem[]; /** With `children`: unfolded when the menu opens */ open?: boolean };
 
 // The size of Gerdr's own menus (its components/ui/dropdown-menu.tsx), on a phone too: they aren't enlarged there, and
 // ours were once, which showed as soon as the two were seen side by side. Any other menu here takes this, not its own.
@@ -38,7 +38,7 @@ export function ConfirmItem({ as: Item, item: it }: { as: ComponentType<{ disabl
  * outside the panel's own area.
  *
  * `items` is asked when the menu opens (what Gerdr says of the conversation, unread or not, is read then). An item with
- * `children` unfolds them under it in place, as Code's row menu does (更换 agent...).
+ * `children` unfolds them under it in place, as Code's row menu does (更换 agent).
  */
 export function RowMenu({ items, children }: { items: () => RowMenuItem[]; children: ReactNode }) {
   return (

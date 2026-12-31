@@ -9,6 +9,7 @@ import { L } from "../lib/i18n";
 import { WholeWindow } from "../lib/portal";
 import { useSearchItems } from "../lib/search";
 import { AskDialog, NewTaskDialog, runTaskAction, TaskDetail } from "./TaskDetail";
+import { trailItem, useTrails } from "./Trail";
 import { ImportDialog } from "./ImportDialog";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Command, CommandItem, CommandList, CommandSeparator } from "./ui/command";
@@ -17,7 +18,7 @@ import { ConfirmItem, RowMenu, type RowMenuItem } from "./RowMenu";
 import { GroupLetGo, letgoChoices, ModeBadge, ModeIcon, modeItems, modeText, modesOf, type Mode } from "./RunMode";
 import { ago, createdFull, openAsks, type Task, useTasks, type Wait } from "../lib/tasks";
 import { useLetgoNow } from "../lib/letgoNow";
-import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
+import { CodeRow, rowLoose, type CodeRowInfo, closeCodeDrawer, newCodeTab, useCodeDirs, useCodeNoun, useCodeStart, useCodeOrder, useCodeOverview, useCodeNumber, openSettings, showInCode, useCodeRowDrop, useCodePage, useCodePaneTag, jumpInCode, useCodeRowMenu, codeSessionMenu, useCodeRows, useCodeSession, useCodeCloseFallback, askCardRef, onOpenTask, usePanelPlace, type CodePaneTag } from "../lib/view";
 import { usePanelChange, usePanelVisible, useRefresh, useSessions } from "../lib/visible";
 import { listGroups, placed, unspoken, useOwnGroups } from "../lib/groups";
 import { movedTo } from "../lib/groupOrder";
@@ -473,9 +474,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       toast?.error?.(String(e?.message ?? e));
     }
   };
-  // In the warning red, like 放弃任务: it sets aside everything waiting on the person at once (the person, 2026-12-14).
+  // In the ordinary colour: red at the head of the menu looked bad (the person, 2026-12-31); only its second click is.
   // Two clicks: it sits right under the items one opens the menu for, and can't be undone (the person, 2026-12-28)
-  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, danger: true, confirm: L("再点一次确认忽略", "Click again to ignore all"), onSelect: fn });
+  const ignoreItem = (fn: () => void) => ({ id: "ignore-all", label: L("忽略所有", "Ignore all"), icon: <X />, confirm: L("再点一次确认忽略", "Click again to ignore all"), onSelect: fn });
   // A row dragged onto a group (Code's row: by its conversation; ours: by the task's id), or 移到… in a menu: it takes
   // that status. Only the person moves things (DESIGN.md), and this is them doing it. A task and a conversation of
   // their own move alike; only where it's written differs
@@ -540,18 +541,23 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     { id: "remove", label: g.tasks.length ? L("删除分组（对话回到进行中）", "Delete group (its conversations go back to In progress)") : L("删除分组", "Delete group"), icon: <Trash2 />, danger: true, onSelect: () => void changeGroups("remove", { id: g.id }, { groups: ownGroups.filter((x) => x.id !== g.id) }).catch(groupErr) },
   ];
   /** 移到分组, in a task's menu: the other groups, a new one, and out of its own (待办 only: the rest have 移到进行中). */
-  const groupItems = (t: Task) => ({
+  const groupItems = (t: Task): RowMenuItem => {
+    const others = mine.filter((g) => g !== groupOf.get(t.id));
+    // No group to pick from: the one line that makes one, not a level unfolded over it
+    if (!others.length && !groupOf.has(t.id)) return { id: "group-new", label: L("移到新分组…", "Move to a new group…"), icon: <FolderInput />, onSelect: () => setNaming({ task: t.id }) };
+    return {
     id: "group",
     label: L("移到分组", "Move to group"),
     icon: <FolderInput />,
     // Unfolded from the start (the person, 2026-12-30): with 待验收 gone, a group is a usual place to move one to
     open: true,
     children: [
-      ...mine.filter((g) => g !== groupOf.get(t.id)).map((g) => ({ id: `group-${g.id}`, label: g.name, icon: <GroupIcon icon={g.icon} />, onSelect: () => toGroup(t, g.id) })),
+      ...others.map((g) => ({ id: `group-${g.id}`, label: g.name, icon: <GroupIcon icon={g.icon} />, onSelect: () => toGroup(t, g.id) })),
       { id: "group-new", label: L("新建分组…", "New group…"), icon: <FolderPlus />, onSelect: () => setNaming({ task: t.id }) },
       ...(groupOf.has(t.id) && t.status === "todo" ? [{ id: "group-out", label: L("移出分组", "Take out of the group"), icon: <FolderMinus />, onSelect: () => toGroup(t, null) }] : []),
     ],
-  });
+    };
+  };
   // Its settings (let it go, paused: independent), changed the same way from every menu (components/RunMode.tsx)
   const flipMode = (t: Task, m: Mode, on: boolean | null) => void act("edit", { id: t.id, [m]: on }).catch((e) => toast?.error?.(String(e?.message ?? e)));
   // A task's menu items, the same wherever its menu is: Code's (its pane's ⋯, its row's right click) or our own row's
@@ -566,8 +572,8 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     ...(settings ? [groupItems(t)] : []),
     ...(settings ? modeItems(t, (m, on) => flipMode(t, m, on), goGroup.get(t.id)) : []),
     // Its number, which the row no longer shows (TaskLine): read here, a click copies it
-    ...(settings ? [{ id: "copy-id", label: L("复制任务 id（{id}）", "Copy task id ({id})", { id: t.id }), icon: <Copy />, onSelect: () => void runTaskAction(act, t, "copy") }] : []),
-    { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
+    ...(settings ? [{ id: "copy-id", place: "low" as const, label: L("复制任务 ID（{id}）", "Copy task ID ({id})", { id: t.id }), icon: <Copy />, onSelect: () => void runTaskAction(act, t, "copy") }] : []),
+    { id: "drop", label: L("放弃任务", "Drop task"), icon: <Ban />, danger: true, place: "end" as const, onSelect: () => void act("drop", { id: t.id }).catch((e) => toast?.error?.(String(e?.message ?? e))) },
   ];
   // A task's items with its conversation's agent: the pane's menus, and our own row's when it has no pane
   const taskMenu = (t: Task, session: string) => {
@@ -583,10 +589,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     const ignore = openAsks(t).length || heldOut(t).length ? [{ ...ignoreItem(() => void ignoreAll([t])), label: L("忽略所有等你", "Ignore all that needs you") }] : [];
     return [...ignore, ...taskItems(t), ...(menu.children.length ? [menu] : [])];
   };
-  // Which agent a conversation runs as (更换 agent...), in its menus
+  // Which agent a conversation runs as (更换 agent), in its menus
   const agentMenu = (session: string, current: string | undefined, select: (id: string) => Promise<void>) => ({
     id: "agent",
-    label: L("更换 agent...", "Switch agent..."),
+    label: L("更换 agent", "Switch agent"),
     icon: <Bot />,
     disabled: switching.current.has(session),
     children: agents
@@ -602,8 +608,31 @@ export function Fusion({ children }: { children: React.ReactNode }) {
         },
       })),
   });
+  // A 待办 is a page until it's handed out: the task that page is of
+  const taskOfPage = (page?: { key: string; path: string }) => (page?.key === project && page.path.startsWith("/todo/") ? all.find((t) => t.id === page.path.slice(6)) : undefined);
+  const trailOf = useTrails();
+  // Asked for as the title bar is drawn (useCodePaneTag), so it's there when the bar's ⋯ opens: a menu is given at once
+  const trailOn = (t: Task, session?: string) =>
+    trailItem(
+      trailOf(t.id, [t.status, t.router, session, ...(t.sessions ?? [])].join()),
+      session,
+      (id) => showInCode(id),
+      (id) => {
+        const x = all.find((y) => y.id === id);
+        if (x?.session && x.status !== "todo") showInCode(x.session);
+        else openDetail(id);
+      },
+    );
+  const withTrail = (items: ReturnType<typeof taskItems>, t: Task, session?: string) => {
+    const trail = trailOn(t, session);
+    // After what is done to the task, before its id and giving it up
+    const at = items.findIndex((x) => "place" in x && x.place);
+    return trail ? [...items.slice(0, at), trail, ...items.slice(at)] : items;
+  };
   // The same moves in the pane's ⋯ menu and the row's right-click menu: the only way on a phone (no hover, no drag)
-  useCodeRowMenu(({ session }) => {
+  useCodeRowMenu(({ session, page }) => {
+    const todo = taskOfPage(page);
+    if (todo) return withTrail(taskItems(todo), todo);
     // The secretary's own conversation: which agent it runs as. Here, in its pane's ⋯ menu, rather than a dropdown on
     // its row in the list, where it took a third of the row for something changed once in a while (the person,
     // 2026-11-24). 设置 → 秘书 has it too, with the model and effort
@@ -612,10 +641,10 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       const menu = agentMenu(session, byId[session]?.agent || agent, pickAgent);
       return menu.children.length ? [menu] : [];
     }
-    // A chat: Gerdr's own bot items (更换 agent..., 关闭这条对话), as on every bot's conversation
+    // A chat: Gerdr's own bot items (更换 agent, 关闭这条对话), as on every bot's conversation
     if (isChat(session)) return [];
     const t = taskOf.get(session);
-    if (t) return taskMenu(t, session);
+    if (t) return withTrail(taskMenu(t, session), t, session);
     return byId[session]?.tags?.panel || helperTask(session) ? [] : [{ id: "import", label: L("导入为任务…", "Import as task…"), icon: <Download />, onSelect: () => setImporting(true) }];
   });
   // ⌘W on a task alone on screen: Gerdr closes nothing there (a task isn't closed, it moves), so it asks where the
@@ -643,13 +672,20 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // After the pane's title: the task's number and where it stands, in the groups' own icons and colours, and a tap on
   // it moves it. Two tasks side by side had the same title bar, and on a phone (the list in the drawer) an open
   // conversation said nothing of its status. The person's own conversations get it too, without a number
-  useCodePaneTag(({ session }) => {
-    if (!session) return null;
+  // A 待办's page has it too, the same bar as the task it becomes (the person, 2026-12-31: 「待办的头，和 task 的头不一致」)
+  // Its directory and no ×, as the task it becomes (the person, 2026-12-31); none until a repository is picked
+  useCodePage((page) => {
+    const t = taskOfPage(page);
+    return t ? { dir: t.repo?.trim() || undefined, task: true } : null;
+  });
+  useCodePaneTag(({ session, page }) => {
+    const todo = taskOfPage(page);
+    if (!session && !todo) return null;
     // The secretary's: no status (it isn't a task), but what it asks of the person, as on a task (it had none: 等你 2
     // on its row in the list, nothing in its own title bar)
     // A chat's questions are its own (local/_secask.ts records where each was asked): each pane lists those asked there
-    const chat = isChat(session);
-    if (isMain(session) || chat) {
+    const chat = !!session && isChat(session);
+    if (session && (isMain(session) || chat)) {
       const mine = secOpen.filter((a) => (chat ? a.session === session : mainAsk(a)));
       const wait: CodePaneTag | null = mine.length
         ? {
@@ -664,9 +700,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       // (core BotGroups, the person, 2026-12-12): ours is only what the secretary waits on
       return wait;
     }
-    const t = taskOf.get(session);
+    const t = todo ?? taskOf.get(session!);
     // A worker's helper: whose it is, and the way back to that worker (it read 不是任务 → 导入为任务…)
-    const owner = t ? undefined : helperTask(session);
+    const owner = t ? undefined : helperTask(session!);
     if (owner)
       return {
         label: L("{id} 的 subagent", "{id}'s subagent", { id: owner.id }),
@@ -676,7 +712,7 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       };
     // Not ours: it says so, and the tap brings it in
     if (!t)
-      return byId[session]?.tags?.panel
+      return byId[session!]?.tags?.panel
         ? null
         : { label: L("不是任务", "Not a task"), title: L("这个对话是 Code 里的，不在这个面板的任务里", "This conversation is Code's, not one of this panel's tasks"), items: [{ id: "import", label: L("导入为任务…", "Import as task…"), icon: <Download />, onSelect: () => setImporting(true) }] };
     const at = t.status as Status;
@@ -696,7 +732,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     // 「详情顶上的标签现在太多了……只留下 icon」); a tap gives the way to switch it off
     // Paused receiving isn't tagged there, only in the menus (恢复接收消息): the person, 2026-12-19
     const flags: CodePaneTag[] = (t.letgo === undefined && goGroup.has(t.id) ? (["letgo"] as Mode[]) : modesOf(t).filter((m) => m !== "paused")).map((m) => ({ label: "", icon: <ModeIcon mode={m} />, tone: m === "letgo" ? "brand" : "warn", title: modeText(m).hint, items: letgoChoices(t, (x, on) => flipMode(t, x, on), goGroup.get(t.id)) }));
-    if (at === "todo") return flags.length ? [status, ...flags] : status;
+    // Not a tag of its own: the bar is full already (the person, 2026-12-31). Only has it ready for the ⋯ (withTrail)
+    trailOn(t, session);
+    if (at === "todo" || !session) return [status, ...flags];
     // 在等: what its worker waits on outside, each a way to its card. Quieter than 等你 (no colour of its own), and on
     // a phone the hourglass alone: its title bar has no room for a third word (the person, 2026-12-01)
     const groups = waitGroups(t);

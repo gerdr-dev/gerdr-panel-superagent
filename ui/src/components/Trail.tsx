@@ -1,9 +1,13 @@
-import { ChevronDown, ChevronRight, ExternalLink, GitFork, Settings2 } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, CornerDownRight, CornerLeftUp, ExternalLink, GitFork, MessageSquare, Route, Settings2, Split } from "lucide-react";
 import clsx from "clsx";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { run } from "../lib/gerdr";
 import { L } from "../lib/i18n";
+import type { CodeMenuItem } from "../lib/view";
 
+// Two places: the ⋯ menu of a task and of a 待办, an item that unfolds (useTrails, trailItem), and the drawer of a task
+// that has no conversation left (Trail).
+//
 // 链路: where a task came from and every conversation behind it, as a tree of any depth — the event, who handed
 // it out, the router, its workers and whatever sessions they started in turn (Gerdr records each session's parent;
 // local/tasks.ts tree). In the task's drawer, not the panel's agent's side: it belongs to the task. Picking a
@@ -26,6 +30,80 @@ const ROUTER = L("派这个任务时的判断", "How this task was dispatched");
 
 function count(n: Node[]): number {
   return n.reduce((k, x) => k + 1 + count(x.children), 0);
+}
+
+const summaryOf = (tree: Tree, n: number) =>
+  [
+    tree.origin && L("来自 {source}", "From {source}", { source: tree.origin.source }),
+    tree.up.length > 0 && L("{who} 派的", "Sent by {who}", { who: tree.up[tree.up.length - 1].title || L("上一级", "parent") }),
+    tree.from && L("拆自 {id}", "Split from {id}", { id: tree.from.id }),
+    n > 0 && L("{n} 个对话", "{n} conversations", { n }),
+    tree.splits.length > 0 && L("拆出 {n} 个", "{n} split off", { n: tree.splits.length }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** A tree is asked for again this long after the last time, when its title bar is drawn: a helper started since. */
+const STALE_MS = 30_000;
+
+/**
+ * The trees of the tasks whose title bars are on screen, for 链路 in their ⋯ menu. A menu is data given at once, so a tree is
+ * asked for as its bar is first drawn and the bar drawn again once it's here. Kept while it's asked for again. `key`
+ * changing (a new conversation, a move) asks at once; not updatedAt, which a working task changes all the time.
+ */
+export function useTrails(): (task: string, key: string) => Tree | undefined {
+  const [, redraw] = useState(0);
+  const kept = useRef(new Map<string, { key: string; at: number; tree?: Tree }>());
+  return (task, key) => {
+    const had = kept.current.get(task);
+    if (!had || had.key !== key || Date.now() - had.at > STALE_MS) {
+      const now = { key, at: Date.now(), tree: had?.tree };
+      kept.current.set(task, now);
+      run<Tree>("tasks.tree", { id: task }).then(
+        (tree) => {
+          const same = JSON.stringify(now.tree) === JSON.stringify(tree);
+          now.tree = tree;
+          if (!same) redraw((n) => n + 1);
+        },
+        () => {},
+      );
+    }
+    return kept.current.get(task)?.tree;
+  };
+}
+
+/** A title in the menu: cut, or one long message makes the whole ⋯ menu as wide as it is. */
+const short = (x: string) => (x.length > 26 ? `${x.slice(0, 25)}…` : x);
+
+/**
+ * 链路 in the ⋯ menu, the same for a 待办 and a task, folded: the way from the message it came from to every conversation
+ * behind it. An icon in the title bar at first, always there on a bar with too much on it (the person, 2026-12-31).
+ * Null when there is nowhere to go but the conversation already shown (`current`). Not the subagents inside a
+ * conversation: they are in its own chat.
+ */
+export function trailItem(tree: Tree | undefined, current: string | undefined, onSession: (id: string) => void, onTask: (id: string) => void): CodeMenuItem | null {
+  if (!tree) return null;
+  const items: CodeMenuItem[] = [];
+  const o = tree.origin;
+  if (o) items.push({ id: "origin", label: `${L("来源", "Source")} · ${short(o.title || `${o.source}/${o.kind}`)}`, icon: <ExternalLink />, disabled: !o.url, onSelect: () => void window.open(o.url, "_blank", "noreferrer") });
+  for (const u of tree.up) items.push({ id: `up-${u.id}`, label: `${L("上一级", "Parent")} · ${short(u.title)}`, icon: <CornerLeftUp />, onSelect: () => onSession(u.id) });
+  if (tree.from) items.push({ id: "from", label: `${L("拆自", "Split from")} · ${short(tree.from.title || tree.from.id)}`, icon: <CornerLeftUp />, onSelect: () => onTask(tree.from!.id) });
+  const add = (x: Node) => {
+    if (x.role === "subagent") return;
+    const here = x.id === current;
+    items.push({
+      id: x.id,
+      label: `${ROLE[x.role]}${here ? L("（当前）", " (this one)") : ""} · ${x.role === "router" ? ROUTER : short(x.title)}`,
+      icon: x.role === "router" ? <MessageSquare /> : x.role === "worker" ? <Bot /> : <CornerDownRight />,
+      disabled: here,
+      onSelect: () => onSession(x.id),
+    });
+    x.children.forEach(add);
+  };
+  tree.roots.forEach(add);
+  for (const x of tree.splits) items.push({ id: `split-${x.id}`, label: `${L("拆出", "Split off")} · ${short(x.title || x.id)}`, icon: <Split />, onSelect: () => onTask(x.id) });
+  if (!items.some((x) => x.id !== current)) return null;
+  return { id: "trail", label: L("链路", "Trail"), icon: <Route />, count: items.length, children: items };
 }
 
 export type TrailProps = {
@@ -61,15 +139,7 @@ export function Trail({
   }, [task, version]);
   const n = tree ? count(tree.roots) : 0;
   if (!tree || (!n && !tree.origin && !tree.from && !tree.splits.length)) return <>{header(null)}</>;
-  const summary = [
-    tree.origin && L("来自 {source}", "From {source}", { source: tree.origin.source }),
-    tree.up.length > 0 && L("{who} 派的", "Sent by {who}", { who: tree.up[tree.up.length - 1].title || L("上一级", "parent") }),
-    tree.from && L("拆自 {id}", "Split from {id}", { id: tree.from.id }),
-    n > 0 && L("{n} 个对话", "{n} conversations", { n }),
-    tree.splits.length > 0 && L("拆出 {n} 个", "{n} split off", { n: tree.splits.length }),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const summary = summaryOf(tree, n);
   const row = "flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[12px]";
   const node = (x: Node, depth: number): React.ReactNode => (
     <div key={x.id}>

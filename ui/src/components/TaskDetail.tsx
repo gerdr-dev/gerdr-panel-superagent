@@ -21,7 +21,7 @@ import { upload } from "../lib/upload";
 import * as core from "@gerdr/core";
 import { isSubmitEnter } from "../lib/utils";
 import { Md } from "../lib/markdown";
-import { newCodeTab, openTask, showInCode as showInCodeNow } from "../lib/view";
+import { newCodeTab, openTask, pageRows, showInCode as showInCodeNow } from "../lib/view";
 import { L } from "../lib/i18n";
 import { usePrStates, type PrState } from "../lib/prstate";
 
@@ -289,7 +289,7 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 function Meta({ t, byId, extra, compact }: { t: Task; byId: Record<string, Task>; extra?: React.ReactNode; compact?: boolean }) {
-  const blockers = (t.blockedBy ?? []).map((b) => byId[b]).filter((b) => b && b.status !== "done" && b.status !== "dropped");
+  const blockers = blockersOf(t, byId);
   return (
     // compact (TodoChat's top line): one line on a phone, the date left out there
     <div className={clsx("flex items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground", compact ? "flex-wrap max-md:flex-nowrap max-md:overflow-hidden max-md:whitespace-nowrap" : "flex-wrap")}>
@@ -300,12 +300,32 @@ function Meta({ t, byId, extra, compact }: { t: Task; byId: Record<string, Task>
       {t.createdAt ? <span className={clsx(compact && "max-md:hidden")}>· {createdFull(t.createdAt)}</span> : null}
       {extra}
       {blockers.map((b) => (
-        <span key={b.id} className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-warn">
-          {L("等", "Waits on")} {b.id} {b.title}
-        </span>
+        <Blocker key={b.id} b={b} />
       ))}
     </div>
   );
+}
+
+const blockersOf = (t: Task, byId: Record<string, Task>) => (t.blockedBy ?? []).map((b) => byId[b]).filter((b) => b && b.status !== "done" && b.status !== "dropped");
+
+function Blocker({ b }: { b: Task }) {
+  return (
+    <span className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">
+      {L("等", "Waits on")} {b.id} {b.title}
+    </span>
+  );
+}
+
+/** What a 待办 waits on before it can start, at the top of its page: the one thing its title bar doesn't say. */
+function Blockers({ t, byId }: { t: Task; byId: Record<string, Task> }) {
+  const list = blockersOf(t, byId);
+  return list.length ? (
+    <div className="flex flex-wrap gap-1">
+      {list.map((b) => (
+        <Blocker key={b.id} b={b} />
+      ))}
+    </div>
+  ) : null;
 }
 
 // Gerdr's file viewer for local paths (newer Gerdr only)
@@ -1591,9 +1611,12 @@ export function TodoChat({ t, byId, act, pane }: { t: Task; byId: Record<string,
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <Trail header={header} task={t.id} version={t.updatedAt} onSession={(id) => openChat(id, t.id)} onTask={(id) => openTask(id)} />
+      {/* Status and menu (链路 in it) are in the pane's title bar, as a task's (CodeSection useCodePaneTag). A row of ours here
+          made two bars with a ⋯ each, unlike a task's one (the person, 2026-12-31). An older Gerdr has only this one */}
+      {!pageRows && <Trail header={header} task={t.id} version={t.updatedAt} onSession={(id) => openChat(id, t.id)} onTask={(id) => openTask(id)} />}
       <div className="min-h-0 flex-1 overflow-y-auto" onClick={clickToType}>
         <div className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-6 pb-6 text-sm">
+          {pageRows && <Blockers t={t} byId={byId} />}
           {bubbleText && (
             // Its column as the chat's messages have it (95% of the page, the bubble 80% of that): the same lines, in place
             <div className="ml-auto flex w-full max-w-[95%] flex-col items-end gap-1">
