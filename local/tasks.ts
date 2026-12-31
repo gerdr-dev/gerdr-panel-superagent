@@ -1621,14 +1621,22 @@ function archivedRaw(input: { q?: string; limit?: number } | null, ctx: Ctx) {
 /**
  * Finds tasks by words, on the board and in the archive: { q: words separated by spaces — a task matches when any is in
  * its title, request, latest summary, origin (who sent it, where) or notes, or, for a live one (_clues.ts liveTasks),
- * in what was said in its worker's conversation lately; limit?: 20 }. One line each, newest first, for an agent
+ * in what was said in its worker's conversation lately, or in a card of its that still waits for the user (the row then
+ * names the card); limit?: 20 }. One line each, newest first, for an agent
  * connecting a message or a person to work (the secretary before letting a message go). Then tasks.list {id} for the
  * one it wants. The conversation counts because ids and names a worker deals with are often only there: 2026-11-23,
- * the defect numbers t123 had fixed and told the tester about were in no title or summary.
+ * the defect numbers t123 had fixed and told the tester about were in no title or summary. The open cards count because
+ * the user often gets what a card asks for from someone in their own DM: 2026-12-31 (c6271), the release code t1022's card
+ * waited for came back there, and the search the secretary did couldn't see any card.
  */
 /** search, its stored texts as sentences in the caller's language (_i18n.ts). */
 export function search(input: { q: string; limit?: number }, ctx: Ctx) {
   return sayAll(searchRaw(input, ctx));
+}
+
+/** The words of a card still waiting for the user: title, steps, and its questions not answered yet. */
+function openAskText(a: Ask): string {
+  return [a.title, a.steps, ...(a.questions ?? []).filter((q) => !q.at && !q.dropped).flatMap((q) => [q.title, q.steps, ...(q.options ?? [])])].filter(Boolean).join("\n");
 }
 
 function searchRaw(input: { q: string; limit?: number }, ctx: Ctx) {
@@ -1644,9 +1652,21 @@ function searchRaw(input: { q: string; limit?: number }, ctx: Ctx) {
   const tasks = load(ctx).store.tasks;
   const live = new Set(liveTasks(tasks).map((t) => t.id));
   for (const t of tasks) {
-    const own = hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text)));
-    const n = live.has(t.id) ? hit(t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text)), said(ctx, t)) : own;
-    if (n) rows.push({ at: t.updatedAt ?? t.createdAt, n, line: `- ${t.id} "${t.title}" (${t.status})${t.origin?.title ? ` from ${cut(t.origin.title, 40)}` : ""}${t.summary ? `: ${cut(t.summary, 120)}` : ""}${n > own ? " (the words are in its conversation)" : ""}` });
+    const base = [t.id, t.title, t.prompt, t.summary, t.repo, t.origin?.title, ...(t.notes ?? []).map((x) => sayT(x.text))];
+    const own = hit(...base);
+    const asks = (t.asks ?? []).filter((a) => a.status === "open").map((a) => ({ title: a.title, text: openAskText(a) }));
+    const carded = asks.filter((a) => hit(a.text));
+    const talk = live.has(t.id) ? said(ctx, t) : "";
+    const n = hit(...base, talk, ...asks.map((a) => a.text));
+    if (n)
+      rows.push({
+        at: t.updatedAt ?? t.createdAt,
+        n,
+        line:
+          `- ${t.id} "${t.title}" (${t.status})${t.origin?.title ? ` from ${cut(t.origin.title, 40)}` : ""}${t.summary ? `: ${cut(t.summary, 120)}` : ""}` +
+          (carded.length ? ` (waits for the user: ${carded.slice(0, 3).map((a) => `"${cut(a.title, 80)}"`).join(", ")})` : "") +
+          (talk && hit(...base, talk) > own ? " (the words are in its conversation)" : ""),
+      });
   }
   for (const g of archived({ limit: 1000 }, ctx).groups)
     for (const t of g.tasks as any[]) {

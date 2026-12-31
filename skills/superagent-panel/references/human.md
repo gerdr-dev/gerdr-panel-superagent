@@ -16,6 +16,8 @@ Only when I'm talking to you in the chat right now (I just sent you a message) d
   So **don't write the question or the steps again in your reply**; one sentence on why you're asking is enough.
 - The card appears where you call `ask_human`, so **finish the explanation first and call it last**: the question lands after the text, and I answer having read why.
 - Write steps so I can finish them **without coming back to the chat**: direct links, the values to fill in (filled in for me), codes, the buttons to click.
+- Whatever the card is about, name the things in it by their real names (the service, the environment, the ticket or release number, the person to go to), not only your own summary of them.
+  I may get what you need from someone in a chat, and the secretary finds your card by those names to pass it on to you.
 - Pictures, videos, recordings for me to look at always go as `![](/absolute/path)`; the chat and the card then show and play them right there.
   A bare path or a `[link](path)` is just a line of text, and I'd have to open it myself.
 - Links or codes that expire: set `expires` (minutes until they stop working). When one expires I click "Have it regenerate", and you send a new one.

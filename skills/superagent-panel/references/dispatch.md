@@ -34,11 +34,15 @@ My secretary (the Superagent) follows this when dispatching. The principle: take
     You don't offer to do it yourself, and you don't use your own question card to ask me "should I do it?" on a worker's behalf.
   - **Match before not taking it**: a message that's in no task's conversation but looks like a reply, news or information for me ("released on Thursday", "will release today", "the account was already applied for"),
     first look up `memory.mid` (mid-term memory: who is waiting on what, who is working with me on what), then search tasks with `tasks.search` by the names, projects and keywords in the message.
+    Read the talk before it first: what was I after there, and what for? Search with words from the whole exchange (what I asked for, what it is for, what came back), several at once,
+    not just one name from the last message: the task may call the thing something else. Any word counts and the best matches come first; whether it is the same matter is for you to judge.
     I may ask people on a task's behalf (asking a colleague in my own DMs when they'll release), and their answer reaches you: if it's what some task is waiting for,
     or clearly about some task's matter, attach it to that task (it then follows this conversation); don't classify it as "information for you" and drop it.
     Only when nothing matches after looking, don't take it, writing in the reason what you looked at ("checked mid-term memory and tasks.search for 'model': no related task");
     if it's about something under way, write it into mid-term memory with `note`, so it matches next time.
     **Replies to my (the user's own) DMs need matching too**: replies often change the premise of a task under way ("releasing today", "the database is set up", "the config is dynamic now");
+    What I went to get may be what a worker's card asks me for: the search shows a card waiting for me that has the words ("waits for the user").
+    "It's something I'm handling myself" is no reason to skip looking, and
     being "information for me" doesn't mean it has nothing to do with a task. First see whether an in-progress / to-do task depends on its result; if so, attach it or `tasks.say` it to that task, and only then decide not to take it.
     **Before attaching, check the status with `tasks.list '{"id":"tN"}'`**: done and dropped tasks receive no messages, so attaching to one means nobody reads it (to-do ones not yet dispatched can take it, see "attach" below).
     For a dropped one, see whether a task took it over (the one in `tasks.list` whose `from` is it), and attach to that; if no task can receive it, tell me directly in your reply; don't treat it as delivered.
