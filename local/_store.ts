@@ -86,8 +86,11 @@ export function askInput(input: any, allowed: string[]): any {
 
 /** An artifact (产物): something a step produced, kept with when it came. */
 export type Link = { label: string; url: string; at?: number };
-/** Secrets a worker asks for: the card's `secrets` (Gerdr core Card), session being the worker's. */
-export type SecretsAsk = { session: string; for: string[]; fields: { name: string; label: string; optional?: boolean }[] };
+/**
+ * Secrets a worker asks for: the card's `secrets` (Gerdr core Card), session being the worker's. `held`: filled in
+ * before; the card only asks whether they may go to `for` as well.
+ */
+export type SecretsAsk = { session: string; for: string[]; fields: { name: string; label: string; optional?: boolean; held?: boolean }[] };
 
 /** Reads ask_human's `secrets`; refused loudly when it can't be drawn as fields. */
 export function secretsInput(v: any, session: string): SecretsAsk {
@@ -99,7 +102,7 @@ export function secretsInput(v: any, session: string): SecretsAsk {
   }
   const list = (x: unknown) => (Array.isArray(x) ? x : x == null ? [] : [x]);
   const uses = list(v?.for).map((x) => String(x).trim()).filter(Boolean);
-  const fields = list(v?.fields).map((f: any) => ({ name: String(f?.name ?? "").trim(), label: String(f?.label ?? "").trim() || String(f?.name ?? "").trim(), ...(f?.optional === true ? { optional: true } : {}) }));
+  const fields = list(v?.fields).map((f: any) => ({ name: String(f?.name ?? "").trim(), label: String(f?.label ?? "").trim() || String(f?.name ?? "").trim(), ...(f?.optional === true ? { optional: true } : {}), ...(f?.held === true ? { held: true } : {}) }));
   const bad = fields.find((f) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(f.name));
   const why = !fields.length
     ? "secrets.fields is empty"
@@ -107,10 +110,12 @@ export function secretsInput(v: any, session: string): SecretsAsk {
       ? `"${bad.name}" isn't a name (letters, digits, _ . -)`
       : new Set(fields.map((f) => f.name)).size < fields.length
         ? "two fields have the same name"
+        : fields.some((f) => f.held) && !fields.every((f) => f.held)
+          ? "held fields (already filled in, asked for one more place) go in a card of their own"
         : !uses.length
           ? "secrets.for is empty: say where they will go (a host like console.example.com, or cmd:<program>)"
           : "";
-  if (why) throw new Error(`ask_human not taken: ${why}. secrets: { for: ["console.example.com", "cmd:gh"], fields: [{ name, label, optional? }] }. Nothing was put before the user this time.`);
+  if (why) throw new Error(`ask_human not taken: ${why}. secrets: { for: ["console.example.com", "cmd:gh"], fields: [{ name, label, optional?, held? }] }. Nothing was put before the user this time.`);
   return { session, for: uses, fields };
 }
 

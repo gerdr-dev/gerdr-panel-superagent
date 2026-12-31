@@ -59,8 +59,19 @@ test("secrets: a field each on the card, done only with what was saved, and the 
   expect(load(ctx).store.tasks[0].asks![0]).toMatchObject({ status: "done", handedBack: "Saved: Signing Secret" });
 });
 
+test("secrets held already: the card asks for one more place, and the worker hears it was agreed to", async () => {
+  const ctx = panel();
+  const sent: string[] = [];
+  (ctx.sessions as any).send = async (_: string, m: any) => void sent.push(JSON.stringify(m));
+  const secrets = { for: ["cmd:sh"], fields: [{ name: "slack", label: "Signing Secret", held: true }] };
+  const r = ask_human({ title: "One more place", secrets }, ctx) as any;
+  expect(r.gerdrCard.secrets).toEqual({ session: "worker", ...secrets });
+  await complete({ id: r.id, value: "Agreed" }, ctx);
+  expect(sent.join()).toContain("slack may now also go to cmd:sh");
+});
+
 test("secrets that can't be drawn or have nowhere to go are refused", () => {
   const f = [{ name: "a", label: "A" }];
-  for (const secrets of [{ fields: f }, { for: ["x.com"], fields: [] }, { for: ["x.com"], fields: [{ name: "a b" }] }, { for: ["x.com"], fields: [f[0], f[0]] }]) expect(() => ask_human({ title: "t", secrets }, panel())).toThrow("not taken");
+  for (const secrets of [{ fields: f }, { for: ["x.com"], fields: [] }, { for: ["x.com"], fields: [{ name: "a b" }] }, { for: ["x.com"], fields: [f[0], f[0]] }, { for: ["x.com"], fields: [f[0], { name: "b", held: true }] }]) expect(() => ask_human({ title: "t", secrets }, panel())).toThrow("not taken");
   expect(() => ask_human({ title: "t", options: ["x"], secrets: { for: ["x.com"], fields: f } }, panel())).toThrow("not taken");
 });

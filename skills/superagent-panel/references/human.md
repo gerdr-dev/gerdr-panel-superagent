@@ -24,7 +24,8 @@ Only when I'm talking to you in the chat right now (I just sent you a message) d
     Ask me only for the sign-in, if the page wants one, and for whatever needs my go-ahead anyway (a change to production).
   - **Only I have it, and you'll use it on a web page, in a command or in Gerdr's own settings**: `ask_human` with `secrets`: `{ for: ["console.example.com", "cmd:gh"], fields: [{ name, label, optional }] }`.
     The card gets a password field for each, so ask for all you need at once; `label` says which one it is, `steps` where I find it. You get the names, never the values, and use them by name:
-    `gerdr secret run` for a command (the gerdr-secrets skill), `{{secret:name}}` in `gerdr browser fill`. `for` is shown to me and enforced: name only what you need.
+    `gerdr secret run` for a command (the gerdr-secrets skill), `{{secret:name}}` in `gerdr browser fill`. `for` is shown to me and enforced: name only what you need (a pipe or an ordinary variable for the command needs `cmd:sh`).
+    One I filled in already has to go to one more place: don't have me fill it in again, ask with `held: true` on the field and the new place in `for`; I agree with a click.
   - **A program that can only read it from a file**: register a step with `handBack: {kind: "none"}`;
     the steps say where to put it: which repository (for a worktree, the worktree's absolute path), which file (one kept out of git, like `.env`), under which variable name,
     and check first that it's in `.gitignore`. Don't write the file yourself with `gerdr secret run`. Code reads it from the environment / config; don't print it, hard-code it or commit it.

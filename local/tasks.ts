@@ -1254,7 +1254,9 @@ export async function complete(input: { id: string; value?: string }, ctx: Ctx) 
   let back = "";
   if (h.handBack.kind === "value") back = `\nThe ${h.handBack.label || "value"} handed back: ${h.handedBack}`;
   if (h.handBack.kind === "secret") back = `\nThe secret is stored as the panel secret "${h.handBack.name}" (only the panel's local functions can read it; you can't see the value).`;
-  if (h.handBack.kind === "secrets") back = `\n${h.handedBack}\nThey are kept under the names you gave (${h.handBack.secrets?.fields.map((f) => `${f.name}: ${f.label}`).join("; ")}); you can't see the values. Use them by name: gerdr secret run, or {{secret:name}} in gerdr browser fill (gerdr secret list shows what is there).`;
+  const held = h.handBack.secrets?.fields.every((f) => f.held);
+  if (h.handBack.kind === "secrets" && held) back = `\nThe user agreed: ${h.handBack.secrets!.fields.map((f) => f.name).join(", ")} may now also go to ${h.handBack.secrets!.for.join(", ")}, besides where they could before.`;
+  else if (h.handBack.kind === "secrets") back = `\n${h.handedBack}\nThey are kept under the names you gave (${h.handBack.secrets?.fields.map((f) => `${f.name}: ${f.label}`).join("; ")}); you can't see the values. Use them by name: gerdr secret run, or {{secret:name}} in gerdr browser fill (gerdr secret list shows what is there).`;
   const text =
     h.handBack.kind === "choice"
       ? `You asked "${h.title}" (${h.id}); the user's decision: ${h.handedBack}\nCarry on with that.`

@@ -50,10 +50,10 @@ const STEP = {
     secrets: {
       type: "object",
       description:
-        "Keys / tokens / passwords only the user has, one or several: the card gets a password field for each, and you use them by name without ever seeing a value (gerdr secret run for commands and Gerdr's settings, {{secret:name}} in gerdr browser fill for web pages). Not for one shown on a web page you can open: take it yourself with gerdr browser copy-secret. for: where they will go, hosts (console.example.com) and programs (cmd:gh), shown to the user and enforced. Put in steps where the user finds them.",
+        "Keys / tokens / passwords only the user has, one or several: the card gets a password field for each, and you use them by name without ever seeing a value (gerdr secret run for commands and Gerdr's settings, {{secret:name}} in gerdr browser fill for web pages). Not for one shown on a web page you can open: take it yourself with gerdr browser copy-secret. for: where they will go, hosts (console.example.com) and programs (cmd:gh), shown to the user and enforced. Put in steps where the user finds them. One you have already (gerdr secret list) that must go to one more place: the same with held: true on the field and the new place in for; the user agrees with a click and fills nothing in, and steps say what you will run.",
       properties: {
         for: { type: "array", items: { type: "string" } },
-        fields: { type: "array", items: { type: "object", properties: { name: { type: "string" }, label: { type: "string" }, optional: { type: "boolean" } }, required: ["name", "label"] } },
+        fields: { type: "array", items: { type: "object", properties: { name: { type: "string" }, label: { type: "string" }, optional: { type: "boolean" }, held: { type: "boolean" } }, required: ["name", "label"] } },
       },
       required: ["for", "fields"],
     },

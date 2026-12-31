@@ -835,7 +835,7 @@ function AskCard({ a: t, by, act, onGo }: { a: Ask; by: Task; act: Act; onGo: (i
         {kind === "value" && (
           <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={L("交回：{what}（不要填密码）", "Hand back: {what} (no passwords)", { what: t.handBack.label || L("一个值", "a value") })} className="h-8 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring max-md:text-[16px]" />
         )}
-        {kind === "secrets" && <p className="text-[12px] text-muted-foreground">{L("密钥在对话里的卡片上填。", "Fill in the secrets on the card in the chat.")}</p>}
+        {kind === "secrets" && <p className="text-[12px] text-muted-foreground">{t.handBack.secrets?.fields.every((f) => f.held) ? L("在对话里的卡片上点同意。", "Agree on the card in the chat.") : L("密钥在对话里的卡片上填。", "Fill in the secrets on the card in the chat.")}</p>}
         {kind === "secret" && (
           <div className="space-y-1 rounded-md bg-muted px-3 py-2 text-[12px] text-muted-foreground">
             <p>
