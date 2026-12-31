@@ -34,7 +34,7 @@ type Core = {
   useCodeOrder?: (sessions: string[]) => void;
   useCodeOverview?: (sessions: string[]) => void;
   useCodeNumber?: (session?: string) => number | undefined;
-  useCodeStart?: (fn: (o: { agent: string; cwd: string; mode?: string; agentPlugins?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>) => void;
+  useCodeStart?: (fn: (o: { agent: string; cwd: string; mode?: string; title?: string; agentPlugins?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>) => void;
   codePageRows?: boolean;
   useCodePage?: (fn: (page: { key: string; path: string }) => { dir?: string; task?: boolean } | null) => void;
   useCodeRowMenu?: (fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodeMenuItem[]) => void;
@@ -94,7 +94,7 @@ export const useCodeNoun: (noun: string) => void = c.useCodeNoun ?? (() => {});
  * Conversations started in Code while we show (Cmd+T, 进行中's +, ⌘D, a fork) start as ours: a task's worker. Without
  * it (an older Gerdr) they stay Code's, and show here only once imported.
  */
-export const useCodeStart: (fn: (o: { agent: string; cwd: string; mode?: string; agentPlugins?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>) => void = c.useCodeStart ?? (() => {});
+export const useCodeStart: (fn: (o: { agent: string; cwd: string; mode?: string; title?: string; agentPlugins?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>) => void = c.useCodeStart ?? (() => {});
 /**
  * Our list's order (the conversations of its rows, as shown): ⌘1–9, ⇧⌘] / ⇧⌘[, ⌘E and where ⌘W lands go by it
  * instead of Code's tabs and workspaces. An older Gerdr: Code's keys as they were.

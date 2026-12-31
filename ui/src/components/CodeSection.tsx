@@ -335,6 +335,9 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   // What the person starts themselves (Cmd+T, +, ⌘D, a fork) is a task from the start, like the secretary's (local/blank.ts)
   // Started from a group's + (startIn): in that group. A fork or a copy (⌘D) isn't: it comes from its own conversation
   const { own: ownGroups, order: listOrder, change: changeGroups } = useOwnGroups();
+  // What was just started here, listed from the moment it's sent: its task and conversation take a second or more to be
+  // there, longer on a busy computer, and the list stood still meanwhile (the person, 2026-12-31: 「应该立马出现」)
+  const [begun, setBegun] = useState<Begun | null>(null);
   const startIn = useRef("");
   const newFront = rows.some((r) => r.kind === "new" && r.current);
   // The new-task page left without starting: the next one, opened some other way, is no group's
@@ -344,7 +347,19 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   useCodeStart(async (o) => {
     const group = newFront && !o.continueFrom && ownGroups.some((g) => g.id === startIn.current) ? startIn.current : "";
     startIn.current = "";
-    return (await run<{ session: string }>("blank.run", { ...o, ...(group ? { group } : {}) })).session;
+    const { title, ...how } = o;
+    const go = async () => (await run<{ session: string }>("blank.run", { ...how, ...(group ? { group } : {}) })).session;
+    if (!title) return go();
+    const mine: Begun = { title, repo: o.cwd, agent: o.agent, group, pane: rows.find((r) => r.kind === "new" && r.current)?.pane, at: Date.now() };
+    setBegun(mine);
+    try {
+      const session = await go();
+      setBegun((b) => (b === mine ? { ...mine, session } : b));
+      return session;
+    } catch (e) {
+      setBegun((b) => (b === mine ? null : b));
+      throw e;
+    }
   });
   // So Code's page and tab for it say so too, not 新会话 (the person, 2026-11-27: 「Super Agent 里不要新对话，叫新任务」)
   useCodeNoun(L("新任务", "New task"));
@@ -389,7 +404,22 @@ export function Fusion({ children }: { children: React.ReactNode }) {
   const untouched = (t: Task) => unspoken(t, t.session ? (byId[t.session] as { lastSeq?: number; title?: string } | undefined) : undefined);
   // The groups, by the rule the sorting room counts its branches with too (lib/groups.ts)
   // `mine`: the person's own groups, whose tasks are long-running and not counted under a status (DESIGN.md「自建分组」)
-  const { mine, running, todo, done } = listGroups(all, (t) => untouched(t) && !paneOf.has(t.session!), ownGroups);
+  // What was just started stands in for its task until that one is here with its message in it, then gives it its place
+  const begunHere = !!begun?.session && all.some((t) => t.session === begun.session) && !!byId[begun.session]?.title;
+  useEffect(() => {
+    if (!begun) return;
+    if (begunHere) return setBegun(null);
+    // There, but what was said never came in: its own row says how it stands
+    if (!begun.session) return;
+    const late = setTimeout(() => setBegun(null), 15_000);
+    return () => clearTimeout(late);
+  }, [begun, begunHere]);
+  const standIn = begun && !begunHere ? begunTask(begun) : undefined;
+  const { mine, running, todo, done } = listGroups(
+    standIn ? [...all.filter((t) => !t.session || t.session !== begun!.session), standIn] : all,
+    (t) => untouched(t) && !paneOf.has(t.session!),
+    standIn && begun!.group ? ownGroups.map((g) => (g.id === begun!.group ? { ...g, tasks: [...g.tasks, standIn.id] } : g)) : ownGroups,
+  );
   // The let-go group a task is in, and goes by unless it has a choice of its own (local/_letgo.ts letgoGroup): from the
   // kept groups, as a done one isn't drawn in its group
   const goGroup = new Map(ownGroups.filter((g) => g.letgo).flatMap((g) => g.tasks.map((id) => [id, g.name] as const)));
@@ -678,7 +708,12 @@ export function Fusion({ children }: { children: React.ReactNode }) {
     const t = taskOfPage(page);
     return t ? { dir: t.repo?.trim() || undefined, task: true } : null;
   });
-  useCodePaneTag(({ session, page }) => {
+  useCodePaneTag(({ session, pane, page }) => {
+    // Being started in this pane, or its task isn't in the list yet: where it will stand, without the moves
+    if (standIn && !page && (session ? session === begun!.session : pane === begun!.pane)) {
+      const g = ownGroups.find((x) => x.id === begun!.group);
+      return { label: g?.name ?? LABEL.running, icon: g ? <GroupIcon icon={g.icon} /> : ICON.running, tone: g ? undefined : "brand" };
+    }
     const todo = taskOfPage(page);
     if (!session && !todo) return null;
     // The secretary's: no status (it isn't a task), but what it asks of the person, as on a task (it had none: 等你 2
@@ -815,15 +850,15 @@ export function Fusion({ children }: { children: React.ReactNode }) {
       key={t.id}
       t={t}
       pane={t.session ? paneOf.get(t.session) : undefined}
-      current={(!!t.session && cur === t.session) || detail === t.id || (t.status === "todo" && todoFront === t.id)}
+      current={(t.id === BEGUN ? newFront || (!!begun?.session && cur === begun.session) : !!t.session && cur === t.session) || detail === t.id || (t.status === "todo" && todoFront === t.id)}
       action={action}
       agent={plannedAgent(t)}
       running={t.session && byId[t.session] ? busy(t.session) : t.live?.status === "running"}
-      where={<TaskWhere t={t} repo={repoLabel(t.repo)} />}
+      where={t.id === BEGUN ? <BegunWhere /> : <TaskWhere t={t} repo={repoLabel(t.repo)} />}
       // No pane (its tab closed): the same menu as a row with one, Gerdr's items (标为已读, 在右侧分屏打开, 重命名会话)
       // before ours. It had only 移到… / 放弃任务, its neighbours a whole menu more (the person, 2026-11-26)
-      menu={() => (t.session ? [...codeSessionMenu(t.session), ...taskMenu(t, t.session)] : taskItems(t))}
-      onDetail={() => openDetail(t.id)}
+      menu={() => (t.id === BEGUN ? [] : t.session ? [...codeSessionMenu(t.session), ...taskMenu(t, t.session)] : taskItems(t))}
+      onDetail={() => t.id !== BEGUN && openDetail(t.id)}
     />
   );
   const ownRow = (r: CodeRowInfo) => <CodeRow key={r.pane} pane={r.pane} where={repoLabel(r.cwd)} />;
@@ -1480,6 +1515,22 @@ function sameStart(text: string, title: string): string {
   return a.slice(b.length).replace(/^[\s:：,，、。.\-—–|/·]+/, "");
 }
 
+/** A conversation just started from the new-task page, until its task is in the list. `session`: once there is one. */
+type Begun = { title: string; repo: string; agent: string; group: string; pane?: string; session?: string; at: number };
+const BEGUN = "begun";
+/** Its row's task: drawn as the real one will be, at work on what was said. */
+const begunTask = (b: Begun): Task => ({ id: BEGUN, title: b.title, status: "running", repo: b.repo, agent: b.agent, createdAt: b.at, updatedAt: b.at, live: { status: "running", turnStartedAt: b.at, updatedAt: b.at } }) as Task;
+
+/** The end of its title line, as Code's row of a conversation whose turn just began. */
+function BegunWhere() {
+  return (
+    <span className="flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+      · 0s
+      {StatusDot && <StatusDot status="running" />}
+    </span>
+  );
+}
+
 /** What the row says under its title, as plain text: workers write Markdown (**bold**, `code`, [links](…)) and the
  * row is one truncated line of plain text, where the markers showed as literal ** and backticks (the person, t304) */
 export function lineOf(t: Task): string {
@@ -1715,7 +1766,7 @@ function TaskRow({
           session={t.session}
           where={where}
           // Fallback time for tasks without a conversation yet (待办); conversation rows use their session's updatedAt
-          time={t.updatedAt || t.createdAt}
+          time={t.id === BEGUN ? undefined : t.updatedAt || t.createdAt}
           // The time it last moved ends the status line (phone and desktop)
           timeBelow
           below={
@@ -1733,7 +1784,7 @@ function TaskRow({
           icon={agent && AgentIcon ? <AgentIcon agent={agent} className={clsx("size-3.5 shrink-0 max-md:size-4", planned && "opacity-60")} /> : <span className="size-2 rounded-full bg-muted-foreground/40" />}
           onPick={t.session ? undefined : onDetail}
           menu={t.session ? undefined : menu}
-          drag={pane ? undefined : { type: TASK_MIME, data: t.id }}
+          drag={pane || t.id === BEGUN ? undefined : { type: TASK_MIME, data: t.id }}
         />
       </div>
     );
