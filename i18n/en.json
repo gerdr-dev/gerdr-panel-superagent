@@ -149,6 +149,7 @@
   "superagent.someone": "Someone",
   "superagent.stop.abnormal": "The turn didn't end normally ({r})",
   "superagent.stop.closed": "Conversation closed",
+  "superagent.stop.starting": "Starting…",
   "superagent.stop.error": "Error",
   "superagent.stop.errorSaid": "Error: {e}",
   "superagent.stop.notStarted": "Not started: waiting for your first message",

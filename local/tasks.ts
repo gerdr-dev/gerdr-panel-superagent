@@ -536,7 +536,9 @@ function stopWhy(t: Task, sess: any, s?: Store): Text {
     return err ? err.trim().replace(/^(出错：|Error: )/, "") : T("superagent.stop.youStopped");
   }
   if (sess?.stopReason && sess.stopReason !== "end_turn") return T("superagent.stop.abnormal", { r: sess.stopReason });
-  if (!sess) return T("superagent.stop.closed");
+  // Its worker is only being started (a branch: local/blank.ts): there is no conversation to have been closed. For a
+  // minute: one still without after that never got one
+  if (!sess) return T(!t.session && Date.now() - t.updatedAt < 60_000 ? "superagent.stop.starting" : "superagent.stop.closed");
   // Never had a turn: a conversation the person opened themselves (local/blank.ts, a fork) starts quiet and waits for
   // their first message; it hasn't stopped anything (the row said 停下了 the moment it was opened, 2026-11-25)
   if (!sess.stopReason && !String(sess.reply ?? sess.lastText ?? "").trim() && !sess.personSaid) return T("superagent.stop.notStarted");

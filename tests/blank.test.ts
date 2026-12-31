@@ -45,3 +45,11 @@ test("its worker can't start: not left in progress", async () => {
   await expect(run({ cwd: "/code/shop", agent: "claude" }, ctx)).rejects.toThrow("no agent");
   expect(tasks(ctx).filter(([s]) => s === "running")).toEqual([]);
 });
+
+test("a branch has its folder and agent while its worker starts", async () => {
+  let during: unknown;
+  const ctx = panel((c) => (during = load(c).store.tasks.map((t) => [t.repo, t.agent, t.session])));
+  (ctx as any).sessions.get = () => ({ id: "s0", title: "Shop", agent: "codex" });
+  await run({ cwd: "/code/shop", continueFrom: "s0", fork: true }, ctx);
+  expect(during).toEqual([["/code/shop", "codex", undefined]]);
+});

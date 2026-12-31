@@ -149,6 +149,7 @@
   "superagent.someone": "有人",
   "superagent.stop.abnormal": "这一轮没正常结束（{r}）",
   "superagent.stop.closed": "对话关掉了",
+  "superagent.stop.starting": "正在开始…",
   "superagent.stop.error": "出错了",
   "superagent.stop.errorSaid": "出错了：{e}",
   "superagent.stop.notStarted": "还没开始，等你说第一句",

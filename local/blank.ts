@@ -22,8 +22,9 @@ export async function run(input: { cwd: string; group?: string; agentPlugins?: s
   // running from the start: as a 待办 first, it showed there for as long as its worker took to start (up to a second),
   // then jumped to 进行中 (the person, 2026-12-27)
   const t = await add(
+    // Its folder and agent from the start, so a branch's row is drawn whole while its worker starts
     (from
-      ? { status: "running", title: L("{t}（分支）", "{t} (branch)", { t: was || L("对话", "Conversation") }), prompt: L("从对话「{w}」分出来的：之前的内容都在上面，接下来做什么看你的下一条消息。", "Branched from the conversation \"{w}\": everything before is above; what to do next is in your next message.", { w: was || input.continueFrom || "" }) }
+      ? { repo: cwd, ...(agent ?? from.agent ? { agent: agent ?? from.agent } : {}), status: "running", title: L("{t}（分支）", "{t} (branch)", { t: was || L("对话", "Conversation") }), prompt: L("从对话「{w}」分出来的：之前的内容都在上面，接下来做什么看你的下一条消息。", "Branched from the conversation \"{w}\": everything before is above; what to do next is in your next message.", { w: was || input.continueFrom || "" }) }
       : { status: "running", title: blankTitle(), autoTitle: true, blank: true, prompt: L("你自己新开的对话：要做什么看你的第一条消息。", "A conversation you opened yourself: what to do is in your first message.") }) as any,
     ctx,
   );
