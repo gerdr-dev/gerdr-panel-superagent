@@ -233,8 +233,14 @@ async function listRaw(input: unknown, ctx: Ctx) {
     s.tasks = s.tasks.filter((t) => kept.has(t.id));
   }
   const replyPolicy = needReplyPolicy(ctx, s.tasks);
+  // Each row's newest line from the conversations' summaries, as viewRaw takes it: this runs whenever any worker's
+  // status changes (triggers/sessions.json), and reading ~100 conversations' logs for it was most of its second or
+  // more, in the way of whatever else runs meanwhile, such as starting a task (2026-12-31)
+  const lastText = new Map((all as any[]).map((x) => [x.id, x.lastText as string | undefined]));
+  const light = (all as any[]).some((x) => x.lastText !== undefined);
+  const withText = (id: string) => (light && live[id] ? { ...live[id], lastText: lastText.get(id) } : live[id]);
   const tasks = s.tasks.map((t) => ({
-    ...taskRow(ctx, t, t.session ? live[t.session] : null, kids[t.id] ?? [], replyPolicy, s),
+    ...taskRow(ctx, t, t.session ? withText(t.session) : null, kids[t.id] ?? [], replyPolicy, s, light),
     ready: blockersDone(s, t),
   }));
   // What waits on the user, in Gerdr's inbox too (_inbox.ts): each member and step on its own, as before
@@ -798,7 +804,13 @@ async function startUnblocked(ctx: Ctx) {
 export function folder(input: { id: string }, ctx: Ctx): { path: string; exists: boolean } | null {
   const a = (ctx as any).artifacts;
   if (!a) return null;
-  const t = find(load(ctx).store, input.id);
+  return folderOf(find(load(ctx).store, input.id), ctx);
+}
+
+/** folder, for a caller that has the task: finding it reads every task. */
+function folderOf(t: Task, ctx: Ctx): { path: string; exists: boolean } | null {
+  const a = (ctx as any).artifacts;
+  if (!a) return null;
   // A conversation the person opened (local/blank.ts) is BLANK_TITLE until its first message names it: its folder waits
   // under a hidden name meanwhile and takes the title when it comes (edit → rename), never a visible 新任务_3.
   // 新会话 is what such tasks were called before 2026-11-27
@@ -944,7 +956,7 @@ export async function start(
     systemFile: `${ctx.workspace.dir}/${sys}`,
     // What it makes that isn't committed goes in the task's folder (Gerdr names it in the worker's prompt and lets its
     // sandbox write there)
-    artifactsDir: folder({ id: t.id }, ctx)?.path,
+    artifactsDir: folderOf(t, ctx)?.path,
     tags: { task: t.id, ...(input.agentPlugins ? { agentPlugins: input.agentPlugins } : {}) },
     ...(input.continueFrom ? { continueFrom: input.continueFrom, ...(input.fork ? { fork: true, forkText: !!input.forkText, ...(input.forkBefore ? { forkBefore: input.forkBefore } : {}) } : {}) } : {}),
     // Followed on the board (its drawer shows the chat), not in Code: no tab of it appears there
